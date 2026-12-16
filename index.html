@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0a1019">
+  <meta name="description" content="Fio is an open-source Windows media player. Watch in a clean native window, then compare two cuts, navigate by frame and leave timecoded notes in Frame Lab.">
+  <meta property="og:title" content="Fio Player — Watch closely.">
+  <meta property="og:description" content="A native, open-source Windows media player with a Frame Lab for a closer look.">
+  <meta property="og:image" content="https://nowalski.github.io/Fio/assets/split.webp">
+  <meta property="og:url" content="https://nowalski.github.io/Fio/">
+  <meta property="og:type" content="website">
+  <title>Fio Player — Watch closely.</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="preload" as="image" href="./assets/hero.webp">
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="header">
+    <nav class="navigation wrap" aria-label="Main">
+      <a class="wordmark" href="./" aria-label="Fio Player home"><img width="29" height="29" src="./favicon.svg" alt=""><span>Fio</span></a>
+      <div class="nav-links">
+        <a href="#player">Player</a><a href="#frame-lab">Frame Lab</a><a href="#get-fio">Get Fio</a>
+      </div>
+      <a class="repo-link" href="https://github.com/Nowalski/Fio" aria-label="Fio source on GitHub">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main id="content" tabindex="-1">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-content wrap">
+        <p class="eyebrow"><span class="dot" aria-hidden="true"></span> FIO PLAYER <span class="slash" aria-hidden="true">/</span> WINDOWS ×64</p>
+        <h1 id="hero-title">Watch<br>closely<span class="period">.</span></h1>
+        <p class="hero-lede">A native media player when you just want to watch. A Frame Lab when you need to see exactly what changed.</p>
+        <div class="actions">
+          <a class="button primary" href="#get-fio">Get Fio <span aria-hidden="true">↓</span></a>
+          <a class="button ghost" href="#frame-lab">Explore Frame Lab <span aria-hidden="true">↘</span></a>
+        </div>
+        <p class="availability">0.1.0 source preview <span aria-hidden="true">·</span> Free and open source <span aria-hidden="true">·</span> No account</p>
+      </div>
+      <div class="shot-mark wrap" aria-hidden="true">
+        <span>FIO / LAST LIGHT</span><span class="mark-line"></span><span>01 : 02 : 00</span>
+      </div>
+    </section>
+    <div class="filmstrip"><div class="wrap filmstrip-inner"><span><span class="f-num">01</span> PLAY</span><span><span class="f-num">02</span> COMPARE</span><span><span class="f-num">03</span> REVIEW</span><span class="film-final">LOCAL BY DEFAULT <span class="dot"></span></span></div></div>
+    <section id="player" class="wrap section" aria-labelledby="player-title">
+      <div class="section-top">
+        <div>
+          <p class="eyebrow"><span class="tag">01</span> THE PLAYER</p>
+          <h2 id="player-title">The picture<br>comes first.</h2>
+        </div>
+        <p class="large-copy">Settle into a film, find a line you missed, or see what’s up next. The controls are there when you reach for them.</p>
+      </div>
+      <figure class="window hero-window">
+        <img src="./assets/player.webp" width="1166" height="768" loading="lazy" alt="The actual Fio Windows player showing a colorful mountain-lake scene with compact playback controls.">
+        <figcaption><span><span class="dot"></span> RUNNING IN FIO</span><span>LAST LIGHT / DEMO FOOTAGE</span></figcaption>
+      </figure>
+      <dl class="details">
+        <div><dt>Navigate</dt><dd>Zoom the timeline. Jump by chapter. Loop a moment. Preview a frame before you seek in supported local SDR video.</dd></div>
+        <div><dt>Make it yours</dt><dd>Pick audio and subtitle tracks, adjust timing, then switch to the compact player when you’re only listening.</dd></div>
+        <div><dt>Build a queue</dt><dd>Open files or a folder, shuffle the queue, and pick up a local video where you left off.</dd></div>
+      </dl>
+    </section>
+    <section id="frame-lab" class="lab section" aria-labelledby="lab-title">
+      <div class="wrap">
+        <div class="section-top">
+          <div>
+            <p class="eyebrow"><span class="tag">02</span> FRAME LAB</p>
+            <h2 id="lab-title">Same moment.<br>Two cuts.</h2>
+          </div>
+          <p class="large-copy">Play two versions side by side. Pause to inspect the cut, line up their timing, then leave a note on the frame that matters.</p>
+        </div>
+        <div class="gallery-controls" data-gallery-controls hidden aria-label="Frame Lab views">
+          <button type="button" data-view="split" aria-pressed="true">Side by side</button>
+          <button type="button" data-view="wipe" aria-pressed="false">Wipe</button>
+          <button type="button" data-view="preview" aria-pressed="false">Timeline preview</button>
+        </div>
+        <figure class="window lab-window">
+          <img id="gallery-image" src="./assets/split.webp" width="1166" height="768" loading="lazy" alt="Fio Frame Lab, with the Amber and Lunar versions of the same mountain-lake scene side by side.">
+          <figcaption><span id="gallery-caption" aria-live="polite">SIDE BY SIDE · A/B REVIEW</span><span>PRODUCT CAPTURE / WINDOWS</span></figcaption>
+        </figure>
+        <div class="keys"><span><kbd>B</kbd> Compare a second file</span><span><kbd>W</kbd> Toggle the wipe</span><span><kbd>N</kbd> Leave a note</span></div>
+      </div>
+    </section>
+    <section id="get-fio" class="wrap section get-section" aria-labelledby="get-title">
+      <div>
+        <p class="eyebrow"><span class="tag">03</span> GET FIO</p>
+        <h2 id="get-title">Open by design.</h2>
+        <p class="large-copy">The first release is source only. Build Fio on 64-bit Windows with Rust, Microsoft’s C++ Build Tools and your own compatible libmpv runtime.</p>
+        <div class="actions end-actions">
+          <a class="button primary" href="https://github.com/Nowalski/Fio#build-on-windows">Windows build guide <span aria-hidden="true">↗</span></a>
+          <a class="button ghost" href="https://github.com/Nowalski/Fio">Browse source <span aria-hidden="true">↗</span></a>
+        </div>
+        <p class="availability">No public installer or signed update feed yet.</p>
+      </div>
+      <div class="questions">
+        <details open><summary>Do I need an account?</summary><p>No. Fio plays local files and doesn’t need a sign-in or subscription. Network playback is limited to explicitly opened direct HTTP(S) media URLs.</p></details>
+        <details><summary>What platforms are supported?</summary><p>The full player is built and tested on Windows 11 x64. There’s an experimental Linux X11 playback lane, not the full Windows interface. No macOS build yet.</p></details>
+        <details><summary>Where do I report a bug?</summary><p><a href="https://github.com/Nowalski/Fio/issues">Open an issue on GitHub</a>. Include your Fio and Windows versions, the container/codec if known, and a short reproducer. Don’t upload personal media or paths.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <a class="wordmark" href="./"><img width="26" height="26" src="./favicon.svg" alt=""><span>Fio</span></a>
+      <p>Media stays yours.</p>
+      <a href="https://github.com/Nowalski/Fio/blob/main/LICENSE">GPL-3.0-or-later</a>
+      <a href="https://github.com/Nowalski/Fio">GitHub <span aria-hidden="true">↗</span></a>
+    </div>
+  </footer>
+</body>
+</html>
