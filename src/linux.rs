@@ -75,11 +75,11 @@ pub fn run() -> Result<(), String> {
     let mut private = false;
     let mut muted = false;
     let mut pause = false;
-    // Some Mesa/GTK combinations successfully advance the GL render
-    // context but return a black or corrupted video underneath a working
-    // subtitle plane. Keep the verified software renderer as Linux's
-    // default until the GL path passes the same optical tests.
-    let mut software = cfg!(target_os = "linux");
+    // A GL context can initialize and draw subtitles but still fail to
+    // present the video. This happened on both Mesa and Apple Silicon CI.
+    // Default to the same software renderer on both GTK platforms until
+    // each accelerated path passes the same picture gate.
+    let mut software = true;
     let mut smoke = false;
     while let Some(arg) = args.next() {
         if arg == "--" {
@@ -112,7 +112,6 @@ pub fn run() -> Result<(), String> {
             Some("--mute") => muted = true,
             Some("--pause") => pause = true,
             Some("--software") => software = true,
-            #[cfg(target_os = "linux")]
             Some("--experimental-opengl") => software = false,
             Some(f) if f.starts_with("--") => {
                 return Err("Unknown option. Use --help for supported options.".into());
@@ -231,16 +230,29 @@ pub fn run() -> Result<(), String> {
                 if app.surface.draws() > first + 1
                     && app.position > 0.3
                     && app.surface.color_pixels() > 12
+                    && app.surface.changed_samples() >= 2
+                    && app.surface.mapped()
                     && !app.surface.failed()
                 {
                     println!(
                         "{}",
-                        serde_json::json!({"platform":std::env::consts::OS,"render":if app.surface.gl(){"opengl"}else{"software"},"frames_after_load":app.surface.draws()-first,"color_pixels":app.surface.color_pixels(),"position":app.position,"mpv":app.player.get("mpv-version"),"audio_active":app.player.number("audio-params/samplerate").is_some_and(|v|v>0.),"captions_active":app.player.number("sid").is_some_and(|v|v>0.),"audio_output":app.player.get("current-ao"),"chapter_count":app.tracks.chapters.len()})
+                        serde_json::json!({"platform":std::env::consts::OS,"render":if app.surface.gl(){"opengl"}else{"software"},"frames_after_load":app.surface.draws()-first,"color_pixels":app.surface.color_pixels(),"changed_samples":app.surface.changed_samples(),"mapped":app.surface.mapped(),"position":app.position,"mpv":app.player.get("mpv-version"),"audio_active":app.player.number("audio-params/samplerate").is_some_and(|v|v>0.),"captions_active":app.player.number("sid").is_some_and(|v|v>0.),"audio_output":app.player.get("current-ao"),"chapter_count":app.tracks.chapters.len()})
                     );
                     return Ok(());
                 }
             }
             if start.elapsed() > Duration::from_secs(15) {
+                eprintln!(
+                    "Render gate: {}",
+                    serde_json::json!({
+                        "platform": std::env::consts::OS, "requested": if software { "software" } else { "opengl" },
+                        "render": if app.surface.gl() { "opengl" } else { "software" },
+                        "mapped": app.surface.mapped(), "draws": app.surface.draws(),
+                        "color_pixels": app.surface.color_pixels(), "changed_samples": app.surface.changed_samples(),
+                        "failed": app.surface.failed(), "position": app.position, "loaded": app.loaded,
+                        "video": app.tracks.video, "mpv": app.player.get("mpv-version"),
+                    })
+                );
                 return Err("The color marker video did not display and advance.".into());
             }
         }

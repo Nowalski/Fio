@@ -136,7 +136,8 @@ def validate_draws(result, software):
     # evidence nor a black frame drawn under white text.
     color = result.get("color_pixels")
     if not (result.get("platform") == "macos" and result.get("render") in allowed
-            and type(color) is int and color > 0
+            and type(color) is int and color > 12
+            and result.get("mapped") is True and result.get("changed_samples", 0) >= 2
             and result.get("frames_after_load", 0) >= 2 and 0.3 < result.get("position", 0) < 6.1
             and result.get("audio_active") is True and result.get("captions_active") is True
             and result.get("chapter_count") == 2):
@@ -174,11 +175,25 @@ def assemble(staging, arch, fixture, src, out_dir, info):
     clip = av_fixture(staging, fixture)
     evidence = {"version": info["FioBuildVersion"], "arch": arch, "macos": platform.mac_ver()[0],
                 "sha256": hashlib.sha256(exe.read_bytes()).hexdigest(), "probe": result}
-    for mode, options in (("default", []), ("software", ["--software"])):
-        receipt = json.loads(command(exe, "--private", *options, "--smoke", clip,
-                                     timeout=30, env=env))
-        validate_draws(receipt, mode == "software")
-        evidence[mode] = receipt
+    failures = []
+    for mode, options in (("default", []), ("software", ["--software"]),
+                          ("experimental_opengl", ["--experimental-opengl"])):
+        print(f"Playback proof: {mode}", flush=True)
+        try:
+            receipt = json.loads(command(exe, "--private", *options, "--smoke", clip,
+                                         timeout=30, env=env))
+            validate_draws(receipt, mode != "experimental_opengl")
+            if mode == "experimental_opengl" and receipt.get("render") != "opengl":
+                raise ValueError("Opt-in OpenGL selected the software fallback.")
+            evidence[mode] = receipt
+            print(json.dumps(receipt), flush=True)
+        except (ValueError, subprocess.SubprocessError) as err:
+            print(f"Playback proof failed: {mode}: {err}", flush=True)
+            if mode != "experimental_opengl":
+                failures.append(mode)
+            evidence[mode] = {"passed": False}
+    if failures:
+        raise SystemExit("Required native software playback proof failed: " + ", ".join(failures))
     return app, deps, evidence
 
 

@@ -69,6 +69,8 @@ struct Context {
     frames: u64,
     sample: bool,
     color_pixels: usize,
+    last_color: Option<u64>,
+    changed_samples: u64,
 }
 impl Context {
     fn new(p: &Player, area: Ptr, gl: bool) -> Result<Box<Self>, String> {
@@ -121,6 +123,8 @@ impl Context {
                 frames: 0,
                 sample: false,
                 color_pixels: 0,
+                last_color: None,
+                changed_samples: 0,
             });
             if !area.is_null() {
                 let data = ptr::from_mut(this.as_mut()).cast();
@@ -204,6 +208,21 @@ impl Context {
             })
             .count();
         self.color_pixels = count;
+        if count > 12 {
+            let signature = strip
+                .chunks_exact(4)
+                .fold(0xcbf29ce484222325u64, |hash, px| {
+                    let rgb = u64::from(px[0]) << 16 | u64::from(px[1]) << 8 | u64::from(px[2]);
+                    (hash ^ rgb).wrapping_mul(0x100000001b3)
+                });
+            if self
+                .last_color
+                .is_some_and(|previous| previous != signature)
+            {
+                self.changed_samples = self.changed_samples.saturating_add(1);
+            }
+            self.last_color = Some(signature);
+        }
     }
     fn read_gl_strip(&mut self, w: i32, h: i32) -> Result<(), String> {
         if !(1..=16384).contains(&w) || h < 1 {
@@ -334,6 +353,12 @@ impl Surface {
     }
     pub fn color_pixels(&self) -> usize {
         self.0.color_pixels
+    }
+    pub fn changed_samples(&self) -> u64 {
+        self.0.changed_samples
+    }
+    pub fn mapped(&self) -> bool {
+        unsafe { gtk_widget_get_mapped(self.0.area) != 0 }
     }
     pub fn draws(&self) -> u64 {
         self.0.frames

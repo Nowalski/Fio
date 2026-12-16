@@ -31,7 +31,7 @@ jobs:
           rustc -vV | grep -Fx 'host: aarch64-apple-darwin'
           brew install --formula gtk+3 adwaita-icon-theme mpv ffmpeg
           brew list --versions gtk+3 adwaita-icon-theme mpv ffmpeg
-      - name: Test Rust, the bundle manifest, and both render paths
+      - name: Verify software playback and report an independent OpenGL probe
         shell: bash
         run: |
           set -euo pipefail
