@@ -1,0 +1,15 @@
+/target/
+/artifacts/
+/.runtime/
+/dist/
+**/__pycache__/
+*.pdb
+*.log
+*.user
+*.mp4
+*.mkv
+*.mov
+*.dll
+*.exe
+*.zip
+.DS_Store

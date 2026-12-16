@@ -1,0 +1,79 @@
+# Fio Player · Windows quick start
+
+[Build Fio on Windows](README.md#build-on-windows). Run **FioPlayer.exe** beside the compatible **libmpv-2.dll** you supplied. The source release does not include an official installer, portable build, or signed update feed. Fio itself needs no account, browser, or server for local playback.
+
+### 15-second demo
+
+Click **Try the Frame Lab demo** on the welcome screen. Press the period key twice to reach 80 ms. A shows picture 2, B shows picture 1. Click **B +10 ms** four times. Both now read 2. Try **W** and drag the divider. The same sailboat appears in two grades, Amber and Lunar. The upper-right number is the decoded frame. In the wide split view the B timing buttons are above the video. These two synthetic movies are optional in source builds.
+
+### Cinema
+
+Open a file or folder, or drag local media onto the window. Use Ctrl+O to replace the queue, Ctrl+Shift+O to open a folder and Ctrl+L to append. Q shows the searchable queue. Double-click an item to play it. Page Up / Page Down change files. If a queued file cannot be played, **Play next file** lets you continue without opening the queue again.
+
+- Space pauses. F, F11 or double-click toggles video fullscreen. **Move the mouse** or **press Tab** to reveal fullscreen playback controls. The bar hides when idle, but stays while you scrub, use a menu or navigate with Tab. Click the clock to toggle elapsed or remaining time. **Esc** or the exit icon comes back.
+- Left / Right seek five seconds; with Shift, thirty. Home starts over.
+- Windows media keys follow the active Windows media session. Fio supplies Play, Pause, Previous, Next and Stop after a file has loaded. Hover over Fio on the taskbar for Previous, Play/Pause and Next while the window is minimized. Windows, not Fio, decides which running media app receives the keyboard controls.
+- **Queue (Q)** shows the exact **Up next** file. Use **Play next** to advance, or select a row and use **Play selected**. If a queued file was temporarily unavailable, restore it and use **Retry selected**.
+- **Shuffle** mixes the queue without changing the displayed or saved list. **Previous** retraces what played in the current pass. A manual jump starts a new pass; **Repeat queue** loops the current shuffled order. Turn Shuffle off anytime to continue in list order. Repeat file (R) still takes priority. **More → Playback options → Queue and playback order** has the same shuffle, repeat and automatic-advance settings.
+- Scroll or Up / Down adjusts volume. M mutes. [ and ] change speed.
+- Ctrl+wheel zooms; drag to pan. 0 resets. Click the loop-arrow icon or press **R** to toggle **Repeat file**; the icon highlights and gains a dot when on, and its tooltip says On or Off. This loops the current file, not the whole queue. Press Play at the end to play it again once when Repeat is off. For a smaller section, set a loop range from More.
+- A picks audio, S picks subtitles and timing, Ctrl+J lists chapters. In S, choose **Second subtitle (top)** for a second text language and its own timing. Turning off the main subtitles turns both off. Secondary styling can differ from the source; bitmap tracks are excluded from the second position. Drop a matching subtitle file onto the open video.
+- I opens Playback Doctor. Export the compact JSON for debugging. It omits filenames and paths. A reported output transfer is not proof the monitor is in HDR.
+
+### Zoom and loop a timeline
+
+Rest the mouse on the windowed seekbar to see a small source thumbnail for supported local SDR videos. Hovering never seeks or pauses the playing video. Fullscreen, audio, HDR, network streams and A/B review keep time-only hover where a seekbar is available. Right-click the seekbar and clear **Show thumbnail previews** if you'd rather always see just the time.
+
+Scroll **over the seekbar** to zoom around the pointer. Shift+scroll or horizontal scroll pans a zoomed range. Middle-click the seekbar or press **Ctrl+0** to reset the timeline. Bare **0** still resets only picture zoom. Windowed and fullscreen views share the range; opening another file resets it.
+
+Right-click the seekbar for **Jump**, **Chapters**, zoom, and loop markers. **Alt+T** opens these commands at the playback position. Use **Set loop start here**, then **Set loop end here**. **Play selected loop** starts at that range; **Clear loop markers** removes it. Setting markers alone does not seek. This is separate from whole-file Repeat and does not export a clip.
+
+### Preferences and the mini player
+
+Open **Preferences** from the gear in the top bar, **⋯ → Preferences**, or **Ctrl+,**. Preferences show the current settings alongside their names. Changes take effect immediately except for the decoder setting, which applies on the next launch.
+
+- Music opens in the compact player by default, including files with embedded cover art. Playback controls, Repeat, seek and volume stay available. Queue and Preferences open separately, so music stays compact. Video returns to the normal size automatically. Turn off **Compact audio window** to keep the larger layout during music.
+- Right-click the video, press the **Menu key**, or use **Shift+F10** for **Picture and LUT**, **Aspect framing**, audio and subtitle controls. The timeline keeps its own menu. Turn off **Dark menus** for the Windows palette. Fio also respects high contrast.
+- **More → Help and about** opens the Help center, Keyboard shortcuts, Playback Doctor and About. About shows this build's version, channel and bundled license information.
+
+### Local media and playback options
+
+- **Video, music and pictures:** Ctrl+O or drop on the window. The native **All files** filter lets you choose a renamed video or one without an extension; it still needs recognized media contents. Pictures stay open until you move on; Space, Page Down or the next button advances.
+- **Playlists:** open a local M3U, M3U8 or PLS the same way. Fio keeps the list's order and skips missing, non-media and unsupported entries. Streaming HLS, external URLs and nested lists do not open. Fio's own `.fioqueue` also opens through Ctrl+O, or use **Open saved queue** in the queue window (Q). **Save queue** writes the ordered list to Fio Exports. A moved or unsupported item is skipped; if none remains, your current queue is kept.
+- **Separate audio:** while a video is open, press **A → Add an audio file**. **A → Audio synchronization** shows the current offset and can move audio 50 ms earlier or later. These offsets reset on the next file. **A → Sound and volume** opens the larger volume control.
+- **Picture orientation and old recordings:** **More → Playback options** has **Rotate picture clockwise**, **Reset picture rotation**, and **Deinterlace picture**. They affect playback only. Rotation is relative to the file's own orientation; the orientation and deinterlacing setting reset on the next file.
+- **Keep watching:** the welcome screen shows **Continue at…** for the most recent eligible saved position and **Recent files** for the whole local list. A marked file's size and modified time must still match before Fio resumes it; otherwise it starts at the beginning. Files under 30 seconds and positions within five seconds of either end start at the beginning. Turn off **Resume from saved time** to keep recent files but always start at zero. A private session shows neither control.
+
+### Network media and updates
+
+Choose **More → Open network stream** or press **Ctrl+U**. Paste the direct HTTP(S) address for a media file, then press **Play stream**. The session won't save the address in its history. Use **More → Stop network stream** or **Retry stream** if the connection fails. Encrypted HTTPS is preferred. HLS, DASH, DRM sites and account sign-in URLs aren't supported.
+
+**More → Playback options** groups audio, captions, rotation and playback settings. **S → Subtitle timing and text size** keeps timing and readability together without crowding the track list. Open **More → Updates** to choose **Stable** (default) or **Nightly**. Choosing a track does not check, download, or change the installed app. An opted-in Nightly preference persists, except in private sessions. Stable and Nightly can be installed alongside each other. When GitHub Releases is configured, **Check for updates** verifies the selected track and offers a download for a matching signed installer. The installer is never run automatically. The source release has no configured feed.
+
+### Sound, picture and shortcuts
+
+The volume slider shows its percentage and goes directly from 0–150%. Past the 100% mark can be loud or clip. Fio never starts above 100% and does not adjust Windows volume. Press **V** for a larger slider and a mute-safe **Reset to 100%**. Press **X** for **Aspect framing**. The frame holds a fully visible, unstretched picture. Choose **Original** to restore the full viewport.
+
+Press **P** or choose **More → Picture and viewing look** for Cinema and video brightness. Original and Reset return to unadjusted video. The bundled Cinema LUT is included; importing custom LUT files is not supported yet. A known Rec.709 SDR movie with native gpu-next is required; HDR sources and comparisons stay Original. **F1** opens the keyboard reference. The tools are separate from the playback window, and Esc closes the active tool.
+
+### Frame Lab
+
+Press L. Type a time such as `01:02.500` and jump. Comma steps backward, period steps forward. N starts a note. Add it, then export notes for that file before closing. More → Export all notes saves a JSON report across files, with filenames, not folder paths. It excludes unsubmitted text. Ctrl+S saves a video frame, not the whole UI.
+
+**Compare two cuts:** open A, press B, choose a video for B. It opens paused and side by side. Press **Space** or **Play both** to play or pause both clips with A’s audio only. **W** toggles a full-size wipe. Drag the divider or use Shift+Left / Shift+Right to nudge it. Step A and check the B timestamp. B picks the frame covering the target, not necessarily the same frame number. Minus / plus move B by 10 ms. **End comparison** returns to A without stopping playback. Outside B's duration, that side goes dark instead of showing a stale frame.
+
+### Storage
+
+Explicit exports go to `%USERPROFILE%\Fio Exports`. Notes are per file, in memory until exported. Saved queues contain absolute paths, so check before sharing. Preferences and the most recent 50 file paths live in `%LOCALAPPDATA%\FioPlayer\settings.json`. History can be turned off and cleared in Preferences. Run `FioPlayer.exe --private` to skip reading and saving preferences/history for that session. Explicit exports still write files.
+
+### Try the included test pair from a source checkout
+
+From the repository root, once the fixtures have been generated:
+
+```powershell
+.\dist\Fio-Preview\FioPlayer.exe --private --compare .\artifacts\fixtures\cfr-b.mp4 .\artifacts\fixtures\vfr-b.mp4
+```
+
+Step twice. At 80 ms the two pictures should be 2 and 1. Give B +40 ms and both should show 2. Private test packages can include a separate animated demo named Fio-Demo-A.mp4 and Fio-Demo-B.mp4. Media files are not part of the public source preview.
+
+`--software` forces CPU decode for diagnosis. `--d3d11` selects a separate, experimental SDR surface. Leave both off for normal playback. See the repository for validation details and limits.

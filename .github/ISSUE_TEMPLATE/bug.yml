@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a reproducible playback or interface problem in Fio.
+title: "[Bug]: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: "This is public. Please don't attach private footage, signed stream URLs, settings files, or logs with local paths. Use a small public or synthetic sample when possible."
+  - type: input
+    id: versions
+    attributes:
+      label: Fio, OS and runtime versions
+      placeholder: Fio version · Windows/Linux version · libmpv build
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the layout or tool you used and the expected result.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened?
+      description: Include any error text and the media format, if relevant.
+    validations:
+      required: true

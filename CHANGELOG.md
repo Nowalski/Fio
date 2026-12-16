@@ -1,0 +1,24 @@
+# Changelog
+
+## 0.1.0 — first source release
+
+### Playback
+
+- Native Windows interface with compact audio, fullscreen controls, local queues, shuffle and resume.
+- Audio and subtitle selection, a second text subtitle track, playback speed, fit controls, and a Cinema look for eligible SDR playback.
+- Windowed timeline zoom, chapters, loop ranges, and in-memory thumbnails on eligible local SDR video. Hovering never seeks the main window.
+- Direct HTTP(S) media opened by request. Adaptive streaming and DRM are out of scope.
+
+### Frame Lab
+
+- A/B playback with just A’s audio, side-by-side and wipe views, frame stepping, and B timing offset.
+- Timecoded notes, PNG frame exports, and JSON reports. Dirty notes get explicit save/discard/keep-editing choices.
+
+### Release reliability
+
+- New preferences no longer overwrite unrelated changes from another window; closing an older window cannot repopulate cleared history.
+- Expired or superseded thumbnail requests no longer occupy separate decoder lanes on a media change. A slow preview at one time does not block the whole file.
+- Windows 11 x64 is the primary desktop lane. Linux X11 playback is experimental.
+- Source only: no official Windows packages or signed update feed.
+
+Earlier internal previews used different version numbers. If you already tried one, build or extract into a new directory; the updater will not treat 0.1.0 as an upgrade from a higher internal version.

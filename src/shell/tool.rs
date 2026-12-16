@@ -1,0 +1,1962 @@
+//! The player owns one modeless utility window. Its controls never share the
+//! picture's layout, swap chain, tab order, or sizing rules.
+use super::*;
+
+const CLASS: windows_sys::core::PCWSTR = w!("Fio.Tools.1");
+const RELAYOUT: u32 = WM_APP + 21;
+const SHORTCUT_LIST: usize = 207;
+const TBM_GETPOS: u32 = WM_USER;
+const PANEL_BASE: u32 = PANEL;
+const HEADER: u32 = 0x181f2b;
+const ROW_BASE: u32 = 0x161d28;
+const ROW_ALT: u32 = 0x18212d;
+const MARGIN: i32 = 18;
+const HEADER_H: i32 = 68;
+// Keep the system caption for dragging and resizing. Our larger native
+// Close button in the client header replaces the tool-window's tiny glyph.
+const STYLE: u32 = WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_CLIPCHILDREN;
+const EX: u32 = WS_EX_TOOLWINDOW | WS_EX_CONTROLPARENT;
+const LISTS: [usize; 3] = [LIST, NOTES, SHORTCUT_LIST];
+const EDITS: [usize; 4] = [SEARCH, TIME, ENTRY, URL_FIELD];
+
+#[derive(Clone, Copy)]
+struct Position {
+    rect: RECT,
+    dpi: i32,
+}
+
+#[derive(Default)]
+pub(super) struct Tool {
+    pub hwnd: HWND,
+    pub font: HFONT,
+    dpi: i32,
+    width: i32,
+    height: i32,
+    returning: HWND,
+    positions: [Option<Position>; 14],
+}
+
+impl Drawer {
+    fn index(self) -> Option<usize> {
+        Some(match self {
+            Self::Queue => 0,
+            Self::Lab => 1,
+            Self::Doctor => 2,
+            Self::Preferences => 3,
+            Self::Network => 4,
+            Self::Updates => 5,
+            Self::Shortcuts => 6,
+            Self::Picture => 7,
+            Self::Sound => 8,
+            Self::Framing => 9,
+            Self::Help => 10,
+            Self::About => 11,
+            Self::Licenses => 12,
+            Self::ReviewExit => 13,
+            Self::None => return None,
+        })
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            Self::Queue => "Play queue",
+            Self::Lab => "Frame Lab",
+            Self::Doctor => "Playback Doctor",
+            Self::Preferences => "Preferences",
+            Self::Network => "Open network stream",
+            Self::Updates => "Updates",
+            Self::Shortcuts => "Keyboard shortcuts",
+            Self::Help => "Help center",
+            Self::About => "About Fio",
+            Self::Licenses => "Licenses and notices",
+            Self::ReviewExit => "Save your review notes?",
+            Self::Picture => "Picture",
+            Self::Sound => "Sound",
+            Self::Framing => "Aspect framing",
+            Self::None => "",
+        }
+    }
+
+    fn eyebrow(self) -> &'static str {
+        match self {
+            Self::Queue => "PLAYBACK   /   LINEUP",
+            Self::Lab => "REVIEW   /   TIMECODE",
+            Self::Doctor => "PLAYBACK   /   SIGNAL",
+            Self::Preferences => "FIO   /   SETTINGS",
+            Self::Network => "MEDIA   /   NETWORK",
+            Self::Updates => "FIO   /   RELEASE CHANNEL",
+            Self::Shortcuts => "FIO   /   QUICK REFERENCE",
+            Self::Help => "FIO   /   GETTING STARTED",
+            Self::About => "FIO   /   BUILD INFORMATION",
+            Self::Licenses => "FIO   /   OPEN SOURCE",
+            Self::ReviewExit => "FRAME LAB   /   BEFORE YOU CLOSE",
+            Self::Picture => "PLAYBACK   /   VIEWING LOOK",
+            Self::Sound => "PLAYBACK   /   LISTENING",
+            Self::Framing => "PLAYBACK   /   PRESENTATION",
+            Self::None => "",
+        }
+    }
+
+    fn size(self) -> (i32, i32) {
+        match self {
+            Self::Queue => (456, 556),
+            Self::Lab => (484, 534),
+            Self::Doctor => (474, 524),
+            Self::Preferences => (522, 573),
+            Self::Help => (490, 433),
+            Self::About => (455, 372),
+            Self::Licenses => (685, 600),
+            Self::ReviewExit => (496, 270),
+            Self::Network => (460, 344),
+            Self::Updates => (462, 411),
+            Self::Shortcuts => (510, 540),
+            Self::Picture => (450, 415),
+            Self::Sound => (440, 325),
+            Self::Framing => (442, 381),
+            Self::None => (436, 420),
+        }
+    }
+
+    fn tab(self) -> &'static [usize] {
+        match self {
+            Self::Queue => &[
+                OPEN_SAVED,
+                SAVE_SAVED,
+                QUEUE_SHUFFLE,
+                QUEUE_REPEAT,
+                QUEUE_PLAY_NEXT,
+                SEARCH,
+                LIST,
+                ADD,
+                QUEUE_PLAY_SELECTED,
+                UP,
+                DOWN,
+                REMOVE,
+            ],
+            Self::Lab => &[
+                TIME, JUMP, ENTRY, NOTE, NOTES, PAIR_PLAY, PAIR_VIEW, EXPORT, COMPARE, DETAILS,
+            ],
+            Self::Doctor => &[COPY],
+            Self::Preferences => &[
+                PREF_COMPACT,
+                PREF_DARK,
+                PREF_NEXT,
+                PREF_HW,
+                PREF_HISTORY,
+                PREF_RESUME,
+                PREF_CLEAR,
+                HELP_CENTER_BUTTON,
+            ],
+            Self::Help => &[HELP_SHORTCUTS, HELP_DOCTOR, HELP_ABOUT],
+            Self::About => &[OPEN_LICENSES, HELP_CENTER_BUTTON],
+            Self::Licenses => &[ABOUT_LICENSE, ABOUT_NOTICES, LEGAL_TEXT, LEGAL_BACK],
+            Self::ReviewExit => &[REVIEW_KEEP, REVIEW_DISCARD, REVIEW_SAVE],
+            Self::Network => &[URL_FIELD, CONNECT_STREAM],
+            Self::Updates => &[
+                UPDATE_TRACK_STABLE,
+                UPDATE_TRACK_NIGHTLY,
+                UPDATE_CHECK_BUTTON,
+                UPDATE_DOWNLOAD,
+                UPDATE_FOLDER,
+            ],
+            Self::Shortcuts => &[SHORTCUT_LIST],
+            Self::Picture => &[
+                PICTURE_ORIGINAL,
+                PICTURE_CINEMA,
+                BRIGHTNESS,
+                PICTURE_RESET,
+                FRAME_FROM_PICTURE,
+            ],
+            Self::Sound => &[VOLUME_SLIDER, SOUND_RESET, SOUND_MUTE],
+            Self::Framing => &[
+                FRAME_ORIGINAL,
+                FRAME_CLASSIC,
+                FRAME_WIDE,
+                FRAME_SCOPE,
+                FRAME_SQUARE,
+            ],
+            Self::None => &[],
+        }
+    }
+
+    fn focus(self) -> usize {
+        match self {
+            Self::Queue => SEARCH,
+            Self::Lab => TIME,
+            Self::Doctor => COPY,
+            Self::Preferences => PREF_COMPACT,
+            Self::Help => HELP_SHORTCUTS,
+            Self::About => OPEN_LICENSES,
+            Self::Licenses => ABOUT_LICENSE,
+            Self::ReviewExit => REVIEW_KEEP,
+            Self::Network => URL_FIELD,
+            Self::Updates => {
+                if crate::update::configured() {
+                    UPDATE_CHECK_BUTTON
+                } else {
+                    UPDATE_TRACK_STABLE
+                }
+            }
+            Self::Shortcuts => SHORTCUT_LIST,
+            Self::Picture => PICTURE_ORIGINAL,
+            Self::Sound => VOLUME_SLIDER,
+            Self::Framing => FRAME_ORIGINAL,
+            Self::None => 0,
+        }
+    }
+}
+
+pub(super) fn is_control(id: usize) -> bool {
+    matches!(
+        id,
+        CLOSE | ADD..=DETAILS | COPY | PREF_COMPACT..=PREF_CLEAR | PREF_RESUME
+        | OPEN_SAVED | SAVE_SAVED | CONNECT_STREAM
+        | UPDATE_CHECK_BUTTON..=LAST_BUTTON | SEARCH..=QUEUE_UP_NEXT_TEXT
+    )
+}
+
+pub(super) unsafe fn create(owner: HWND, module: HINSTANCE) -> Option<Tool> {
+    let wc = WNDCLASSW {
+        lpfnWndProc: Some(proc),
+        hInstance: module,
+        lpszClassName: CLASS,
+        hIcon: LoadIconW(module, 1 as _),
+        hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+        ..Default::default()
+    };
+    if RegisterClassW(&wc) == 0 {
+        return None;
+    }
+    let hwnd = CreateWindowExW(
+        EX,
+        CLASS,
+        w!("Fio Tools"),
+        STYLE,
+        0,
+        0,
+        1,
+        1,
+        owner,
+        null_mut(),
+        module,
+        null(),
+    );
+    if hwnd.is_null() {
+        return None;
+    }
+    for (id, val) in [
+        (DWMWA_USE_IMMERSIVE_DARK_MODE, 1),
+        (DWMWA_CAPTION_COLOR, rgb(BG)),
+        (DWMWA_TEXT_COLOR, rgb(TEXT)),
+        (DWMWA_BORDER_COLOR, rgb(LINE)),
+    ] {
+        DwmSetWindowAttribute(hwnd, id as u32, (&raw const val).cast(), 4);
+    }
+    Some(Tool {
+        hwnd,
+        font: null_mut(),
+        dpi: 0,
+        width: 0,
+        height: 0,
+        returning: null_mut(),
+        positions: Default::default(),
+    })
+}
+
+pub(super) unsafe fn create_lists(parent: HWND, module: HINSTANCE) {
+    for id in LISTS {
+        let rows = LBS_OWNERDRAWFIXED
+            | LBS_NOTIFY
+            | LBS_NOINTEGRALHEIGHT
+            | if id == SHORTCUT_LIST {
+                LBS_HASSTRINGS
+            } else {
+                LBS_NODATA
+            };
+        let hwnd = CreateWindowExW(
+            0,
+            w!("LISTBOX"),
+            w!(""),
+            WS_CHILD | WS_TABSTOP | WS_VSCROLL | rows as u32,
+            0,
+            0,
+            1,
+            1,
+            parent,
+            id as _,
+            module,
+            null(),
+        );
+        SetWindowTheme(hwnd, w!("DarkMode_Explorer"), null());
+        SetWindowSubclass(hwnd, Some(list_surface), id, 0);
+        if id == SHORTCUT_LIST {
+            for (keys, label) in SHORTCUTS {
+                let text = if keys.is_empty() {
+                    (*label).to_string()
+                } else {
+                    format!("{label}; {keys}")
+                };
+                SendMessageW(hwnd, LB_ADDSTRING, 0, wide(&text).as_ptr() as _);
+            }
+        }
+    }
+}
+unsafe extern "system" fn list_surface(
+    hwnd: HWND,
+    msg: u32,
+    w: usize,
+    l: isize,
+    id: usize,
+    _: usize,
+) -> isize {
+    match msg {
+        WM_ERASEBKGND => {
+            let mut bounds = RECT::default();
+            GetClientRect(hwnd, &mut bounds);
+            let dc = w as HDC;
+            SetDCBrushColor(dc, rgb(ROW_BASE));
+            FillRect(dc, &bounds, GetStockObject(DC_BRUSH));
+            1
+        }
+        WM_NCDESTROY => {
+            RemoveWindowSubclass(hwnd, Some(list_surface), id);
+            DefSubclassProc(hwnd, msg, w, l)
+        }
+        _ => DefSubclassProc(hwnd, msg, w, l),
+    }
+}
+
+struct PrefGeometry {
+    groups: [i32; 3],
+    row: i32,
+    footer: i32,
+}
+
+fn prefs_geometry(h: i32) -> PrefGeometry {
+    let row = if h >= 495 {
+        42
+    } else if h >= 454 {
+        35
+    } else {
+        28
+    };
+    let start = if h >= 520 {
+        112
+    } else if row == 42 {
+        87
+    } else {
+        79
+    };
+    let gap = if row == 42 { 116 } else { 78 + (row - 28) * 3 };
+    PrefGeometry {
+        groups: [start, start + gap, start + gap * 2],
+        row,
+        footer: if h >= 495 { h - 67 } else { h - 39 },
+    }
+}
+
+fn screen_work(window: HWND, last: Option<&RECT>) -> Option<RECT> {
+    unsafe {
+        let last_screen = last.map_or(null_mut(), |r| MonitorFromRect(r, MONITOR_DEFAULTTONULL));
+        let screen = if last_screen.is_null() {
+            MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST)
+        } else {
+            last_screen
+        };
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as _,
+            ..Default::default()
+        };
+        (GetMonitorInfoW(screen, &mut info) != 0).then_some(info.rcWork)
+    }
+}
+
+fn fit(x: i32, y: i32, w: i32, h: i32, work: RECT) -> RECT {
+    let width = w.clamp(1, (work.right - work.left).max(1));
+    let height = h.clamp(1, (work.bottom - work.top).max(1));
+    let left = x.clamp(work.left, work.right - width);
+    let top = y.clamp(work.top, work.bottom - height);
+    RECT {
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+    }
+}
+
+unsafe fn place(hwnd: HWND, frame: RECT) {
+    SetWindowPos(
+        hwnd,
+        null_mut(),
+        frame.left,
+        frame.top,
+        frame.right - frame.left,
+        frame.bottom - frame.top,
+        SWP_NOACTIVATE | SWP_NOZORDER,
+    );
+}
+
+impl App {
+    pub(super) fn control_host(&self, id: usize) -> HWND {
+        if is_control(id) {
+            self.tool.hwnd
+        } else {
+            self.hwnd
+        }
+    }
+
+    pub(super) fn tool_contains(&self, hwnd: HWND) -> bool {
+        !hwnd.is_null()
+            && !self.tool.hwnd.is_null()
+            && (hwnd == self.tool.hwnd || unsafe { IsChild(self.tool.hwnd, hwnd) != 0 })
+    }
+
+    fn ensure_tool_window(&mut self) -> bool {
+        if !self.tool.hwnd.is_null() {
+            return true;
+        }
+        unsafe {
+            let module = GetModuleHandleW(null());
+            let Some(tool) = create(self.hwnd, module) else {
+                return false;
+            };
+            for &(id, label) in BUTTONS.iter().filter(|(id, _)| is_control(*id)) {
+                create_button(tool.hwnd, self.tip, id, label);
+            }
+            for (id, label) in [
+                (SEARCH, "Filter queue"),
+                (TIME, "Jump to  00:00.000"),
+                (ENTRY, "Write a note on this frame"),
+                (URL_FIELD, "http:// or https://"),
+            ] {
+                let h = CreateWindowExW(
+                    0,
+                    w!("EDIT"),
+                    w!(""),
+                    WS_TABSTOP | WS_CHILD | ES_AUTOHSCROLL as u32,
+                    0,
+                    0,
+                    0,
+                    0,
+                    tool.hwnd,
+                    id as _,
+                    module,
+                    null(),
+                );
+                SendMessageW(h, EM_SETCUEBANNER, 1, wide(label).as_ptr() as _);
+                SendMessageW(h, EM_SETMARGINS, 3, 3 | (3 << 16));
+                SendMessageW(
+                    h,
+                    EM_SETLIMITTEXT,
+                    match id {
+                        TIME => 24,
+                        URL_FIELD => 4096,
+                        _ => 512,
+                    },
+                    0,
+                );
+            }
+            create_lists(tool.hwnd, module);
+            picture_ui::create(tool.hwnd, module);
+            legal::create(tool.hwnd, module);
+            use windows_sys::Win32::System::SystemServices::{
+                SS_CENTERIMAGE, SS_ENDELLIPSIS, SS_NOPREFIX,
+            };
+            CreateWindowExW(
+                0,
+                w!("STATIC"),
+                w!(""),
+                WS_CHILD | SS_CENTERIMAGE | SS_ENDELLIPSIS | SS_NOPREFIX,
+                0,
+                0,
+                1,
+                1,
+                tool.hwnd,
+                QUEUE_UP_NEXT_TEXT as _,
+                module,
+                null(),
+            );
+            self.tool = tool;
+            self.refresh_queue(self.queue.current);
+            self.refresh_notes();
+        }
+        true
+    }
+
+    pub(super) fn modal_owner(&self, command: usize) -> HWND {
+        if unsafe { IsWindowVisible(self.tool.hwnd) != 0 }
+            && matches!(command, ADD | COMPARE | LOAD_QUEUE)
+        {
+            self.tool.hwnd
+        } else {
+            self.hwnd
+        }
+    }
+
+    pub(super) fn toggle(&mut self, tool: Drawer) {
+        if self.drawer == tool && self.tool_contains(unsafe { GetFocus() }) {
+            self.close_tool(true);
+        } else {
+            self.open_tool(tool);
+        }
+    }
+
+    pub(super) fn open_tool(&mut self, next: Drawer) {
+        if self.closing
+            || next == Drawer::None
+            || (self.drawer == Drawer::ReviewExit
+                && next != Drawer::ReviewExit
+                && self.return_from_review_exit.is_some())
+        {
+            return;
+        }
+        self.preview_cancel(false);
+        if !self.ensure_tool_window() {
+            self.notify("Could not open that tool.");
+            return;
+        }
+        let changed = self.drawer != next;
+        unsafe {
+            let hwnd = self.tool.hwnd;
+            if self.drawer == Drawer::None {
+                self.tool.returning = GetFocus();
+                if self.tool_contains(self.tool.returning) || self.tool.returning.is_null() {
+                    self.tool.returning = self.hwnd;
+                }
+            } else if changed {
+                self.remember_tool_position();
+            }
+            if changed {
+                self.drawer = next;
+                SetWindowTextW(hwnd, wide(&format!("{}  ·  Fio", next.title())).as_ptr());
+                self.fit_tool(false);
+            }
+            self.layout_tool();
+            if changed && next == Drawer::Queue && self.tool.positions[0].is_none() {
+                let list = self.ctrl(LIST);
+                let selected = SendMessageW(list, LB_GETCURSEL, 0, 0);
+                if selected >= 0 {
+                    SendMessageW(list, LB_SETTOPINDEX, selected as usize, 0);
+                }
+            }
+            self.tool_badges();
+            ShowWindow(hwnd, SW_SHOW);
+            SetActiveWindow(hwnd);
+            let desired = self.ctrl(next.focus());
+            if !desired.is_null() && IsWindowEnabled(desired) != 0 && IsWindowVisible(desired) != 0
+            {
+                SetFocus(desired);
+            } else {
+                SetFocus(hwnd);
+            }
+        }
+    }
+
+    pub(super) fn close_tool(&mut self, restore_focus: bool) {
+        if self.drawer == Drawer::None {
+            return;
+        }
+        if self.drawer == Drawer::ReviewExit {
+            self.review_exit_error = None;
+            if let Some(previous) = self.return_from_review_exit.take()
+                && previous != Drawer::None
+                && previous != Drawer::ReviewExit
+            {
+                self.open_tool(previous);
+                if previous == Drawer::Lab {
+                    unsafe {
+                        SetFocus(self.ctrl(ENTRY));
+                    }
+                }
+                return;
+            }
+        }
+        let active = unsafe { GetActiveWindow() == self.tool.hwnd };
+        self.remember_tool_position();
+        self.drawer = Drawer::None;
+        unsafe {
+            ShowWindow(self.tool.hwnd, SW_HIDE);
+            if restore_focus && active {
+                SetActiveWindow(self.hwnd);
+                let former = self.tool.returning;
+                let valid = !former.is_null()
+                    && (former == self.hwnd || IsChild(self.hwnd, former) != 0)
+                    && IsWindowEnabled(former) != 0
+                    && IsWindowVisible(former) != 0;
+                SetFocus(if valid { former } else { self.hwnd });
+            }
+        }
+        self.tool_badges();
+    }
+
+    fn tool_badges(&self) {
+        unsafe {
+            for (id, target) in [
+                (QUEUE, Drawer::Queue),
+                (LAB, Drawer::Lab),
+                (PREFERENCES, Drawer::Preferences),
+            ] {
+                let hwnd = self.ctrl(id);
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, isize::from(self.drawer == target));
+                InvalidateRect(hwnd, null(), 0);
+            }
+        }
+    }
+
+    fn remember_tool_position(&mut self) {
+        if let Some(i) = self.drawer.index() {
+            unsafe {
+                let mut rect = RECT::default();
+                if GetWindowRect(self.tool.hwnd, &mut rect) != 0 && rect.right - rect.left > 20 {
+                    self.tool.positions[i] = Some(Position {
+                        rect,
+                        dpi: GetDpiForWindow(self.tool.hwnd).max(96) as i32,
+                    });
+                }
+            }
+        }
+    }
+
+    pub(super) fn fit_tool(&mut self, keep: bool) {
+        let Some(i) = self.drawer.index() else { return };
+        unsafe {
+            let hwnd = self.tool.hwnd;
+            if keep {
+                let mut r = RECT::default();
+                if GetWindowRect(hwnd, &mut r) != 0
+                    && let Some(work) = screen_work(self.hwnd, Some(&r))
+                {
+                    let new = fit(r.left, r.top, r.right - r.left, r.bottom - r.top, work);
+                    if (new.left, new.top, new.right, new.bottom)
+                        != (r.left, r.top, r.right, r.bottom)
+                    {
+                        place(hwnd, new);
+                    }
+                }
+                return;
+            }
+            let old = self.tool.positions[i];
+            let Some(work) = screen_work(self.hwnd, old.as_ref().map(|p| &p.rect)) else {
+                return;
+            };
+            let mut owner = RECT::default();
+            GetWindowRect(self.hwnd, &mut owner);
+            let dpi = GetDpiForWindow(self.hwnd).max(96) as i32;
+            let frame = if let Some(last) = old {
+                // When the saved screen remains connected the cached rect is already
+                // physical; if it went away, re-fit at the owner's current scale.
+                let f = last.rect;
+                let fallback = MonitorFromRect(&f, MONITOR_DEFAULTTONULL).is_null();
+                let dw = f.right - f.left;
+                let dh = f.bottom - f.top;
+                let (w, h) = if fallback {
+                    (px(dp(dw, last.dpi), dpi), px(dp(dh, last.dpi), dpi))
+                } else {
+                    (dw, dh)
+                };
+                fit(f.left, f.top, w, h, work)
+            } else {
+                let (width, height) = self.drawer.size();
+                let mut outer = rect(dpi, 0, 0, width, height);
+                AdjustWindowRectExForDpi(&mut outer, STYLE, 0, EX, dpi as u32);
+                let width = outer.right - outer.left;
+                let height = outer.bottom - outer.top;
+                let gap = px(16, dpi);
+                let x = if work.right - owner.right >= width + gap {
+                    owner.right + gap
+                } else if owner.left - work.left >= width + gap {
+                    owner.left - width - gap
+                } else {
+                    owner.right - width - px(27, dpi)
+                };
+                fit(x, owner.top + px(38, dpi), width, height, work)
+            };
+            place(hwnd, frame);
+        }
+    }
+
+    pub(super) fn repaint_tool(&self) {
+        if self.drawer != Drawer::None && unsafe { IsWindowVisible(self.tool.hwnd) != 0 } {
+            unsafe {
+                InvalidateRect(self.tool.hwnd, null(), 0);
+            }
+        }
+    }
+
+    pub(super) fn refresh_live_tool(&self) {
+        if unsafe { IsWindowVisible(self.tool.hwnd) == 0 } {
+            return;
+        }
+        match self.drawer {
+            Drawer::Lab => {
+                let r = rect(
+                    self.tool.dpi,
+                    MARGIN,
+                    HEADER_H + 3,
+                    self.tool.width - MARGIN * 2,
+                    33,
+                );
+                unsafe {
+                    InvalidateRect(self.tool.hwnd, &r, 0);
+                }
+            }
+            Drawer::Doctor => self.repaint_tool(),
+            _ => {}
+        }
+    }
+
+    pub(super) unsafe fn tool_key(
+        &mut self,
+        key: u16,
+        alt: bool,
+        from: HWND,
+        id: usize,
+        shift: bool,
+        ctrl: bool,
+    ) -> bool {
+        if alt && key == VK_F4 {
+            self.close_tool(true);
+            return true;
+        }
+        if alt {
+            return false;
+        }
+        if key == VK_ESCAPE {
+            self.close_tool(true);
+            return true;
+        }
+        if key == VK_TAB {
+            let visible: Vec<_> = self
+                .drawer
+                .tab()
+                .iter()
+                .copied()
+                .chain([CLOSE])
+                .map(|id| self.ctrl(id))
+                .filter(|&h| !h.is_null() && IsWindowEnabled(h) != 0 && IsWindowVisible(h) != 0)
+                .collect();
+            if !visible.is_empty() {
+                let n = visible.len();
+                let idx = visible.iter().position(|&h| h == from);
+                let next = idx.map_or(if shift { n - 1 } else { 0 }, |i| {
+                    (i + if shift { n - 1 } else { 1 }) % n
+                });
+                SetFocus(visible[next]);
+            }
+            return true;
+        }
+        if id == LEGAL_TEXT && ctrl && key == b'A' as u16 {
+            SendMessageW(from, EM_SETSEL, 0, -1);
+            return true;
+        }
+        if key == VK_RETURN {
+            match id {
+                SEARCH => {
+                    if let Some(i) = self.queue.filtered.first().copied() {
+                        self.open_at(i, false);
+                    }
+                }
+                TIME => self.action(JUMP),
+                ENTRY => self.action(NOTE),
+                URL_FIELD => self.action(CONNECT_STREAM),
+                LIST | NOTES => self.action(id),
+                SHORTCUT_LIST | LEGAL_TEXT => {}
+                CLOSE => self.close_tool(true),
+                _ if self.drawer.tab().contains(&id) && IsWindowEnabled(from) != 0 => {
+                    self.action(id)
+                }
+                _ => {}
+            }
+            return true;
+        }
+        if key == VK_DELETE && matches!(id, LIST | NOTES) {
+            self.action(if id == LIST { REMOVE } else { NOTES_DEL });
+            return true;
+        }
+        if key == VK_F1 {
+            self.open_tool(Drawer::Shortcuts);
+            return true;
+        }
+        if ctrl && key == VK_OEM_COMMA {
+            self.open_tool(Drawer::Preferences);
+            return true;
+        }
+        false
+    }
+}
+
+impl App {
+    fn tool_field(&self, id: usize) -> Option<(i32, i32, i32)> {
+        let width = self.tool.width - MARGIN * 2;
+        match (self.drawer, id) {
+            (Drawer::Queue, SEARCH) => Some((MARGIN, 236, width)),
+            (Drawer::Network, URL_FIELD) => Some((MARGIN, 110, width)),
+            (Drawer::Lab, TIME) => Some((MARGIN, 132, width - 75)),
+            (Drawer::Lab, ENTRY) => Some((MARGIN, 193, width - 75)),
+            _ => None,
+        }
+    }
+
+    pub(super) fn layout_tool(&mut self) {
+        if self.drawer == Drawer::None {
+            return;
+        }
+        unsafe {
+            let hwnd = self.tool.hwnd;
+            let mut result = RECT::default();
+            GetClientRect(hwnd, &mut result);
+            let dpi = GetDpiForWindow(hwnd).max(96) as i32;
+            let (w, h) = (dp(result.right, dpi), dp(result.bottom, dpi));
+            if w < 150 || h < 150 {
+                return;
+            }
+            self.tool.width = w;
+            self.tool.height = h;
+            if dpi != self.tool.dpi {
+                let new_font = font("Segoe UI", 15, 400, dpi);
+                for id in EDITS
+                    .into_iter()
+                    .chain(LISTS)
+                    .chain([LEGAL_TEXT, QUEUE_UP_NEXT_TEXT])
+                {
+                    SendMessageW(self.ctrl(id), WM_SETFONT, new_font as _, 1);
+                    if LISTS.contains(&id) {
+                        SendMessageW(
+                            self.ctrl(id),
+                            LB_SETITEMHEIGHT,
+                            0,
+                            px(if id == SHORTCUT_LIST { 38 } else { 35 }, dpi) as _,
+                        );
+                    }
+                }
+                if !self.tool.font.is_null() {
+                    DeleteObject(self.tool.font);
+                }
+                self.tool.font = new_font;
+                self.tool.dpi = dpi;
+            }
+            let mut seen = [false; QUEUE_UP_NEXT_TEXT + 1];
+            let mut put = |id: usize, x, y, width: i32, height: i32, active| {
+                let c = self.ctrl(id);
+                let r = if let Some((x, y, width)) = self.tool_field(id) {
+                    rect(dpi, x + 6, y + 6, width - 12, 20)
+                } else {
+                    rect(dpi, x, y, width.max(1), height.max(1))
+                };
+                let selected = self.pref_value(id);
+                let change = (IsWindowEnabled(c) != 0) != active
+                    || (GetWindowLongPtrW(c, GWLP_USERDATA) != 0) != selected;
+                if change {
+                    SetWindowLongPtrW(c, GWLP_USERDATA, isize::from(selected));
+                    EnableWindow(c, i32::from(active));
+                }
+                let mut old = RECT::default();
+                GetWindowRect(c, &mut old);
+                MapWindowPoints(null_mut(), hwnd, (&raw mut old).cast(), 2);
+                let shown = (GetWindowLongPtrW(c, GWL_STYLE) as u32 & WS_VISIBLE) != 0;
+                if !shown
+                    || (old.left, old.top, old.right, old.bottom)
+                        != (r.left, r.top, r.right, r.bottom)
+                {
+                    SetWindowPos(
+                        c,
+                        null_mut(),
+                        r.left,
+                        r.top,
+                        r.right - r.left,
+                        r.bottom - r.top,
+                        SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    );
+                    InvalidateRect(c, null(), 0);
+                } else if change {
+                    InvalidateRect(c, null(), 0);
+                }
+                seen[id] = true;
+            };
+            let x = MARGIN;
+            let a = w - x * 2;
+            let y = h - 61;
+            if self.drawer != Drawer::ReviewExit {
+                put(CLOSE, w - MARGIN - 82, 16, 82, 35, true);
+            }
+            match self.drawer {
+                Drawer::Queue => {
+                    let col = (a - 8) / 2;
+                    put(OPEN_SAVED, x, 82, col, 34, true);
+                    put(
+                        SAVE_SAVED,
+                        x + col + 8,
+                        82,
+                        a - col - 8,
+                        34,
+                        !self.queue.files.is_empty(),
+                    );
+                    let many = self.queue.files.len() > 1;
+                    self.name(
+                        QUEUE_SHUFFLE,
+                        if self.queue.shuffled() {
+                            "Shuffle: On"
+                        } else {
+                            "Shuffle: Off"
+                        },
+                    );
+                    self.name(
+                        QUEUE_REPEAT,
+                        if self.queue_repeat {
+                            "Repeat queue: On"
+                        } else {
+                            "Repeat queue: Off"
+                        },
+                    );
+                    put(QUEUE_SHUFFLE, x, 120, col, 32, many);
+                    put(QUEUE_REPEAT, x + col + 8, 120, a - col - 8, 32, many);
+                    let next = self.queue_neighbor(1).and_then(|i| self.queue.files.get(i));
+                    self.name(
+                        QUEUE_UP_NEXT_TEXT,
+                        &next.map(|path| title(path)).unwrap_or_else(|| {
+                            if self.queue.files.is_empty() {
+                                "Add files to get started".into()
+                            } else if self.queue.current.is_none() {
+                                "Pick any file to start".into()
+                            } else {
+                                "End of queue".into()
+                            }
+                        }),
+                    );
+                    put(QUEUE_UP_NEXT_TEXT, x + 12, 182, a - 132, 24, true);
+                    put(QUEUE_PLAY_NEXT, x + a - 105, 171, 92, 31, next.is_some());
+                    put(SEARCH, x, 236, a, 32, true);
+                    if !self.queue.filtered.is_empty() {
+                        put(LIST, x + 1, 277, a - 2, (y - 289).max(36), true);
+                    }
+                    put(ADD, x, y, 99, 34, true);
+                    let selected = self.queue.selected(self.selected(LIST));
+                    let retry =
+                        self.fail.is_some() && selected.is_some() && selected == self.queue.current;
+                    self.name(
+                        QUEUE_PLAY_SELECTED,
+                        if retry {
+                            "Retry selected"
+                        } else {
+                            "Play selected"
+                        },
+                    );
+                    put(QUEUE_PLAY_SELECTED, x + 105, y, 107, 34, selected.is_some());
+                    let unfiltered = self.queue.query.trim().is_empty();
+                    for (id, delta, enabled) in [
+                        (UP, 124, unfiltered && selected.is_some_and(|i| i > 0)),
+                        (
+                            DOWN,
+                            82,
+                            unfiltered && selected.is_some_and(|i| i + 1 < self.queue.files.len()),
+                        ),
+                        (
+                            REMOVE,
+                            40,
+                            selected.is_some() && selected != self.queue.current,
+                        ),
+                    ] {
+                        put(id, w - x - delta, y, 40, 34, enabled);
+                    }
+                }
+                Drawer::Lab => {
+                    put(TIME, x, 132, a - 75, 32, true);
+                    put(JUMP, x + a - 67, 132, 67, 32, true);
+                    put(ENTRY, x, 193, a - 75, 32, true);
+                    put(NOTE, x + a - 67, 193, 67, 32, true);
+                    let rows = self.journal.get(self.queue.playing());
+                    if !rows.is_empty() {
+                        put(NOTES, x + 1, 234, a - 2, (y - 293).max(36), true);
+                    }
+                    let col = (a - 8) / 2;
+                    put(EXPORT, x, y, col, 34, !rows.is_empty());
+                    if self.compare.is_some() {
+                        self.name(COMPARE, "End comparison");
+                        self.name(
+                            PAIR_PLAY,
+                            if self.pair_playing() {
+                                "Pause both"
+                            } else {
+                                "Play both"
+                            },
+                        );
+                        self.name(
+                            PAIR_VIEW,
+                            if self.wiping() {
+                                "Split view"
+                            } else {
+                                "Wipe view"
+                            },
+                        );
+                        put(PAIR_PLAY, x, y - 47, 114, 34, true);
+                        put(PAIR_VIEW, x + 122, y - 47, 94, 34, true);
+                        put(COMPARE, x + 224, y - 47, a - 224, 34, true);
+                    } else {
+                        self.name(
+                            COMPARE,
+                            if self.info.motion_video() {
+                                "Compare files"
+                            } else {
+                                "Compare files (open a local video)"
+                            },
+                        );
+                        put(
+                            COMPARE,
+                            x,
+                            y - 47,
+                            a,
+                            34,
+                            self.loaded && self.info.motion_video() && self.stream.is_none(),
+                        );
+                    }
+                    put(DETAILS, x + col + 8, y, a - col - 8, 34, self.loaded);
+                }
+                Drawer::Doctor => put(COPY, x, y, a, 34, self.loaded),
+                Drawer::Preferences => {
+                    let prefs = prefs_geometry(h);
+                    for (i, (id, label)) in mini::PREF_ROWS.iter().enumerate() {
+                        self.name(
+                            *id,
+                            &if *id == PREF_CLEAR {
+                                (*label).to_string()
+                            } else {
+                                format!(
+                                    "{label}    {}",
+                                    if self.pref_value(*id) { "On" } else { "Off" }
+                                )
+                            },
+                        );
+                        put(
+                            *id,
+                            x,
+                            if i == 6 {
+                                prefs.footer
+                            } else {
+                                prefs.groups[i / 2] + 19 + (i as i32 % 2) * (prefs.row + 3)
+                            },
+                            if i == 6 { (a - 8) / 2 } else { a },
+                            if i == 6 { 30 } else { prefs.row },
+                            (!self.private
+                                || !matches!(*id, PREF_HISTORY | PREF_RESUME | PREF_CLEAR))
+                                && (*id != PREF_RESUME || self.settings.history)
+                                && (*id != PREF_CLEAR || !self.settings.recent.is_empty()),
+                        );
+                    }
+                    let col = (a - 8) / 2;
+                    put(
+                        HELP_CENTER_BUTTON,
+                        x + col + 8,
+                        prefs.footer,
+                        a - col - 8,
+                        30,
+                        true,
+                    );
+                }
+                Drawer::Help => {
+                    put(HELP_SHORTCUTS, x + 12, 143, a - 24, 33, true);
+                    put(HELP_DOCTOR, x + 12, 228, a - 24, 33, true);
+                    put(HELP_ABOUT, x + 12, 313, a - 24, 33, true);
+                }
+                Drawer::About => {
+                    put(OPEN_LICENSES, x, 246, a, 36, true);
+                    put(HELP_CENTER_BUTTON, x, 291, a, 33, true);
+                }
+                Drawer::Licenses => {
+                    let col = (a - 8) / 2;
+                    put(ABOUT_LICENSE, x, 83, col, 36, true);
+                    put(ABOUT_NOTICES, x + col + 8, 83, a - col - 8, 36, true);
+                    put(LEGAL_TEXT, x, 131, a, h - 206, true);
+                    put(LEGAL_BACK, x, h - 44, 143, 30, true);
+                }
+                Drawer::ReviewExit => {
+                    let save = (a / 3).min(131);
+                    let keep = (a / 3).min(139);
+                    put(REVIEW_KEEP, x, h - 61, keep, 39, true);
+                    put(
+                        REVIEW_DISCARD,
+                        x + keep + 8,
+                        h - 61,
+                        (a - keep - save - 16).min(112),
+                        39,
+                        true,
+                    );
+                    put(REVIEW_SAVE, w - x - save, h - 61, save, 39, true);
+                }
+                Drawer::Network => {
+                    put(URL_FIELD, x, 110, a, 32, true);
+                    put(CONNECT_STREAM, x, 161, a, 38, !self.dead);
+                }
+                Drawer::Updates => {
+                    use crate::update::Channel;
+                    let idle = self.update_task.is_none();
+                    let split = (a - 8) / 2;
+                    for (id, channel, xx, ww) in [
+                        (UPDATE_TRACK_STABLE, Channel::Stable, x, split),
+                        (
+                            UPDATE_TRACK_NIGHTLY,
+                            Channel::Nightly,
+                            x + split + 8,
+                            a - split - 8,
+                        ),
+                    ] {
+                        self.name(
+                            id,
+                            &if self.settings.update_channel == channel {
+                                format!("{} (selected)", channel.label())
+                            } else {
+                                channel.label().to_owned()
+                            },
+                        );
+                        put(id, xx, 142, ww, 35, idle);
+                    }
+                    let online = crate::update::configured();
+                    self.name(
+                        UPDATE_CHECK_BUTTON,
+                        if online {
+                            "Check for updates"
+                        } else {
+                            "No signed update channel configured"
+                        },
+                    );
+                    put(UPDATE_CHECK_BUTTON, x, 220, a, 37, online && idle);
+                    if let Some(offer) = &self.update_offer {
+                        self.name(
+                            UPDATE_DOWNLOAD,
+                            &if offer.switch_track {
+                                format!("Download {} installer", offer.channel.label())
+                            } else {
+                                "Download verified installer".into()
+                            },
+                        );
+                        put(UPDATE_DOWNLOAD, x, y, a, 34, idle);
+                    } else if self.update_downloaded {
+                        put(UPDATE_FOLDER, x, y, a, 34, true);
+                    }
+                }
+                Drawer::Shortcuts => put(SHORTCUT_LIST, x + 1, 88, a - 2, (h - 125).max(38), true),
+                Drawer::Picture => {
+                    let enabled = self.picture_available().is_ok();
+                    let half = (a - 8) / 2;
+                    let recipe = self.picture_effect();
+                    put(PICTURE_ORIGINAL, x, 113, half, 38, true);
+                    put(PICTURE_CINEMA, x + half + 8, 113, a - half - 8, 38, enabled);
+                    put(BRIGHTNESS, x, 210, a, 36, enabled);
+                    if SendMessageW(self.ctrl(BRIGHTNESS), TBM_GETPOS, 0, 0)
+                        != recipe.brightness as isize
+                    {
+                        SendMessageW(
+                            self.ctrl(BRIGHTNESS),
+                            TBM_SETPOS,
+                            1,
+                            recipe.brightness as isize,
+                        );
+                    }
+                    put(
+                        PICTURE_RESET,
+                        x,
+                        y,
+                        half,
+                        35,
+                        enabled && recipe != crate::picture::Recipe::default(),
+                    );
+                    put(FRAME_FROM_PICTURE, x + half + 8, y, a - half - 8, 35, true);
+                }
+                Drawer::Sound => {
+                    self.name(
+                        SOUND_MUTE,
+                        if self.state.muted {
+                            "Unmute Fio"
+                        } else {
+                            "Mute Fio"
+                        },
+                    );
+                    put(VOLUME_SLIDER, x, 111, a, 37, true);
+                    let half = a / 2;
+                    put(
+                        SOUND_RESET,
+                        x,
+                        y,
+                        half,
+                        35,
+                        (self.state.volume - 100.).abs() >= 0.5,
+                    );
+                    put(SOUND_MUTE, x + half + 8, y, a - half - 8, 35, true);
+                    let slider = self.ctrl(VOLUME_SLIDER);
+                    let ceiling = self.volume_ceiling() as isize;
+                    let chosen =
+                        self.state.volume.round().clamp(0., self.volume_ceiling()) as isize;
+                    if SendMessageW(slider, TBM_GETRANGEMAX, 0, 0) != ceiling {
+                        SendMessageW(slider, TBM_SETRANGEMAX, 1, ceiling);
+                    }
+                    if SendMessageW(slider, TBM_GETPOS, 0, 0) != chosen {
+                        SendMessageW(slider, TBM_SETPOS, 1, chosen);
+                    }
+                }
+                Drawer::Framing => {
+                    let enabled = self.loaded
+                        && self.info.width > 0
+                        && !self.info.cover
+                        && self.compare.is_none();
+                    let half = (a - 8) / 2;
+                    put(FRAME_ORIGINAL, x, 107, a, 37, enabled);
+                    for (id, xx, yy, ww) in [
+                        (FRAME_CLASSIC, x, 162, half),
+                        (FRAME_WIDE, x + half + 8, 162, a - half - 8),
+                        (FRAME_SCOPE, x, 207, half),
+                        (FRAME_SQUARE, x + half + 8, 207, a - half - 8),
+                    ] {
+                        put(id, xx, yy, ww, 36, enabled);
+                    }
+                }
+                Drawer::None => {}
+            }
+            for id in (OPEN..=LAST_BUTTON)
+                .filter(|&id| is_control(id))
+                .chain(SEARCH..=QUEUE_UP_NEXT_TEXT)
+            {
+                if !seen[id] {
+                    ShowWindow(self.ctrl(id), SW_HIDE);
+                }
+            }
+            InvalidateRect(hwnd, null(), 0);
+        }
+    }
+
+    fn paint_tool(&self, p: &Canvas) {
+        let w = self.tool.width;
+        let h = self.tool.height;
+        let a = w - MARGIN * 2;
+        let x = MARGIN;
+        p.fill(0, 0, w + 2, h + 2, PANEL_BASE);
+        p.fill(0, 0, w + 2, HEADER_H, HEADER);
+        p.fill(x, HEADER_H - 1, a, 1, LINE);
+        p.mono([x, 8, a - 38, 23], self.drawer.eyebrow(), 11, ACCENT, LEFT);
+        p.label(
+            [
+                x,
+                28,
+                if self.drawer == Drawer::ReviewExit {
+                    a
+                } else {
+                    a - 94
+                },
+                31,
+            ],
+            self.drawer.title(),
+            23,
+            650,
+            TEXT,
+            LEFT,
+        );
+        let section = |y, label| p.label([x, y, a, 20], label, 13, 550, MUTED, LEFT);
+        let text = |y, label| p.label([x, y, a, 21], label, 13, 400, MUTED, LEFT);
+        for id in EDITS {
+            if let Some((left, y, width)) = self.tool_field(id) {
+                p.field(left, y, width, unsafe { GetFocus() == self.ctrl(id) });
+            }
+        }
+        match self.drawer {
+            Drawer::Queue => {
+                let count = self.queue.files.len();
+                p.mono(
+                    [w - x - 179, 30, 88, 25],
+                    &format!("{count:02} FILES"),
+                    11,
+                    ACCENT,
+                    RIGHT,
+                );
+                p.fill(x, 162, a, 51, ROW_BASE);
+                p.fill(x, 162, 2, 51, ACCENT);
+                let next_label = if self.repeat && self.loaded && !self.info.still {
+                    "NEXT FILE  /  REPEAT FILE ON"
+                } else if !self.settings.auto_next || self.info.still {
+                    "NEXT FILE  /  MANUAL"
+                } else {
+                    "UP NEXT"
+                };
+                p.mono([x + 12, 166, a - 130, 17], next_label, 11, ACCENT, LEFT);
+
+                let filter = if self.queue.query.trim().is_empty() {
+                    "Filter by filename".into()
+                } else {
+                    format!("{} of {count} files match", self.queue.filtered.len())
+                };
+                section(216, &filter);
+                p.fill(x, 276, a, (h - 349).max(39), ROW_BASE);
+                if self.queue.filtered.is_empty() {
+                    let empty = self.queue.files.is_empty();
+                    p.label(
+                        [x + 12, 290, a - 24, 28],
+                        if empty {
+                            "The queue is empty"
+                        } else {
+                            "No matching files"
+                        },
+                        16,
+                        600,
+                        TEXT,
+                        LEFT,
+                    );
+                    p.label(
+                        [x + 12, 321, a - 24, 23],
+                        if empty {
+                            "Add files to line up what plays next."
+                        } else {
+                            "Clear the filter to see all files."
+                        },
+                        13,
+                        400,
+                        MUTED,
+                        LEFT,
+                    );
+                }
+            }
+            Drawer::Lab => {
+                p.mono(
+                    [x, HEADER_H + 4, a, 31],
+                    &format!(
+                        "{}   ·   ZOOM {:.0}%",
+                        stamp(self.state.position, true),
+                        100.0 * 2f64.powf(self.state.zoom)
+                    ),
+                    17,
+                    ACCENT,
+                    LEFT,
+                );
+                section(108, "Jump to time   ·   mm:ss.sss");
+                section(170, "Note at this frame");
+                p.fill(x, 233, a, (h - 353).max(39), ROW_BASE);
+                if self.journal.get(self.queue.playing()).is_empty() {
+                    p.label(
+                        [x + 11, 241, a - 22, 25],
+                        "Your timestamped notes appear here.",
+                        13,
+                        400,
+                        MUTED,
+                        LEFT,
+                    );
+                }
+            }
+            Drawer::Doctor => {
+                let rows = workspace::doctor(&self.info, &self.state, self.hardware);
+                let step = ((h - 166) / rows.len().max(1) as i32).clamp(16, 29);
+                for (i, (label, value)) in rows.iter().enumerate() {
+                    let y = 82 + i as i32 * step;
+                    if y + step > h - 78 {
+                        break;
+                    }
+                    p.fill(x, y, a, step, if i % 2 == 0 { ROW_BASE } else { ROW_ALT });
+                    p.label([x + 9, y, 126, step], label, 13, 400, MUTED, LEFT);
+                    p.label([x + 132, y, a - 141, step], value, 13, 600, TEXT, RIGHT);
+                }
+                text(
+                    h - 85,
+                    "Target signal is not a measurement of the physical screen.",
+                );
+            }
+            Drawer::Preferences => {
+                let prefs = prefs_geometry(h);
+                for (i, label) in ["PLAYER WINDOW", "PLAYBACK", "HISTORY & PRIVACY"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let top = prefs.groups[i];
+                    p.mono([x, top, a, 16], label, 11, ACCENT, LEFT);
+                    p.fill(x, top + 17, a, 1, LINE);
+                }
+                if h >= 520 {
+                    let (message, badge) = if self.private {
+                        ("Changes last only for this session.", "PRIVATE")
+                    } else {
+                        ("Preferences stay on this PC.", "LOCAL")
+                    };
+                    p.fill(x, 76, a, 28, ROW_ALT);
+                    p.label([x + 9, 76, a - 97, 28], message, 13, 450, TEXT, LEFT);
+                    p.mono([x + a - 86, 76, 77, 28], badge, 11, ACCENT, RIGHT);
+                }
+                if h >= 495 {
+                    text(prefs.footer + 34, "Esc closes Preferences.");
+                }
+            }
+            Drawer::Help => {
+                text(82, "Open a file with Ctrl+O, or drop it onto the player.");
+                for (y, kicker, summary) in [
+                    (111, "GET AROUND", "Playback, timeline and review commands"),
+                    (
+                        196,
+                        "CHECK A FILE",
+                        "See the active decoder, tracks and output signal",
+                    ),
+                    (
+                        281,
+                        "ABOUT THIS BUILD",
+                        "Version, release track and open-source notices",
+                    ),
+                ] {
+                    p.fill(x, y, a, 78, ROW_BASE);
+                    p.mono([x + 11, y + 3, a / 2, 25], kicker, 11, ACCENT, LEFT);
+                    p.label([x + 14, y + 62, a - 28, 16], summary, 11, 450, MUTED, LEFT);
+                }
+            }
+            Drawer::About => {
+                let version = env!("FIO_BUILD_VERSION");
+                let track = crate::update::Channel::installed().label();
+                p.fill(x, 84, a, 104, ROW_ALT);
+                p.mono(
+                    [x + 12, 92, a - 24, 25],
+                    "DESKTOP PLAYER / FRAME REVIEW",
+                    11,
+                    ACCENT,
+                    LEFT,
+                );
+                p.label(
+                    [x + 12, 122, a - 24, 41],
+                    &format!("Fio {version}"),
+                    27,
+                    650,
+                    TEXT,
+                    LEFT,
+                );
+                p.mono(
+                    [x + 12, 160, a - 24, 19],
+                    &format!("{track} build · Windows x64"),
+                    11,
+                    MUTED,
+                    LEFT,
+                );
+                text(201, "GPL-3.0-or-later · Playback powered by libmpv.");
+                text(
+                    222,
+                    if crate::update::configured() {
+                        "Release checks are manual. Nothing installs itself."
+                    } else {
+                        "No signed update feed is configured. Install newer builds manually."
+                    },
+                );
+            }
+            Drawer::Licenses => {
+                let show = format!("Packaged file: {}", self.legal_tab.file());
+                p.mono([x, h - 68, a, 21], &show, 11, MUTED, LEFT);
+                if a >= 415 {
+                    p.mono(
+                        [x + 165, h - 44, a - 165, 30],
+                        "Select text with your mouse or Ctrl+A.",
+                        11,
+                        MUTED,
+                        RIGHT,
+                    );
+                }
+            }
+            Drawer::ReviewExit => {
+                let (notes, drafts) = self.review_counts();
+                p.fill(x, 86, a, 38, ROW_ALT);
+                p.label(
+                    [x + 10, 86, a - 20, 38],
+                    &format!(
+                        "{notes} unsaved {} · {drafts} {}",
+                        if notes == 1 { "note" } else { "notes" },
+                        if drafts == 1 { "draft" } else { "drafts" }
+                    ),
+                    15,
+                    600,
+                    TEXT,
+                    LEFT,
+                );
+                text(
+                    135,
+                    "Save all writes your review and drafts to Fio Exports.",
+                );
+                if let Some(error) = self.review_exit_error {
+                    p.label([x, 161, a, 28], error, 12, 600, CORAL, LEFT);
+                } else {
+                    text(161, "Keep editing leaves the player and every note open.");
+                }
+            }
+            Drawer::Network => {
+                section(84, "Media URL");
+                text(213, "Direct HTTP and HTTPS media only. Prefer HTTPS.");
+                text(237, "Addresses aren’t stored in your playback history.");
+                text(261, "HLS, DASH and web pages aren’t supported.");
+            }
+            Drawer::Updates => {
+                use crate::update::Channel;
+                let info = format!(
+                    "INSTALLED   {}   /   {}",
+                    env!("FIO_BUILD_VERSION"),
+                    Channel::installed().label()
+                );
+                p.mono([x, 85, a, 22], &info, 12, ACCENT, LEFT);
+                section(114, "Release channel");
+                text(
+                    185,
+                    if self.private {
+                        "This choice is for this private session only."
+                    } else if self.settings.update_channel == Channel::Nightly {
+                        "Preview builds can be unstable."
+                    } else {
+                        "Recommended for everyday use."
+                    },
+                );
+                let line = if !self.update_message.is_empty() {
+                    &self.update_message
+                } else if !crate::update::configured() {
+                    "This private build will not contact a release server."
+                } else if self.settings.update_channel != Channel::installed() {
+                    "Switch tracks without replacing the player you have open."
+                } else {
+                    "Fio checks only when asked and never installs automatically."
+                };
+                let max = if self.update_offer.is_some() || self.update_downloaded {
+                    (h - 330) / 19
+                } else {
+                    (h - 281) / 19
+                };
+                let mut lines = vec![String::new()];
+                let limit = (a / 7).max(30) as usize;
+                for word in line.split_whitespace() {
+                    let last = lines.last_mut().expect("one status row");
+                    if !last.is_empty() && last.chars().count() + word.chars().count() + 1 > limit {
+                        if lines.len() >= max.max(1) as usize {
+                            break;
+                        }
+                        lines.push(word.to_string());
+                    } else {
+                        if !last.is_empty() {
+                            last.push(' ');
+                        }
+                        last.push_str(word);
+                    }
+                }
+                for (i, l) in lines.iter().enumerate() {
+                    text(272 + 20 * i as i32, l);
+                }
+            }
+            Drawer::Picture => {
+                let recipe = self.picture_effect();
+                section(86, "Viewing look");
+                text(
+                    154,
+                    if recipe.cinema {
+                        "Soft contrast, cooler shadows, warmer highlights."
+                    } else {
+                        "No color look applied."
+                    },
+                );
+                section(187, "Video brightness");
+                p.mono(
+                    [x, 187, a, 23],
+                    &format!("{:+}", recipe.brightness),
+                    13,
+                    ACCENT,
+                    RIGHT,
+                );
+                p.mono([x, 249, a, 18], "−30", 11, MUTED, LEFT);
+                p.mono([x, 249, a, 18], "0", 11, MUTED, CENTER);
+                p.mono([x, 249, a, 18], "+30", 11, MUTED, RIGHT);
+                if let Some(reason) = self.picture_problem.or(self.picture_available().err()) {
+                    let mut split = reason.rsplit_once(". ");
+                    if reason.chars().count() < 56 {
+                        split = None;
+                    }
+                    if let Some((first, second)) = split {
+                        text(278, first);
+                        text(298, second);
+                    } else {
+                        text(284, reason);
+                    }
+                } else {
+                    text(284, "A viewing adjustment only. Your files stay unchanged.");
+                }
+            }
+            Drawer::Sound => {
+                section(84, "Playback volume");
+                let shown = format!(
+                    "{:.0}%{}",
+                    self.state.volume,
+                    if self.state.muted { " · muted" } else { "" }
+                );
+                p.mono(
+                    [x, 80, a, 29],
+                    &shown,
+                    16,
+                    if self.state.muted {
+                        MUTED
+                    } else if self.state.volume > 100. {
+                        CORAL
+                    } else {
+                        ACCENT
+                    },
+                    RIGHT,
+                );
+                p.mono([x, 150, a, 19], "0%", 11, MUTED, LEFT);
+                p.mono([x + a * 2 / 3 - 21, 150, 40, 19], "100%", 11, TEXT, CENTER);
+                p.mono([x, 150, a, 19], "150%", 11, CORAL, RIGHT);
+                text(188, "Over 100% can be loud or clip. Raise it gradually.");
+                text(210, "Fio only. Starts at 100% or lower.");
+            }
+            Drawer::Framing => {
+                section(82, "Fit the picture inside an aspect frame");
+                text(264, "Framing never stretches or crops the picture.");
+                text(
+                    286,
+                    if self.compare.is_some() {
+                        "Comparison keeps Original framing on both sides."
+                    } else if !self.loaded || self.info.width <= 0 || self.info.cover {
+                        "Open a video or still image to choose its frame."
+                    } else {
+                        "Original fits the full player. This choice only affects viewing."
+                    },
+                );
+            }
+            Drawer::Shortcuts => {
+                p.fill(x, 87, a, h - 123, ROW_BASE);
+                p.label(
+                    [x, h - 31, a, 23],
+                    "↑ ↓ or Page Up / Down to browse   ·   Esc to close",
+                    12,
+                    400,
+                    MUTED,
+                    LEFT,
+                );
+            }
+            Drawer::None => {}
+        }
+        if self.drawer != Drawer::Shortcuts {
+            let msg = self.toast.as_deref().unwrap_or(match self.drawer {
+                Drawer::Queue => "Enter plays the selected item   ·   Esc closes this window",
+                Drawer::Lab if self.compare.is_some() => {
+                    "A is the audio source   ·   Space toggles both clips"
+                }
+                Drawer::Lab => "Notes stay in this session until exported.",
+                Drawer::Doctor => "Esc closes this window",
+                Drawer::Preferences
+                | Drawer::Network
+                | Drawer::Help
+                | Drawer::About
+                | Drawer::Licenses
+                | Drawer::ReviewExit
+                | Drawer::Updates
+                | Drawer::Picture
+                | Drawer::Sound
+                | Drawer::Framing
+                | Drawer::None => "",
+                Drawer::Shortcuts => unreachable!(),
+            });
+            if !msg.is_empty() {
+                p.label([x, h - 23, a, 19], msg, 12, 400, MUTED, LEFT);
+            }
+        }
+    }
+
+    unsafe fn tool_row(&self, item: &DRAWITEMSTRUCT) {
+        let i = item.itemID as usize;
+        let id = item.CtlID as usize;
+        let pick = item.itemState & ODS_SELECTED != 0;
+        let scale = self.tool.dpi.max(96);
+        let y = dp(item.rcItem.top, scale);
+        let h = dp(item.rcItem.bottom - item.rcItem.top, scale);
+        let w = dp(item.rcItem.right, scale);
+        buffered(item.hDC, scale, item.rcItem, |p| {
+            p.fill(
+                0,
+                y - 1,
+                w + 2,
+                h + 3,
+                if pick {
+                    0x25403f
+                } else if i.is_multiple_of(2) {
+                    ROW_BASE
+                } else {
+                    ROW_ALT
+                },
+            );
+            if id == LIST {
+                if let Some(&idx) = self.queue.filtered.get(i) {
+                    let active = self.queue.current == Some(idx);
+                    let failed = active && self.fail.is_some();
+                    if failed {
+                        p.label([17, y, 22, h], "!", 17, 700, CORAL, CENTER);
+                    } else if active {
+                        p.glyph([8, y, 33, h], "\u{e768}", 14, ACCENT);
+                    } else {
+                        p.mono([2, y, 35, h], &(idx + 1).to_string(), 12, MUTED, RIGHT);
+                    }
+                    let title_width = if failed { w - 137 } else { w - 59 };
+                    p.label(
+                        [48, y, title_width, h],
+                        &title(&self.queue.files[idx]),
+                        14,
+                        if active { 600 } else { 400 },
+                        if failed {
+                            CORAL
+                        } else if active {
+                            ACCENT
+                        } else {
+                            TEXT
+                        },
+                        LEFT,
+                    );
+                    if failed {
+                        p.mono([w - 91, y, 80, h], "UNAVAILABLE", 10, CORAL, RIGHT);
+                    }
+                }
+            } else if id == NOTES {
+                if let Some(n) = self.journal.get(self.queue.playing()).get(i) {
+                    p.mono([8, y, 94, h], &stamp(n.at, true), 12, ACCENT, LEFT);
+                    p.label([106, y, w - 118, h], &n.text, 14, 400, TEXT, LEFT);
+                }
+            } else if let Some(&(keys, label)) = SHORTCUTS.get(i) {
+                if keys.is_empty() {
+                    p.fill(0, y, w + 2, h, HEADER);
+                    p.mono([12, y, w - 26, h], label, 11, ACCENT, LEFT);
+                } else {
+                    let size = w.min(182);
+                    p.label([12, y, w - size - 26, h], label, 14, 500, TEXT, LEFT);
+                    p.fill(w - size - 10, y + 6, size, h - 12, 0x222e3c);
+                    p.mono([w - size - 7, y, size - 6, h], keys, 12, ACCENT, CENTER);
+                }
+            }
+            if item.itemState & ODS_FOCUS != 0 {
+                p.fill(0, y, 2, h, ACCENT);
+            }
+        });
+    }
+}
+
+// The real command implementations live in platform::key and actions::menu.
+// Group headings are rows so the same high-contrast list scrolls by keyboard.
+const SHORTCUTS: &[(&str, &str)] = &[
+    ("", "MEDIA & WINDOWS"),
+    ("Ctrl+O", "Open media"),
+    ("Ctrl+Shift+O", "Open a folder"),
+    ("Ctrl+L", "Add files to the queue"),
+    ("Ctrl+U", "Open a network stream"),
+    ("Q  /  L  /  I", "Queue / Frame Lab / Playback Doctor"),
+    ("Ctrl+,", "Preferences"),
+    ("P", "Picture and viewing look"),
+    ("V", "Sound and volume"),
+    ("X", "Aspect framing"),
+    ("Alt+M", "More commands"),
+    ("F1  /  ?", "Keyboard shortcuts"),
+    ("", "PLAYBACK"),
+    ("Space", "Play or pause (both in a comparison)"),
+    ("F  /  F11", "Toggle fullscreen"),
+    ("←  /  →", "Seek 5 seconds"),
+    ("Shift+←  /  →", "Seek 30 seconds"),
+    ("Home", "Restart from the beginning"),
+    ("↑  /  ↓  /  M", "Volume up / down / mute"),
+    ("Page Up  /  Down", "Previous or next file"),
+    ("[  /  ]", "Decrease or increase speed"),
+    ("R", "Repeat this file"),
+    ("A  /  S  /  Ctrl+J", "Audio / subtitles / chapters"),
+    ("", "TIMELINE & FRAME LAB"),
+    ("Alt+T", "Timeline commands"),
+    ("Scroll  /  Shift+Scroll", "Zoom or pan the timeline"),
+    ("Ctrl+0", "Reset timeline zoom"),
+    (",  /  .", "Previous or next frame"),
+    ("G  /  N", "Go to a time / add a timed note"),
+    ("B", "Compare with another video"),
+    ("−  /  +", "Shift comparison B by 10 ms"),
+    ("W  /  Shift+←  /  →", "Toggle or move the wipe"),
+    ("Ctrl+Scroll  /  0", "Zoom the picture / reset"),
+    ("Ctrl+S", "Save a PNG snapshot"),
+    ("", "ACCESSIBILITY"),
+    ("Tab  /  Shift+Tab", "Next or previous control"),
+    ("Enter", "Activate a control or current row"),
+    ("Esc", "Close a tool or leave fullscreen"),
+];
+
+unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isize {
+    match msg {
+        WM_ERASEBKGND => {
+            let mut r = RECT::default();
+            GetClientRect(hwnd, &mut r);
+            let dc = w as HDC;
+            SetDCBrushColor(dc, rgb(PANEL_BASE));
+            FillRect(dc, &r, GetStockObject(DC_BRUSH));
+            return 1;
+        }
+        WM_CTLCOLORLISTBOX | WM_CTLCOLOREDIT | WM_CTLCOLORBTN | WM_CTLCOLORSTATIC => {
+            let dc = w as HDC;
+            let color = rgb(match msg {
+                WM_CTLCOLOREDIT => RAISED,
+                WM_CTLCOLORLISTBOX => ROW_BASE,
+                WM_CTLCOLORSTATIC if GetDlgCtrlID(l as HWND) as usize == QUEUE_UP_NEXT_TEXT => {
+                    ROW_BASE
+                }
+                _ => PANEL_BASE,
+            });
+            SetTextColor(dc, rgb(TEXT));
+            SetBkColor(dc, color);
+            SetDCBrushColor(dc, color);
+            return GetStockObject(DC_BRUSH) as isize;
+        }
+        WM_DRAWITEM if l != 0 => {
+            let item = &*(l as *const DRAWITEMSTRUCT);
+            if item.CtlType == ODT_BUTTON {
+                draw_button(item);
+            } else {
+                inspect(|a| a.tool_row(item));
+            }
+            return 1;
+        }
+        WM_PAINT => {
+            let mut ps = PAINTSTRUCT::default();
+            let dc = BeginPaint(hwnd, &mut ps);
+            if inspect(|a| buffered(dc, a.tool.dpi.max(96), ps.rcPaint, |p| a.paint_tool(p)))
+                .is_none()
+            {
+                SetDCBrushColor(dc, rgb(PANEL_BASE));
+                FillRect(dc, &ps.rcPaint, GetStockObject(DC_BRUSH));
+            }
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        WM_PRINTCLIENT => {
+            inspect(|a| {
+                a.paint_tool(&Canvas {
+                    dc: w as _,
+                    dpi: a.tool.dpi.max(96),
+                })
+            });
+            return 0;
+        }
+        WM_GETMINMAXINFO if l != 0 => {
+            let m = &mut *(l as *mut MINMAXINFO);
+            let dpi = GetDpiForWindow(hwnd).max(96) as i32;
+            let selected = inspect(|a| a.drawer).unwrap_or(Drawer::None);
+            let client_min = match selected {
+                Drawer::Queue => (376, 447),
+                Drawer::Network => (335, 312),
+                Drawer::Updates => (350, 360),
+                Drawer::Lab => (360, 437),
+                Drawer::Preferences => (364, 399),
+                Drawer::Help => (385, 410),
+                Drawer::About => (380, 365),
+                Drawer::Licenses => (420, 365),
+                Drawer::ReviewExit => (392, 260),
+                Drawer::Picture => (352, 377),
+                Drawer::Sound => (352, 307),
+                Drawer::Framing => (342, 323),
+                _ => (343, 363),
+            };
+            let mut r = rect(dpi, 0, 0, client_min.0, client_min.1);
+            AdjustWindowRectExForDpi(&mut r, STYLE, 0, EX, dpi as u32);
+            let size = (r.right - r.left, r.bottom - r.top);
+            let work = screen_work(hwnd, None);
+            m.ptMinTrackSize = POINT {
+                x: work.map_or(size.0, |r| size.0.min(r.right - r.left)),
+                y: work.map_or(size.1, |r| size.1.min(r.bottom - r.top)),
+            };
+            return 0;
+        }
+        WM_DPICHANGED if l != 0 => {
+            place(hwnd, *(l as *const RECT));
+            PostMessageW(hwnd, RELAYOUT, 0, 0);
+            return 0;
+        }
+        WM_SIZE => {
+            PostMessageW(hwnd, RELAYOUT, 0, 0);
+            return 0;
+        }
+        RELAYOUT => {
+            mutate(App::layout_tool);
+            return 0;
+        }
+        WM_DISPLAYCHANGE | WM_EXITSIZEMOVE => {
+            mutate(|a| a.fit_tool(true));
+        }
+        WM_LBUTTONDOWN => {
+            let dpi = GetDpiForWindow(hwnd).max(96) as i32;
+            let (x, y) = (dp(l as i16 as i32, dpi), dp((l >> 16) as i16 as i32, dpi));
+            if let Some(h) = inspect(|a| {
+                EDITS.iter().find_map(|&id| {
+                    a.tool_field(id)
+                        .filter(|&(left, top, width)| {
+                            x >= left && x < left + width && y >= top && y < top + 32
+                        })
+                        .map(|_| a.ctrl(id))
+                })
+            })
+            .flatten()
+            {
+                SetFocus(h);
+                return 0;
+            }
+        }
+        WM_HSCROLL if l != 0 && GetDlgCtrlID(l as HWND) == VOLUME_SLIDER as i32 => {
+            if w as u16 != TB_ENDTRACK as u16 {
+                mutate(|a| {
+                    if a.drawer == Drawer::Sound {
+                        a.volume_to(SendMessageW(l as HWND, TBM_GETPOS, 0, 0) as f64);
+                    }
+                });
+            }
+            return 0;
+        }
+        WM_HSCROLL if l != 0 && GetDlgCtrlID(l as HWND) == BRIGHTNESS as i32 => {
+            if w as u16 != TB_ENDTRACK as u16 {
+                mutate(|a| {
+                    if a.drawer == Drawer::Picture && a.picture_available().is_ok() {
+                        let magnitude = SendMessageW(l as HWND, TBM_GETPOS, 0, 0) as i32;
+                        a.set_picture(crate::picture::Recipe {
+                            brightness: magnitude,
+                            ..a.picture
+                        });
+                    }
+                });
+            }
+            return 0;
+        }
+        WM_COMMAND => {
+            let id = w & 0xffff;
+            let note = (w >> 16) as u32;
+            if id == SHORTCUT_LIST || id == LEGAL_TEXT {
+                return 0;
+            }
+            if EDITS.contains(&id) && matches!(note, EN_SETFOCUS | EN_KILLFOCUS) {
+                InvalidateRect(hwnd, null(), 0);
+            }
+            // Run actions through the player's one command router; no UI
+            // references are stored in HWND data or held across COM dialogs.
+            let owner = GetWindow(hwnd, GW_OWNER);
+            if !owner.is_null() {
+                SendMessageW(owner, msg, w, l);
+            }
+            return 0;
+        }
+        WM_CLOSE => {
+            mutate(|a| a.close_tool(true));
+            return 0;
+        }
+        _ => {}
+    }
+    DefWindowProcW(hwnd, msg, w, l)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn floating_placement_keeps_all_corners_visible_on_left_monitor() {
+        let work = RECT {
+            left: -900,
+            top: 4,
+            right: 0,
+            bottom: 690,
+        };
+        let r = fit(-1500, 687, 450, 520, work);
+        assert_eq!((r.left, r.top, r.right, r.bottom), (-900, 170, -450, 690));
+        let oversized = fit(-120, 0, 1024, 770, work);
+        assert_eq!(
+            (
+                oversized.left,
+                oversized.top,
+                oversized.right,
+                oversized.bottom
+            ),
+            (-900, 4, 0, 690)
+        );
+    }
+}

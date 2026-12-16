@@ -1,0 +1,655 @@
+//! Session ownership and events. A dropped scan cannot replace a newer queue.
+use super::*;
+impl App {
+    pub(super) fn open_sidecar(&mut self, file: &Path, audio: bool) {
+        if !self.loaded || (audio && !self.info.motion_video()) {
+            self.notify(if audio {
+                "Open a video before adding an audio track."
+            } else {
+                "Open a video before adding subtitles."
+            });
+            return;
+        }
+        if let Some(path) = crate::media::normalize(file)
+            && if audio {
+                crate::media::is_local_audio(&path)
+            } else {
+                crate::media::is_local_caption(&path)
+            }
+            && let Some(path) = path.to_str()
+        {
+            self.cmd(&[if audio { "audio-add" } else { "sub-add" }, path, "select"]);
+        } else {
+            self.notify(if audio {
+                "Choose an existing local audio file."
+            } else {
+                "Choose an existing local subtitle file."
+            });
+        }
+    }
+    pub(super) fn continue_saved(&mut self) {
+        if let Some(path) = self.settings.continue_item().map(|r| r.path.clone()) {
+            self.scan_files(vec![path], false, false, true);
+        }
+    }
+    pub(super) fn scan(&mut self, files: Vec<PathBuf>, append: bool, paused: bool) {
+        self.scan_files(files, append, paused, false);
+    }
+    fn scan_files(&mut self, files: Vec<PathBuf>, append: bool, paused: bool, continue_pick: bool) {
+        if files.is_empty() {
+            return;
+        }
+        if files.len() == 1 && core::is_sub(&files[0]) {
+            self.open_sidecar(&files[0], false);
+            return;
+        }
+        if self.dead {
+            self.notify("Playback engine unavailable. Restart Fio.");
+            return;
+        }
+        if !append && (self.job.is_some() || self.loading || self.loaded) {
+            self.initial_b = None;
+        }
+        let (tx, rx) = mpsc::channel();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.job = Some(Job {
+            rx,
+            append,
+            paused,
+            continue_pick,
+            cancel: cancel.clone(),
+        });
+        let handle = self.hwnd as usize;
+        thread::spawn(move || {
+            let result = core::scan(files, &cancel);
+            if tx.send(result).is_ok() {
+                unsafe {
+                    PostMessageW(handle as _, SEARCH_DONE, 0, 0);
+                }
+            }
+        });
+        if self.loaded || self.loading {
+            self.partial(0, 0, self.w, 56);
+        } else {
+            self.layout();
+        }
+    }
+    pub(super) fn finished(&mut self) {
+        let Some(job) = &self.job else { return };
+        let Ok((files, bad, reason)) = job.rx.try_recv() else {
+            return;
+        };
+        crate::startup::mark("shell_scan_ready");
+        let (append, paused, continue_pick) = (job.append, job.paused, job.continue_pick);
+        self.job = None;
+        if files.is_empty() {
+            let reason = if continue_pick {
+                "That saved file is unavailable. Open it from its new location."
+            } else {
+                reason.as_deref().unwrap_or(if bad > 0 {
+                    "Missing or unsupported media."
+                } else {
+                    "No supported media in this folder."
+                })
+            };
+            if !self.loaded {
+                self.initial_b = None;
+                self.fail = Some(reason.into());
+                self.layout();
+            }
+            self.notify(reason);
+            return;
+        }
+        if append && (self.loaded || self.loading || !self.queue.files.is_empty()) {
+            let start = self.queue.files.len();
+            self.queue.add(files);
+            self.refresh_queue(self.queue.current);
+            self.layout();
+            let added = self.queue.files.len() - start;
+            self.notify(match (added, bad) {
+                (0, 0) => "Those files are already in the queue.".into(),
+                (_, 0) => format!("Added {added} files"),
+                _ => format!("Added {added} files. Skipped {bad} unavailable or unsupported."),
+            });
+            return;
+        } else {
+            self.remember();
+            unsafe {
+                SetWindowTextW(self.ctrl(SEARCH), w!(""));
+            }
+            self.queue.reset(files);
+            self.loaded = false;
+            self.open_at(0, paused);
+            if continue_pick && self.resume_preloaded.is_none() {
+                self.notify(
+                    "Saved media changed or resume was turned off. Starting at the beginning.",
+                );
+            }
+        }
+        if bad > 0 {
+            self.notify(format!("Skipped {bad} unavailable or unsupported items"));
+        }
+    }
+    pub(super) fn refresh_queue(&self, select: Option<usize>) {
+        unsafe {
+            let list = self.ctrl(LIST);
+            if list.is_null() {
+                return;
+            }
+            SendMessageW(list, LB_SETCOUNT, self.queue.filtered.len(), 0);
+            if let Some(row) = select.and_then(|v| self.queue.row(v)) {
+                SendMessageW(list, LB_SETCURSEL, row, 0);
+            } else {
+                SendMessageW(list, LB_SETCURSEL, usize::MAX, 0);
+            }
+            InvalidateRect(list, null(), 0);
+            self.repaint_tool();
+        }
+    }
+    pub(super) fn refresh_notes(&self) {
+        let count = self.journal.get(self.queue.playing()).len();
+        unsafe {
+            let list = self.ctrl(NOTES);
+            if list.is_null() {
+                return;
+            }
+            SendMessageW(list, LB_SETCOUNT, count, 0);
+            EnableWindow(self.ctrl(EXPORT), i32::from(count > 0));
+            EnableWindow(list, i32::from(count > 0));
+            InvalidateRect(list, null(), 0);
+        }
+        self.footer();
+    }
+    pub(super) fn remember(&mut self) {
+        if let Some(path) = self.queue.playing() {
+            if self.loaded && !self.skip_current_history {
+                self.settings
+                    .remember(path, self.state.position, self.state.duration);
+            }
+            let edit = self.ctrl(ENTRY);
+            if !edit.is_null() {
+                let draft = text(edit);
+                if draft.trim().is_empty() {
+                    self.journal.drafts.remove(path);
+                } else {
+                    self.journal.drafts.insert(path.to_owned(), draft);
+                }
+            }
+        }
+    }
+    pub(super) fn open_at(&mut self, i: usize, paused: bool) {
+        self.open_with_resume(i, paused, true, None);
+    }
+    pub(super) fn queue_neighbor(&self, direction: isize) -> Option<usize> {
+        self.queue.adjacent(direction, self.queue_repeat)
+    }
+    pub(super) fn move_queue(&mut self, direction: isize) {
+        if let Some(step) = self.queue.step(direction, self.queue_repeat) {
+            self.open_with_resume(step.index, false, !step.wrapped, Some(step));
+        }
+    }
+    fn open_with_resume(
+        &mut self,
+        i: usize,
+        paused: bool,
+        resume: bool,
+        step: Option<workspace::QueueStep>,
+    ) {
+        if i >= self.queue.files.len() || self.dead || self.closing {
+            return;
+        }
+        self.remember();
+        self.end_compare();
+        self.stream = None;
+        self.queue.select(i, step);
+        self.refresh_queue(Some(i));
+        self.refresh_notes();
+        let file = self.queue.files[i].clone();
+        self.reset_playback();
+        self.skip_current_history = self
+            .demo
+            .as_ref()
+            .is_some_and(|sample| sample.contains(&file));
+        self.resume_preloaded = resume
+            .then(|| self.settings.initial_resume(&file))
+            .flatten();
+        self.engine.send(Command::Open(
+            self.source_generation,
+            crate::media::Source::File(file.clone()),
+            paused,
+            self.resume_preloaded,
+        ));
+        unsafe {
+            SetWindowTextW(
+                self.hwnd,
+                wide(&format!("{}  ·  Fio Player", title(&file))).as_ptr(),
+            );
+            SetWindowTextW(self.ctrl(TIME), w!(""));
+            let draft = self
+                .journal
+                .drafts
+                .get(&file)
+                .map(String::as_str)
+                .unwrap_or_default();
+            SetWindowTextW(self.ctrl(ENTRY), wide(draft).as_ptr());
+            SetFocus(self.hwnd);
+        }
+        self.layout();
+    }
+    fn reset_playback(&mut self) {
+        self.preview_cancel(true);
+        self.source_generation = self.source_generation.wrapping_add(1);
+        self.fail = None;
+        self.loading = true;
+        self.loaded = false;
+        self.drag = None;
+        self.hover = None;
+        self.time_view = Default::default();
+        self.info = Info::default();
+        self.picture_sent = Default::default();
+        self.picture_problem = None;
+        self.mark = (None, None);
+        self.state.position = 0.;
+        self.state.duration = 0.;
+        self.state.eof = false;
+        self.queue_finish.clear();
+        self.pan = (0., 0.);
+        self.resume_preloaded = None;
+    }
+    pub(super) fn connect_stream(&mut self, retry: bool) {
+        if self.dead || self.closing {
+            return;
+        }
+        let stream = if retry {
+            self.stream.clone()
+        } else {
+            let value = text(self.ctrl(URL_FIELD));
+            match crate::media::StreamUrl::parse(&value) {
+                Ok(url) => Some(url),
+                Err(problem) => {
+                    self.notify(problem);
+                    unsafe { SetFocus(self.ctrl(URL_FIELD)) };
+                    return;
+                }
+            }
+        };
+        let Some(stream) = stream else { return };
+        self.job = None;
+        self.initial_b = None;
+        self.remember();
+        self.end_compare();
+        self.queue.current = None;
+        self.refresh_queue(None);
+        self.refresh_notes();
+        self.stream = Some(stream.clone());
+        self.skip_current_history = true;
+        self.close_tool(true);
+        self.reset_playback();
+        self.engine.send(Command::Open(
+            self.source_generation,
+            crate::media::Source::Stream(stream),
+            false,
+            None,
+        ));
+        unsafe {
+            SetWindowTextW(self.hwnd, w!("Network stream  ·  Fio Player"));
+            SetWindowTextW(self.ctrl(URL_FIELD), w!(""));
+            SetWindowTextW(self.ctrl(TIME), w!(""));
+            SetWindowTextW(self.ctrl(ENTRY), w!(""));
+            SetFocus(self.hwnd);
+        }
+        self.notify("Connecting to the stream…");
+        self.layout();
+    }
+    pub(super) fn stop_stream(&mut self) {
+        if self.stream.take().is_none() {
+            return;
+        }
+        self.engine.send(Command::Stop);
+        self.reset_playback();
+        self.loading = false;
+        self.sync_mode();
+        unsafe {
+            SetWindowTextW(self.hwnd, w!("Fio Player"));
+        }
+        self.notify("Stream stopped.");
+        self.layout();
+    }
+    pub(super) fn begin_compare(&mut self, file: PathBuf) {
+        if !self.loaded || !self.info.motion_video() || self.stream.is_some() {
+            return;
+        }
+        if self.retiring.is_some() || self.compare.is_some() {
+            self.notify("End the current comparison first.");
+            return;
+        }
+        if !crate::media::explicit_file(&file) {
+            self.notify("Choose a video for B.");
+            return;
+        }
+        self.preview_cancel(true);
+        self.set("pause", "yes");
+        let (w, _, h) = self.view();
+        let b = Engine::start(
+            self.hwnd as _,
+            self.video_b as _,
+            (w.max(4) as u32 / 2, h.max(1) as _),
+            self.owned,
+            true,
+            self.hardware,
+            0.,
+        );
+        self.compare = Some(Comparison {
+            path: file,
+            engine: b,
+            state: State::default(),
+            ready: false,
+            loaded: false,
+            offset: 0.,
+            wipe: false,
+            divider: 0.5,
+            requested: None,
+            last: None,
+            outside: false,
+            transport: Default::default(),
+            seen: Instant::now(),
+            sent_speed: 1.,
+            audio_selected: false,
+        });
+        self.sync_picture();
+        self.layout();
+        if self
+            .demo
+            .as_ref()
+            .is_some_and(|sample| self.queue.playing() == Some(sample[0].as_path()))
+        {
+            self.notify("Demo   ·   Step forward twice. Set B to +40 ms to match.");
+        } else {
+            self.notify("A/B review   ·   W switches split/wipe   ·   Space plays both");
+        }
+    }
+    pub(super) fn end_compare(&mut self) {
+        if let Some(b) = self.compare.take() {
+            if b.wipe {
+                self.clear_clip();
+            }
+            b.engine.send(Command::Quit);
+            self.retiring = Some(b.engine);
+            self.sync_picture();
+            self.layout();
+        }
+    }
+    fn read_b(&mut self) {
+        if let Some(engine) = &self.retiring {
+            while let Ok(n) = engine.rx.try_recv() {
+                if matches!(n, Notice::Closed) {
+                    self.retiring = None;
+                    break;
+                }
+            }
+        }
+        let Some(b) = &mut self.compare else { return };
+        let mut error = None;
+        let mut exited = false;
+        let mut restarted = false;
+        while let Ok(n) = b.engine.rx.try_recv() {
+            match n {
+                Notice::Ready(_) => {
+                    b.ready = true;
+                    b.engine.run(&["set", "aid", "no"]);
+                    b.engine.send(Command::Open(
+                        0,
+                        crate::media::Source::File(b.path.clone()),
+                        true,
+                        None,
+                    ));
+                    for (k, v) in [
+                        ("video-zoom", self.state.zoom),
+                        ("video-pan-x", self.pan.0),
+                        ("video-pan-y", self.pan.1),
+                    ] {
+                        b.engine.run(&["set", k, &v.to_string()]);
+                    }
+                }
+                Notice::Loaded(..) => {}
+                Notice::Info(i) => {
+                    b.audio_selected = i.audio_tracks.iter().any(|track| track.selected);
+                    if (i.width == 0 && !i.audio_tracks.is_empty()) || i.cover || i.still {
+                        error = Some("Choose a video for B.".into());
+                    }
+                }
+                Notice::State(s) => {
+                    b.seen = Instant::now();
+                    b.state = s;
+                }
+                Notice::Restart(s) => {
+                    restarted = true;
+                    b.seen = Instant::now();
+                    b.state = s;
+                    if b.loaded {
+                        b.last = b.requested.take();
+                    } else {
+                        b.loaded = true;
+                    }
+                }
+                Notice::Problem(s) | Notice::OpenFailed(_, s) => error = Some(s),
+                Notice::Closed => {
+                    error = Some("Comparison ended".into());
+                    exited = true;
+                }
+                Notice::Shot(_) | Notice::PictureRejected(_) => {}
+            }
+        }
+        if let Some(e) = error {
+            if exited {
+                self.compare = None;
+                self.sync_picture();
+                self.layout();
+            } else {
+                self.end_compare();
+            }
+            self.notify(e);
+        } else {
+            if restarted {
+                self.b_restarted();
+            }
+            self.align_pair();
+        }
+    }
+    fn update_state(&mut self, s: State) {
+        self.a_seen = Instant::now();
+        let end = self.loaded
+            && !self.info.still
+            && self.queue_finish.observe(s.eof, s.paused, s.seeking);
+        let change_volume = self.state.volume != s.volume || self.state.muted != s.muted;
+        self.state = s;
+        if change_volume && self.drawer == Drawer::Sound {
+            self.layout_tool();
+        }
+        if end
+            && self.settings.auto_next
+            && !self.repeat
+            && self.compare.is_none()
+            && self.queue_neighbor(1).is_some()
+        {
+            self.move_queue(1);
+            return;
+        }
+        if self.moving {
+            return;
+        }
+        self.sync_labels();
+        self.footer();
+        if matches!(self.drawer, Drawer::Lab | Drawer::Doctor) {
+            self.refresh_live_tool();
+        }
+    }
+    pub(super) fn pump(&mut self) {
+        while let Ok(n) = self.engine.rx.try_recv() {
+            if self.closing && !matches!(n, Notice::Closed) {
+                continue;
+            }
+            match n {
+                Notice::Ready(_) => {
+                    self.ready = true;
+                    self.layout();
+                }
+                Notice::Loaded(generation, source) => {
+                    if generation != self.source_generation {
+                        continue;
+                    }
+                    match source {
+                        crate::media::Source::File(file)
+                            if self.stream.is_none()
+                                && self.queue.playing() == Some(file.as_path()) => {}
+                        crate::media::Source::Stream(stream)
+                            if self.stream.as_ref() == Some(&stream) =>
+                        {
+                            self.notify("Playing network media.");
+                        }
+                        _ => continue,
+                    }
+                    self.loaded = true;
+                    self.fail = None;
+                    // Keep the warming video host mounted until its first
+                    // metadata arrives; an empty Info must not hide it.
+                }
+                Notice::Info(info) => {
+                    if self.loaded {
+                        let relayout = self.loading
+                            || self.info.width != info.width
+                            || self.info.height != info.height
+                            || self.info.still != info.still
+                            || self.info.cover != info.cover
+                            || self.info.music_title != info.music_title;
+                        self.loading = false;
+                        self.info = *info;
+                        self.sync_picture();
+                        if self.drawer == Drawer::Picture {
+                            self.layout_tool();
+                        }
+                        self.sync_mode();
+                        if self.info.motion_video() {
+                            if let Some(file) = self.initial_b.take() {
+                                self.begin_compare(file);
+                            }
+                        } else if (self.info.still || self.info.audio_only())
+                            && self.initial_b.take().is_some()
+                        {
+                            self.notify("Open a local video to compare cuts.");
+                        }
+                        if relayout {
+                            self.layout();
+                        } else if self.drawer == Drawer::Doctor {
+                            self.refresh_live_tool();
+                        }
+                    }
+                }
+                signal @ (Notice::State(_) | Notice::Restart(_)) => {
+                    let s = match signal {
+                        Notice::Restart(s) => {
+                            self.pair_a_restarted(&s);
+                            s
+                        }
+                        Notice::State(s) => s,
+                        _ => unreachable!(),
+                    };
+                    if !self.loading {
+                        self.update_state(s);
+                        if self.loaded
+                            && self.state.duration > 0.
+                            && let Some(t) = self.resume_preloaded.take()
+                        {
+                            self.notify(format!(
+                                "Resumed at {}   ·   Home starts over",
+                                stamp(t, false)
+                            ));
+                        }
+                    }
+                }
+                Notice::PictureRejected(problem) => {
+                    self.picture = Default::default();
+                    self.picture_sent = Default::default();
+                    self.picture_problem = Some(problem);
+                    if self.drawer == Drawer::Picture {
+                        self.layout_tool();
+                    } else {
+                        self.notify(problem);
+                    }
+                }
+                Notice::Shot(dest) => {
+                    self.notify(format!("Saved to Fio Exports  ·  {}", title(&dest)))
+                }
+                Notice::OpenFailed(generation, _) if generation != self.source_generation => {}
+                Notice::Problem(e) | Notice::OpenFailed(_, e) => {
+                    if self.loading || e.starts_with("Could not play") || !self.ready {
+                        self.initial_b = None;
+                        self.fail = Some(if self.stream.is_some() {
+                            "Stream unavailable. Check the address and connection, then try again."
+                                .into()
+                        } else {
+                            e
+                        });
+                        self.loaded = false;
+                        self.loading = false;
+                        if self.full.is_some() {
+                            self.fullscreen();
+                        }
+                        if matches!(self.drawer, Drawer::Lab | Drawer::Doctor) {
+                            self.close_tool(false);
+                        }
+                        self.sync_mode();
+                        self.layout();
+                    } else {
+                        self.notify(e);
+                    }
+                }
+                Notice::Closed => {
+                    self.dead = true;
+                    self.loaded = false;
+                    self.loading = false;
+                    if !self.closing {
+                        self.layout();
+                    }
+                }
+            }
+        }
+        self.read_b();
+        self.sync_windows_transport();
+        if self.closing && self.dead && self.retiring.is_none() {
+            unsafe {
+                PostQuitMessage(0);
+            }
+        }
+    }
+    pub(super) fn close(&mut self) {
+        self.close_tool(false);
+        if self.closing {
+            return;
+        }
+        self.closing = true;
+        self.preview_shutdown();
+        self.native_transport.stop();
+        self.job = None;
+        self.remember();
+        if !self.private {
+            if self.ready {
+                self.settings.volume = self.state.volume.clamp(0., 100.);
+            }
+            if self.settings.write().is_err() {
+                self.notify("Couldn't save preferences");
+            }
+        }
+        self.end_compare();
+        self.engine.send(Command::Quit);
+        unsafe {
+            SetTimer(self.hwnd, TIMER_CLOSE, 7000, None);
+            ShowWindow(self.hwnd, SW_HIDE);
+        }
+        if self.dead && self.retiring.is_none() {
+            unsafe {
+                PostQuitMessage(0);
+            }
+        }
+    }
+}

@@ -1,0 +1,634 @@
+//! Shell-independent local library and interaction rules.
+use serde::{Deserialize, Serialize};
+use std::{
+    cmp::Ordering,
+    path::{Path, PathBuf},
+};
+
+pub use crate::media::file_name_is_media as is_media;
+pub fn is_sub(path: &Path) -> bool {
+    crate::media::extension(path, crate::media::CAPTIONS)
+}
+pub fn title(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let (mut a, mut b) = (a.as_bytes(), b.as_bytes());
+    while !a.is_empty() && !b.is_empty() {
+        if a[0].is_ascii_digit() && b[0].is_ascii_digit() {
+            let la = a.iter().take_while(|x| x.is_ascii_digit()).count();
+            let lb = b.iter().take_while(|x| x.is_ascii_digit()).count();
+            let (mut da, mut db) = (&a[..la], &b[..lb]);
+            while da.starts_with(b"0") {
+                da = &da[1..];
+            }
+            while db.starts_with(b"0") {
+                db = &db[1..];
+            }
+            let c = da
+                .len()
+                .cmp(&db.len())
+                .then_with(|| da.cmp(db))
+                .then_with(|| la.cmp(&lb));
+            if c != Ordering::Equal {
+                return c;
+            }
+            a = &a[la..];
+            b = &b[lb..];
+        } else {
+            let c = a[0].to_ascii_lowercase().cmp(&b[0].to_ascii_lowercase());
+            if c != Ordering::Equal {
+                return c;
+            }
+            a = &a[1..];
+            b = &b[1..];
+        }
+    }
+    a.len().cmp(&b.len())
+}
+
+/// Scans only the folder selected by the user; never recursively follows links.
+pub fn scan(
+    inputs: Vec<PathBuf>,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> (Vec<PathBuf>, usize, Option<String>) {
+    use crate::media;
+    let cancelled = || cancel.load(std::sync::atomic::Ordering::Relaxed);
+    let mut queue = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut failed = 0;
+    let mut reason = None;
+    for p in inputs {
+        if cancelled() {
+            break;
+        }
+        let Some(p) = media::normalize(&p) else {
+            failed += 1;
+            continue;
+        };
+        if p.is_dir() {
+            if let Ok(entries) = p.read_dir() {
+                let mut batch = Vec::new();
+                for entry in entries {
+                    if cancelled() {
+                        return (Vec::new(), 0, None);
+                    }
+                    let Ok(entry) = entry else {
+                        failed += 1;
+                        continue;
+                    };
+                    if !is_media(&entry.path()) || !entry.file_type().is_ok_and(|t| t.is_file()) {
+                        continue;
+                    }
+                    batch.push((
+                        entry.file_name().to_string_lossy().into_owned(),
+                        entry.path(),
+                    ));
+                }
+                batch.sort_by(|a, b| {
+                    media::is_picture(&a.1)
+                        .cmp(&media::is_picture(&b.1))
+                        .then_with(|| natural_cmp(&a.0, &b.0))
+                        .then_with(|| a.0.cmp(&b.0))
+                });
+                for (_, item) in batch {
+                    if seen.insert(item.clone()) {
+                        queue.push(item)
+                    }
+                }
+            } else {
+                failed += 1;
+            }
+        } else if media::extension(&p, media::LISTS) || media::extension(&p, media::QUEUES) {
+            let saved = media::extension(&p, media::QUEUES);
+            let entries = if saved {
+                media::saved_queue(&p, &cancelled)
+            } else {
+                p.metadata().and_then(|meta| media::playlist(&p, &meta))
+            };
+            match entries {
+                Ok((paths, bad)) => {
+                    failed += bad;
+                    for file in paths {
+                        if seen.insert(file.clone()) {
+                            queue.push(file);
+                        }
+                    }
+                    reason = Some(
+                        if saved {
+                            "No available local files in this saved queue."
+                        } else {
+                            "No playable local files in this playlist."
+                        }
+                        .to_owned(),
+                    );
+                }
+                Err(e) => {
+                    failed += 1;
+                    reason = Some(e.to_string());
+                }
+            }
+        } else if media::explicit_file(&p) {
+            if seen.insert(p.clone()) {
+                queue.push(p)
+            }
+        } else {
+            failed += 1;
+        }
+    }
+    (queue, failed, reason)
+}
+pub fn stamp(seconds: f64, millis: bool) -> String {
+    let ticks = (seconds.max(0.) * 1000.).round() as u64;
+    let (ms, s, m, h) = (
+        ticks % 1000,
+        ticks / 1000 % 60,
+        ticks / 60000 % 60,
+        ticks / 3600000,
+    );
+    let mut text = if h != 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m:02}:{s:02}")
+    };
+    if millis {
+        text.push_str(&format!(".{ms:03}"));
+    }
+    text
+}
+pub fn parse_time(text: &str) -> Option<f64> {
+    let p: Vec<_> = text.trim().split(':').collect();
+    if p.is_empty() || p.len() > 3 {
+        return None;
+    }
+    let mut secs = 0.;
+    for (i, x) in p.iter().enumerate() {
+        if x.is_empty()
+            || (!x
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b == b'.' && i == p.len() - 1)))
+        {
+            return None;
+        }
+        let part = x.parse::<f64>().ok()?;
+        if !part.is_finite() || part < 0. || (i > 0 && part >= 60.) {
+            return None;
+        }
+        secs = secs * 60. + part;
+    }
+    secs.is_finite().then_some(secs)
+}
+pub fn seek_time(x: i32, left: i32, width: i32, duration: f64) -> f64 {
+    if width <= 0 || !duration.is_finite() || duration <= 0. {
+        0.
+    } else {
+        f64::from((x - left).clamp(0, width)) / f64::from(width) * duration
+    }
+}
+pub fn safe_resume(at: f64, duration: f64) -> Option<f64> {
+    (at.is_finite() && duration.is_finite() && duration >= 30. && at >= 5. && at < duration - 5.)
+        .then_some(at)
+}
+#[derive(Clone, Default, Serialize, Deserialize, Debug)]
+pub struct Note {
+    pub at: f64,
+    pub text: String,
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Recent {
+    pub path: PathBuf,
+    pub pos: f64,
+    pub length: f64,
+    #[serde(default)]
+    pub identity: Option<Identity>,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Identity {
+    bytes: u64,
+    changed_ns: u64,
+}
+impl Identity {
+    pub fn of(path: &Path) -> Option<Self> {
+        let m = path.metadata().ok()?;
+        let changed_ns = m
+            .modified()
+            .ok()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_nanos();
+        Some(Self {
+            bytes: m.len(),
+            changed_ns: u64::try_from(changed_ns).ok()?,
+        })
+    }
+}
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub volume: f64,
+    pub history: bool,
+    pub resume: bool,
+    pub recent: Vec<Recent>,
+    pub auto_next: bool,
+    pub hardware: bool,
+    pub compact_audio: bool,
+    pub dark_menus: bool,
+    pub timeline_previews: bool,
+    #[serde(deserialize_with = "crate::update::deserialize_channel")]
+    pub update_channel: crate::update::Channel,
+    history_epoch: u64,
+    #[serde(skip)]
+    baseline: Option<Preferences>,
+    #[serde(skip)]
+    recent_changes: Vec<Recent>,
+    #[serde(skip)]
+    clear_on_save: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Preferences {
+    volume: f64,
+    history: bool,
+    resume: bool,
+    auto_next: bool,
+    hardware: bool,
+    compact_audio: bool,
+    dark_menus: bool,
+    timeline_previews: bool,
+    update_channel: crate::update::Channel,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            volume: 75.,
+            history: true,
+            resume: true,
+            recent: vec![],
+            auto_next: true,
+            hardware: true,
+            compact_audio: true,
+            dark_menus: true,
+            timeline_previews: true,
+            update_channel: crate::update::Channel::Stable,
+            history_epoch: 0,
+            baseline: None,
+            recent_changes: Vec::new(),
+            clear_on_save: false,
+        }
+    }
+}
+impl Settings {
+    pub fn file() -> Option<PathBuf> {
+        std::env::var_os("LOCALAPPDATA")
+            .map(|d| PathBuf::from(d).join("FioPlayer").join("settings.json"))
+    }
+    fn saved_preferences(&self) -> Preferences {
+        Preferences {
+            volume: self.volume,
+            history: self.history,
+            resume: self.resume,
+            auto_next: self.auto_next,
+            hardware: self.hardware,
+            compact_audio: self.compact_audio,
+            dark_menus: self.dark_menus,
+            timeline_previews: self.timeline_previews,
+            update_channel: self.update_channel,
+        }
+    }
+    fn from_file(p: &Path) -> std::io::Result<Self> {
+        match std::fs::read(p) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(std::io::Error::from),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(e),
+        }
+    }
+    pub fn load() -> Self {
+        Self::load_from(Self::file().as_deref())
+    }
+    fn load_from(path: Option<&Path>) -> Self {
+        let mut s = path
+            .and_then(|p| Self::from_file(p).ok())
+            .unwrap_or_default();
+        s.volume = s.volume.clamp(0., 100.);
+        if !s.history {
+            s.recent.clear();
+        }
+        s.recent.retain(|r| crate::media::path_in_scope(&r.path));
+        s.recent.truncate(50);
+        s.baseline = Some(s.saved_preferences());
+        s
+    }
+    pub fn clear_recent(&mut self) {
+        self.recent.clear();
+        self.recent_changes.clear();
+        self.clear_on_save = true;
+    }
+    pub fn write(&mut self) -> std::io::Result<()> {
+        let Some(p) = Self::file() else {
+            return Err(std::io::Error::other("Local app data is unavailable"));
+        };
+        self.write_to(&p)
+    }
+    fn write_to(&mut self, p: &Path) -> std::io::Result<()> {
+        use std::{fs, io, thread, time::Duration};
+        fs::create_dir_all(p.parent().expect("settings directory"))?;
+        // A dedicated sidecar protects the entire read/merge/replace
+        // transaction, rather than locking the JSON inode we replace.
+        let guard = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(p.with_extension("lock"))?;
+        let mut retries = 10;
+        loop {
+            match guard.try_lock() {
+                Ok(()) => break,
+                Err(fs::TryLockError::WouldBlock) if retries > 0 => {
+                    retries -= 1;
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        let mut disk = match Self::from_file(p) {
+            Ok(disk) => disk,
+            Err(e) if e.kind() == io::ErrorKind::InvalidData && self.clear_on_save => {
+                Self::default()
+            }
+            Err(e) => return Err(e),
+        };
+        let baseline = self
+            .baseline
+            .unwrap_or_else(|| Self::default().saved_preferences());
+        // Never write an untouched field from a window that may have been
+        // open before a different window changed it.
+        macro_rules! changed {
+            ($($key:ident),+) => { $(if self.$key != baseline.$key { disk.$key = self.$key; })+ };
+        }
+        changed!(
+            volume,
+            history,
+            resume,
+            auto_next,
+            hardware,
+            compact_audio,
+            dark_menus,
+            timeline_previews,
+            update_channel
+        );
+        if self.clear_on_save {
+            disk.history_epoch = disk
+                .history_epoch
+                .checked_add(1)
+                .ok_or_else(|| io::Error::other("History revision exhausted"))?;
+            disk.recent.clear();
+        } else if disk.history && self.history_epoch == disk.history_epoch {
+            // Apply only history recorded in this window, never its startup
+            // copy. Sessions opened before a clear won't restore old items.
+            for item in self.recent_changes.iter().rev() {
+                disk.recent.retain(|old| old.path != item.path);
+                disk.recent.insert(0, item.clone());
+            }
+        }
+        if !disk.history {
+            disk.recent.clear();
+        }
+        disk.recent.retain(|r| crate::media::path_in_scope(&r.path));
+        disk.recent.truncate(50);
+        let temp = p.with_extension(format!("{}.tmp", std::process::id()));
+        let save =
+            fs::write(&temp, serde_json::to_vec_pretty(&disk)?).and_then(|()| fs::rename(&temp, p));
+        if save.is_err() {
+            let _ = fs::remove_file(&temp);
+        }
+        save?;
+        if self.clear_on_save {
+            self.history_epoch = disk.history_epoch;
+        }
+        self.recent = disk.recent;
+        self.recent_changes.clear();
+        self.clear_on_save = false;
+        self.baseline = Some(self.saved_preferences());
+        Ok(())
+    }
+    pub fn initial_resume(&self, path: &Path) -> Option<f64> {
+        if !self.history || !self.resume || !crate::media::path_in_scope(path) {
+            return None;
+        }
+        let r = self.recent.iter().find(|r| r.path == path)?;
+        let marked = r.identity?;
+        (Identity::of(path) == Some(marked))
+            .then(|| safe_resume(r.pos, r.length))
+            .flatten()
+    }
+    /// The welcome screen never probes or opens former paths in the background.
+    /// A real open rechecks the recorded identity before applying the time.
+    pub fn continue_item(&self) -> Option<&Recent> {
+        if !self.history || !self.resume {
+            return None;
+        }
+        self.recent.iter().find(|r| {
+            r.identity.is_some()
+                && crate::media::path_in_scope(&r.path)
+                && safe_resume(r.pos, r.length).is_some()
+        })
+    }
+    pub fn remember(&mut self, path: &Path, pos: f64, length: f64) {
+        if self.history {
+            let length = if length.is_finite() {
+                length.max(0.)
+            } else {
+                0.
+            };
+            let item = Recent {
+                path: path.to_path_buf(),
+                pos: safe_resume(pos, length).unwrap_or_default(),
+                length,
+                identity: Identity::of(path),
+            };
+            self.recent.retain(|r| r.path != path);
+            self.recent.insert(0, item.clone());
+            self.recent.truncate(50);
+            self.recent_changes.retain(|r| r.path != path);
+            self.recent_changes.insert(0, item);
+            self.recent_changes.truncate(50);
+        }
+    }
+}
+pub fn export_notes(notes: &[Note]) -> String {
+    let mut sorted = notes.to_vec();
+    sorted.sort_by(|a, b| a.at.total_cmp(&b.at));
+    let mut output = String::from("# Fio review notes\n\n");
+    for n in sorted {
+        output.push_str(&format!(
+            "- {}  {}\n",
+            stamp(n.at, true),
+            n.text.replace(['\n', '\r'], " ")
+        ));
+    }
+    output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn natural_order() {
+        let mut a = ["ep10", "ep1", "Ep09", "EP2"];
+        a.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(a, ["ep1", "EP2", "Ep09", "ep10"]);
+    }
+    #[test]
+    fn taking_unicode() {
+        assert_eq!(title(Path::new("C:/é/作品 ¼.mkv")), "作品 ¼.mkv");
+        assert!(is_media(Path::new("作品.MKV")));
+        assert!(!is_media(Path::new("a.mp4.exe")));
+    }
+    #[test]
+    fn rejects_playlists() {
+        for s in [
+            "list.m3u",
+            "http://example.org",
+            "test.url",
+            "a.bat",
+            "b.lnk",
+        ] {
+            assert!(!is_media(Path::new(s)));
+        }
+    }
+    #[test]
+    fn accepts_captions() {
+        assert!(is_sub(Path::new("a.SrT")));
+        assert!(!is_sub(Path::new("b.mp4")))
+    }
+    #[test]
+    fn timeline_clamped() {
+        assert_eq!(seek_time(20, 10, 40, 20.), 5.);
+        assert_eq!(seek_time(-5, 10, 40, 20.), 0.);
+        assert_eq!(seek_time(500, 10, 40, 20.), 20.);
+        assert_eq!(seek_time(0, 4, 0, 10.), 0.);
+    }
+    #[test]
+    fn clock() {
+        assert_eq!(stamp(59.9998, true), "01:00.000");
+        assert_eq!(stamp(3753.11, true), "1:02:33.110");
+        assert_eq!(stamp(-1., false), "00:00");
+    }
+    #[test]
+    fn parse() {
+        assert_eq!(parse_time("1:02:03.125"), Some(3723.125));
+        assert_eq!(parse_time("0.12"), Some(0.12));
+        for t in ["nan", "-1", "2:60", "00::3", "1e12", "1:2:3:4", "5.3:12"] {
+            assert_eq!(parse_time(t), None);
+        }
+    }
+    #[test]
+    fn avoid_tail_resume() {
+        assert_eq!(safe_resume(16., 32.), Some(16.));
+        assert_eq!(safe_resume(29., 32.), None);
+        assert_eq!(safe_resume(20., 24.), None);
+    }
+    #[test]
+    fn recent_bounded() {
+        let mut s = Settings::default();
+        for i in 0..101 {
+            s.remember(Path::new(&format!("{i}")), 56., 124.);
+        }
+        assert_eq!(s.recent.len(), 50);
+        s.remember(Path::new("100"), 0., 124.);
+        assert_eq!(s.recent.len(), 50);
+        assert_eq!(s.recent[0].pos, 0.);
+    }
+    #[test]
+    fn older_preferences_keep_values_and_get_new_defaults() {
+        let s: Settings = serde_json::from_str(
+            r#"{"volume":42,"history":false,"auto_next":false,"hardware":true}"#,
+        )
+        .unwrap();
+        assert!(s.resume && s.compact_audio && s.dark_menus && !s.history && !s.auto_next);
+        assert_eq!(s.volume, 42.);
+    }
+    #[test]
+    fn older_window_does_not_restore_history_or_override_other_preferences() {
+        let root = std::env::temp_dir().join(format!("fio-settings-{}", std::process::id()));
+        let path = root.join("settings.json");
+        let old = root.join("a.mp4");
+        let other = root.join("b.mp4");
+        let fresh = root.join("c.mp4");
+        let mut initial = Settings::load_from(Some(&path));
+        initial.remember(&old, 12., 60.);
+        initial.write_to(&path).unwrap();
+
+        let mut a = Settings::load_from(Some(&path));
+        let mut b = Settings::load_from(Some(&path));
+        b.remember(&other, 15., 60.);
+        a.timeline_previews = false;
+        a.clear_recent();
+        a.write_to(&path).unwrap();
+        b.dark_menus = false;
+        b.write_to(&path).unwrap();
+        b.remember(&old, 14., 60.);
+        b.write_to(&path).unwrap();
+
+        let mut merged = Settings::load_from(Some(&path));
+        assert!(merged.recent.is_empty() && merged.history);
+        assert!(!merged.dark_menus && !merged.timeline_previews);
+        merged.remember(&fresh, 30., 60.);
+        merged.write_to(&path).unwrap();
+        assert_eq!(Settings::load_from(Some(&path)).recent[0].path, fresh);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_file(path.with_extension("lock")).unwrap();
+        std::fs::remove_dir(root).unwrap();
+    }
+    #[test]
+    fn stale_file_identity_does_not_resume() {
+        let file = std::env::temp_dir().join(format!("fio-resume-{}.wav", std::process::id()));
+        std::fs::write(&file, b"a").unwrap();
+        let mut s = Settings::default();
+        s.remember(&file, 12., 40.);
+        assert_eq!(s.initial_resume(&file), Some(12.));
+        assert_eq!(s.continue_item().map(|r| r.pos), Some(12.));
+        s.resume = false;
+        assert_eq!(s.initial_resume(&file), None);
+        assert!(s.continue_item().is_none());
+        assert_eq!(s.recent.len(), 1);
+        s.resume = true;
+        s.remember(&file.with_extension("png"), 0., 0.);
+        assert_eq!(s.recent[0].path, file.with_extension("png"));
+        assert_eq!(s.continue_item().map(|r| r.pos), Some(12.));
+        s.recent[1].identity = None;
+        assert_eq!(s.initial_resume(&file), None);
+        assert!(s.continue_item().is_none());
+        s.remember(&file, 12., 40.);
+        std::fs::write(&file, b"replaced with a new audio file").unwrap();
+        assert_eq!(s.initial_resume(&file), None);
+        std::fs::remove_file(file).unwrap();
+    }
+    #[test]
+    fn private_history() {
+        let mut s = Settings {
+            history: false,
+            ..Default::default()
+        };
+        s.remember(Path::new("safe"), 44., 100.);
+        assert!(s.recent.is_empty());
+    }
+    #[test]
+    fn notes_sorted() {
+        let out = export_notes(&[
+            Note {
+                at: 6.,
+                text: "hi\nhi".into(),
+            },
+            Note {
+                at: 1.,
+                text: "first".into(),
+            },
+        ]);
+        assert!(out.find("first") < out.find("hi hi"));
+    }
+}

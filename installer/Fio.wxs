@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="$(InstallName)" Manufacturer="Fio Project" Version="$(FioVersion)"
+           Scope="perUser" UpgradeCode="$(UpgradeId)"
+           InstallerVersion="500" Compressed="yes">
+    <SummaryInformation Description="$(InstallName) Windows Preview" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Fio Player is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Icon Id="FioAppIcon" SourceFile="$(FioIcon)" />
+    <Property Id="ARPPRODUCTICON" Value="FioAppIcon" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="$(InstallName)" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="FioStartMenu" Guid="$(ShortcutId)" Condition="NOT FIO_LOCAL_QA">
+        <Shortcut Id="FioShortcut" Name="$(InstallName)" Description="Play videos, music and network streams."
+                  Target="[INSTALLFOLDER]FioPlayer.exe" WorkingDirectory="INSTALLFOLDER" Icon="FioAppIcon" />
+        <RegistryValue Root="HKCU" Key="$(InstallerKey)" Name="StartMenu"
+                       Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Player" Title="Fio Player" Level="1">
+      <ComponentGroupRef Id="Files" />
+      <ComponentRef Id="FioStartMenu" />
+    </Feature>
+    <WixVariable Id="WixUILicenseRtf" Value="$(LicenseRTF)" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(Banner)" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(Dialog)" />
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <ComponentGroup Id="Files" Directory="INSTALLFOLDER">
+      <Files Include="$(Payload)\*" />
+    </ComponentGroup>
+  </Package>
+</Wix>

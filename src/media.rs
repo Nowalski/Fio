@@ -1,0 +1,499 @@
+//! Playback accepts explicit filesystem files rather than guessing from a suffix.
+//! Folder browsing stays cheap: no content is read until an item is selected.
+#![cfg_attr(target_os = "linux", allow(dead_code))]
+#[cfg(windows)]
+use std::path::Prefix;
+use std::{
+    fs::{File, Metadata},
+    io::{self, Read},
+    path::{Component, Path, PathBuf},
+};
+
+/// A network location can only be created by the explicit Open Stream UI.
+#[derive(Clone, PartialEq, Eq)]
+pub struct StreamUrl(url::Url);
+impl std::fmt::Debug for StreamUrl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("StreamUrl([redacted])")
+    }
+}
+impl StreamUrl {
+    pub fn parse(input: &str) -> Result<Self, &'static str> {
+        let input = input.trim();
+        let Some((scheme, rest)) = input.split_once("://") else {
+            return Err("Enter a full http:// or https:// address.");
+        };
+        if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+            return Err("This preview opens direct HTTP or HTTPS streams only.");
+        }
+        if input.len() > 4096
+            || input
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
+        {
+            return Err("Enter a single valid stream address.");
+        }
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        if authority.is_empty() {
+            return Err("Enter a server name in the address.");
+        }
+        if authority.contains('@') {
+            return Err("Addresses with embedded usernames or passwords are not supported.");
+        }
+        let parsed = url::Url::parse(input).map_err(|_| "That stream address is not valid.")?;
+        if parsed.host().is_none() || parsed.fragment().is_some() {
+            return Err("Enter a server address without a # fragment.");
+        }
+        if extension(Path::new(parsed.path()), &["m3u8", "m3u", "mpd", "pls"]) {
+            return Err("This preview opens direct media, not HLS, DASH or playlists.");
+        }
+        Ok(Self(parsed))
+    }
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Source {
+    File(PathBuf),
+    Stream(StreamUrl),
+}
+
+pub const PICTURES: &[&str] = &[
+    "jpg", "jpeg", "jpe", "png", "webp", "bmp", "dib", "avif", "tif", "tiff", "gif", "jxl", "apng",
+    "tga", "ico", "ppm", "pgm", "pbm",
+];
+pub const AUDIO: &[&str] = &[
+    "mp1", "mp2", "mp3", "flac", "m4a", "m4b", "ogg", "oga", "wav", "rf64", "opus", "aac", "wma",
+    "aif", "aiff", "aifc", "ape", "ac3", "eac3", "ec3", "dts", "dtshd", "alac", "mka", "weba",
+    "caf", "au", "snd", "wv", "tta", "tak", "amr", "m4r", "dsf", "dff", "spx",
+];
+pub const VIDEO: &[&str] = &[
+    "mp4", "mkv", "mov", "webm", "m4v", "qt", "avi", "divx", "ts", "mts", "m2ts", "m2t", "mpg",
+    "mpeg", "mpe", "m2v", "m1v", "flv", "f4v", "wmv", "asf", "mxf", "ogv", "vob", "3gp", "3g2",
+    "av1", "hevc", "h265", "h264", "avc", "264", "265", "rm", "rmvb", "wtv", "dvr-ms", "nut",
+    "ivf",
+];
+pub const LISTS: &[&str] = &["m3u", "m3u8", "pls"];
+pub const QUEUES: &[&str] = &["fioqueue"];
+pub const CAPTIONS: &[&str] = &[
+    "srt", "ass", "ssa", "vtt", "sup", "idx", "smi", "sami", "scc", "ttml",
+];
+pub fn extension(path: &Path, valid: &[&str]) -> bool {
+    path.extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| valid.iter().any(|e| s.eq_ignore_ascii_case(e)))
+}
+pub fn is_picture(path: &Path) -> bool {
+    extension(path, PICTURES)
+}
+pub fn file_name_is_media(path: &Path) -> bool {
+    [VIDEO, AUDIO, PICTURES]
+        .iter()
+        .any(|list| extension(path, list))
+}
+#[cfg(windows)]
+pub fn path_in_scope(path: &Path) -> bool {
+    // Only direct, absolute Windows drive paths. Not UNC, device namespace,
+    // an FFmpeg protocol, NTFS alternate stream, or an indeterminate path.
+    let p = path.to_str().unwrap_or_default();
+    if !path.is_absolute() || p.as_bytes().contains(&0) || p.matches(':').count() != 1 {
+        return false;
+    }
+    matches!(
+        path.components().next(),
+        Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+    )
+}
+#[cfg(target_os = "linux")]
+pub fn path_in_scope(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    path.is_absolute()
+        && !path.as_os_str().as_bytes().contains(&0)
+        && path.components().any(|c| matches!(c, Component::Normal(_)))
+}
+pub fn normalize(path: &Path) -> Option<PathBuf> {
+    let full = std::path::absolute(path).ok()?;
+    path_in_scope(&full).then_some(full)
+}
+fn front(path: &Path) -> io::Result<Vec<u8>> {
+    let mut f = File::open(path)?.take(64);
+    let mut bytes = Vec::with_capacity(64);
+    f.read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+fn signature(b: &[u8]) -> bool {
+    // Small, conservative positive list for files the user explicitly chose.
+    // Do not treat every unknown extension as a playlist or script.
+    if b.starts_with(b"\x1a\x45\xdf\xa3")
+        || b.starts_with(b"OggS")
+        || b.starts_with(b"fLaC")
+        || b.starts_with(b"\x89PNG\r\n\x1a\n")
+        || b.starts_with(b"\xff\xd8\xff")
+        || b.starts_with(b"GIF87a")
+        || b.starts_with(b"GIF89a")
+        || b.starts_with(b"II*\0")
+        || b.starts_with(b"MM\0*")
+        || b.starts_with(b"\x30\x26\xb2\x75\x8e\x66\xcf\x11\xa6\xd9\x00\xaa\x00\x62\xce\x6c")
+        || b.starts_with(b"\x00\x00\x01\xba")
+        || b.starts_with(b"ID3")
+        || b.starts_with(b"FLV\x01")
+        || b.starts_with(b"caff")
+        || b.starts_with(b"DKIF")
+        || b.starts_with(b"wvpk")
+    {
+        return true;
+    }
+    if b.len() >= 16 {
+        if matches!(b.get(4..8), Some(b"ftyp" | b"moov")) {
+            return true;
+        }
+        if ((b.starts_with(b"RIFF") || b.starts_with(b"RF64"))
+            && matches!(b.get(8..12), Some(b"WAVE" | b"AVI " | b"WEBP")))
+            || (b.starts_with(b"FORM") && matches!(b.get(8..12), Some(b"AIFF" | b"AIFC")))
+        {
+            return true;
+        }
+    }
+    false
+}
+pub fn explicit_file(path: &Path) -> bool {
+    if !path_in_scope(path) || !path.is_file() {
+        return false;
+    }
+    if file_name_is_media(path) {
+        return true;
+    }
+    if extension(
+        path,
+        &[
+            "exe", "dll", "lnk", "url", "bat", "cmd", "ps1", "vbs", "js", "msi", "m3u", "m3u8",
+            "pls", "cue", "edl", "fioqueue", "txt", "ini", "html",
+        ],
+    ) || extension(path, CAPTIONS)
+    {
+        return false;
+    }
+    front(path).is_ok_and(|b| signature(&b))
+}
+pub fn is_local_caption(path: &Path) -> bool {
+    path_in_scope(path) && extension(path, CAPTIONS) && path.is_file()
+}
+pub fn is_local_audio(path: &Path) -> bool {
+    path_in_scope(path) && extension(path, AUDIO) && path.is_file()
+}
+const QUEUE_BYTES: u64 = 4 * 1024 * 1024;
+const QUEUE_ITEMS: usize = 20_000;
+
+#[cfg(test)]
+#[test]
+fn queue_export_shares_its_import_limits() {
+    let n = PathBuf::from("C:/synthetic.mp4");
+    assert!(encode_queue(&vec![n.clone(); QUEUE_ITEMS]).is_ok());
+    assert!(encode_queue(&vec![n; QUEUE_ITEMS + 1]).is_err());
+    let long = PathBuf::from("a".repeat(240));
+    assert!(encode_queue(&vec![long; QUEUE_ITEMS]).is_err());
+}
+
+pub fn encode_queue(paths: &[PathBuf]) -> io::Result<Vec<u8>> {
+    validate_queue_count(paths.len())?;
+    let bytes = serde_json::to_vec(paths)
+        .map_err(|_| io::Error::other("A filename could not be saved in this queue."))?;
+    if bytes.len() as u64 > QUEUE_BYTES {
+        return Err(io::Error::other(
+            "This queue exceeds 4 MiB. Save a smaller queue.",
+        ));
+    }
+    Ok(bytes)
+}
+
+fn validate_queue_count(count: usize) -> io::Result<()> {
+    if count > QUEUE_ITEMS {
+        return Err(io::Error::other(
+            "A saved Fio queue may contain up to 20,000 files.",
+        ));
+    }
+    Ok(())
+}
+
+/// Fio exports a JSON array of absolute local media paths. Resolve it on
+/// the scan worker and keep the valid members instead of rejecting the queue
+/// because one of its files went away. A queue can never import another list.
+pub fn saved_queue(
+    path: &Path,
+    cancelled: &impl Fn() -> bool,
+) -> io::Result<(Vec<PathBuf>, usize)> {
+    if !path_in_scope(path) {
+        return Err(io::Error::other("Choose a local Fio queue."));
+    }
+    let file = File::open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.len() > QUEUE_BYTES {
+        return Err(io::Error::other("Fio queue is too large or unavailable."));
+    }
+    let mut data = Vec::new();
+    file.take(QUEUE_BYTES + 1).read_to_end(&mut data)?;
+    if data.len() as u64 > QUEUE_BYTES {
+        return Err(io::Error::other("Fio queue is too large."));
+    }
+    let items: Vec<PathBuf> = serde_json::from_slice(&data)
+        .map_err(|_| io::Error::other("This is not a saved Fio queue."))?;
+    validate_queue_count(items.len())?;
+    let mut files = Vec::new();
+    let mut skipped = 0;
+    for item in items {
+        if cancelled() {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "Queue load canceled.",
+            ));
+        }
+        if explicit_file(&item) {
+            files.push(item);
+        } else {
+            skipped += 1;
+        }
+    }
+    Ok((files, skipped))
+}
+fn decode_list(data: Vec<u8>) -> io::Result<String> {
+    let bad = || io::Error::other("Use a UTF-8 or UTF-16 local playlist.");
+    if data.starts_with(&[0xff, 0xfe]) || data.starts_with(&[0xfe, 0xff]) {
+        let little = data[0] == 0xff;
+        let (items, rest) = data[2..].as_chunks::<2>();
+        if !rest.is_empty() {
+            return Err(bad());
+        }
+        return String::from_utf16(
+            &items
+                .iter()
+                .map(|x| {
+                    if little {
+                        u16::from_le_bytes(*x)
+                    } else {
+                        u16::from_be_bytes(*x)
+                    }
+                })
+                .collect::<Vec<_>>(),
+        )
+        .map_err(|_| bad());
+    }
+    let s = String::from_utf8(data).map_err(|_| bad())?;
+    Ok(s.strip_prefix('\u{feff}').unwrap_or(&s).to_owned())
+}
+pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize)> {
+    const LIMIT: u64 = 1024 * 1024;
+    if !meta.is_file() || meta.len() > LIMIT || !path_in_scope(path) {
+        return Err(io::Error::other(
+            "Playlist file is too large or unavailable.",
+        ));
+    }
+    let mut data = Vec::new();
+    File::open(path)?.take(LIMIT + 1).read_to_end(&mut data)?;
+    if data.len() as u64 > LIMIT {
+        return Err(io::Error::other("Playlist file is too large."));
+    }
+    let text = decode_list(data)?;
+    if text.contains('\0')
+        || text
+            .lines()
+            .any(|l| l.trim_start().to_ascii_uppercase().starts_with("#EXT-X-"))
+    {
+        return Err(io::Error::other("This is not a local media playlist."));
+    }
+    let pls = extension(path, &["pls"]);
+    let mut lines: Vec<(usize, &str)> = Vec::new();
+    for l in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if l.starts_with(['#', ';']) {
+            continue;
+        }
+        if pls {
+            let Some((k, v)) = l.split_once('=') else {
+                continue;
+            };
+            let key = k.trim().to_ascii_lowercase();
+            if let Some(n) = key.strip_prefix("file").and_then(|x| x.parse().ok()) {
+                lines.push((n, v.trim()));
+            }
+        } else {
+            lines.push((lines.len(), l));
+        }
+        if lines.len() > 5_000 {
+            return Err(io::Error::other("Playlist has more than 5,000 entries."));
+        }
+    }
+    if pls {
+        lines.sort_by_key(|(n, _)| *n);
+    }
+    let folder = path.parent().unwrap_or(path);
+    let mut found = Vec::new();
+    let mut bad = 0;
+    for (_, entry) in lines {
+        let entry = entry
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .unwrap_or(entry);
+        let file = Path::new(entry);
+        let p = if file.is_absolute() {
+            file.to_owned()
+        } else if !entry.is_empty()
+            && !entry.contains(':')
+            && !file.components().any(|x| {
+                matches!(
+                    x,
+                    Component::ParentDir | Component::RootDir | Component::Prefix(_)
+                )
+            })
+        {
+            folder.join(file)
+        } else {
+            bad += 1;
+            continue;
+        };
+        // Imported records may reference only recognized local media and never
+        // auto-open another list. Explicit selection is required for unknown suffixes.
+        if !file_name_is_media(&p) || !path_in_scope(&p) || !p.is_file() {
+            bad += 1;
+        } else {
+            found.push(p);
+        }
+    }
+    Ok((found, bad))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stream_addresses_need_explicit_http_and_never_format_credentials_or_tokens() {
+        let stream =
+            StreamUrl::parse("  https://example.invalid/movie.mp4?token=secret  ").unwrap();
+        assert!(stream.as_str().starts_with("https://example.invalid/"));
+        assert!(!format!("{stream:?}").contains("secret"));
+        for invalid in [
+            "http:local",
+            "https:///missing-host",
+            "file:///C:/movie.mp4",
+            "ftp://example.invalid/movie.mp4",
+            "https://user:password@example.invalid/audio",
+            "https://@example.invalid/audio",
+            "https://example.invalid/audio#fragment",
+            "http://127.0.0.1:080/one.m3u8?test=1",
+            "https://example.invalid/one.mpd",
+            "https://example.invalid/n\n.mp4",
+            "https://example.invalid/a path",
+        ] {
+            assert!(StreamUrl::parse(invalid).is_err(), "{invalid}");
+        }
+        assert!(StreamUrl::parse("http://[::1]:1234/live.ts").is_ok());
+    }
+    #[test]
+    #[cfg(windows)]
+    fn saved_queue_keeps_order_and_never_follows_nested_entries() {
+        let dir = std::env::temp_dir().join(format!("fio-saved-queue-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (a, b) = (dir.join("Z-last.mp4"), dir.join("A-first.wav"));
+        std::fs::write(&a, b"test fixture").unwrap();
+        std::fs::write(&b, b"test fixture").unwrap();
+        let list = dir.join("test.fioqueue");
+        let items = [
+            a.clone(),
+            dir.join("missing.mp4"),
+            PathBuf::from(r"\\invalid.invalid\never\open.mp4"),
+            PathBuf::from("relative.mp4"),
+            list.clone(),
+            b.clone(),
+        ];
+        std::fs::write(&list, serde_json::to_vec(&items).unwrap()).unwrap();
+        assert_eq!(saved_queue(&list, &|| false).unwrap(), (vec![a, b], 4));
+        assert_eq!(
+            saved_queue(&list, &|| true).unwrap_err().kind(),
+            io::ErrorKind::Interrupted
+        );
+        std::fs::write(&list, b"{\"name\": \"not a path list\"}").unwrap();
+        assert!(saved_queue(&list, &|| false).is_err());
+        std::fs::write(&list, Vec::new()).unwrap();
+        File::options()
+            .write(true)
+            .open(&list)
+            .unwrap()
+            .set_len(4 * 1024 * 1024 + 1)
+            .unwrap();
+        assert!(saved_queue(&list, &|| false).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    #[cfg(windows)]
+    fn names_and_protocol_scope() {
+        assert!(path_in_scope(Path::new(r"C:\media\film.mov")));
+        assert!(path_in_scope(Path::new(r"\\?\C:\media\film.mov")));
+        for s in [
+            r"\\host\shared\film.mov",
+            r"\\?\UNC\host\shared\film.mov",
+            r"\\.\C:\media\film.mov",
+            r"C:\media\film.mov:other",
+            r"file:foo.mp4",
+            "https://example.invalid/movie.mp4",
+            "D:relative.mov",
+        ] {
+            assert!(!path_in_scope(Path::new(s)), "{s}");
+        }
+        assert!(extension(Path::new("portrait.WebP"), PICTURES));
+        assert!(extension(Path::new("voice.WV"), AUDIO));
+        assert!(!file_name_is_media(Path::new("show.m3u8")));
+    }
+    #[test]
+    fn signature_does_not_guess() {
+        assert!(signature(b"\x1a\x45\xdf\xa3"));
+        assert!(signature(b"\x00\x00\x00\x20ftypisom\x00\x00\x00\x00"));
+        assert!(signature(b"RIFF\x01\x00\x00\x00WEBPVP8 "));
+        for b in [
+            &b"test"[..],
+            b"#EXTM3U",
+            b"file://outside",
+            b"RIFF\xff\x00\x00\x00fakefake",
+            b"MZ",
+        ] {
+            assert!(!signature(b));
+        }
+    }
+    #[test]
+    fn playlists_decode_boms_and_reject_invalid_units() {
+        assert_eq!(decode_list(vec![0xff, 0xfe, 0x17, 0x01]).unwrap(), "ė");
+        assert_eq!(decode_list(vec![0xfe, 0xff, 0x01, 0x17]).unwrap(), "ė");
+        assert_eq!(decode_list(vec![0xef, 0xbb, 0xbf, b'a']).unwrap(), "a");
+        assert!(decode_list(vec![0xff, 0xfe, b'x']).is_err());
+    }
+    #[test]
+    fn playlist_order_and_scope() {
+        let root = std::env::temp_dir().join(format!("fio-playlist-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let a = root.join("a.flac");
+        let b = root.join("b.mkv");
+        for p in [&a, &b] {
+            std::fs::write(p, b"fixture").unwrap();
+        }
+        let p = root.join("playlist.PLS");
+        std::fs::write(&p, b"[playlist]\nFile2=b.mkv\nFile1=a.flac\nFile3=https://example.invalid/film.mp4\nFile4=..\\out.mp4\nFile5=other.m3u\nFile6=C:drive-relative.mp4").unwrap();
+        assert_eq!(
+            playlist(&p, &p.metadata().unwrap()).unwrap(),
+            (vec![a.clone(), b.clone()], 4)
+        );
+        let m3u = root.join("local.m3u");
+        std::fs::write(
+            &m3u,
+            b"#EXTM3U\n#EXTINF:20,one\n\"b.mkv\"\na.flac\nmissing.mkv\n",
+        )
+        .unwrap();
+        assert_eq!(
+            playlist(&m3u, &m3u.metadata().unwrap()).unwrap(),
+            (vec![b.clone(), a.clone()], 1)
+        );
+        std::fs::write(&m3u, b"#EXTM3U\n#EXT-X-VERSION:3\na.flac\n").unwrap();
+        assert!(playlist(&m3u, &m3u.metadata().unwrap()).is_err());
+        for p in [a, b, p, m3u] {
+            std::fs::remove_file(p).unwrap();
+        }
+        std::fs::remove_dir(root).unwrap();
+    }
+}

@@ -1,0 +1,391 @@
+//! UI thread only. Modal windows and child controls can re-enter the parent
+//! procedure. Never keep a raw mutable App pointer in window user data.
+#![allow(unsafe_op_in_unsafe_fn)]
+use crate::{
+    chrome::*,
+    core::{self, Settings, parse_time, stamp, title},
+    dialog::{self, Pick},
+    engine::{self, Command, Engine, Info, Notice, State},
+    workspace::{self, Journal, Queue},
+};
+use std::{
+    cell::RefCell,
+    path::{Path, PathBuf},
+    ptr::{null, null_mut},
+    sync::mpsc::{self, Receiver},
+    thread,
+    time::{Duration, Instant},
+};
+use windows_sys::{
+    Win32::{
+        Foundation::*,
+        Graphics::{Dwm::*, Gdi::*},
+        System::{Com::*, LibraryLoader::GetModuleHandleW, SystemServices::SS_BLACKRECT},
+        UI::{Controls::*, HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
+    },
+    core::w,
+};
+mod actions;
+mod hud;
+mod layout;
+mod legal;
+mod mini;
+mod pair;
+mod picture_ui;
+mod platform;
+mod popup;
+mod presentation;
+mod preview;
+mod review_close;
+mod session;
+mod timeline;
+mod tool;
+mod windows_transport;
+pub use platform::run;
+thread_local! {static APP:RefCell<Option<App>>=const{RefCell::new(None)};}
+fn mutate<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
+    APP.with(|cell| cell.try_borrow_mut().ok()?.as_mut().map(f))
+}
+fn inspect<R>(f: impl FnOnce(&App) -> R) -> Option<R> {
+    APP.with(|cell| cell.try_borrow().ok()?.as_ref().map(f))
+}
+#[derive(Copy, Clone, Eq, PartialEq)]
+enum Drawer {
+    None,
+    Queue,
+    Lab,
+    Doctor,
+    Preferences,
+    Network,
+    Updates,
+    Shortcuts,
+    Help,
+    About,
+    Licenses,
+    ReviewExit,
+    Picture,
+    Sound,
+    Framing,
+}
+#[derive(Copy, Clone)]
+enum Drag {
+    Divider,
+    Time(f64),
+    Volume,
+    Pan(i32, i32, f64, f64),
+}
+pub struct Launch {
+    pub owned: bool,
+    pub software: bool,
+    pub private: bool,
+    pub paused: bool,
+    pub mute: bool,
+    pub files: Vec<PathBuf>,
+    pub compare: Option<PathBuf>,
+}
+struct Comparison {
+    path: PathBuf,
+    engine: Engine,
+    state: State,
+    ready: bool,
+    loaded: bool,
+    offset: f64,
+    wipe: bool,
+    divider: f64,
+    requested: Option<f64>,
+    last: Option<f64>,
+    outside: bool,
+    transport: pair::PairTransport,
+    seen: Instant,
+    sent_speed: f64,
+    audio_selected: bool,
+}
+struct Job {
+    rx: Receiver<(Vec<PathBuf>, usize, Option<String>)>,
+    append: bool,
+    paused: bool,
+    continue_pick: bool,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+impl Drop for Job {
+    fn drop(&mut self) {
+        self.cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+const REPAINT: u32 = WM_APP + 5;
+const SEARCH_DONE: u32 = WM_APP + 6;
+const PICK: u32 = WM_APP + 7;
+const POPUP: u32 = WM_APP + 8;
+const MODE_SYNC: u32 = WM_APP + 9;
+const UPDATE_DONE: u32 = WM_APP + 10;
+const OPEN_FOLDER: usize = 310;
+const ADD_CAPTION: usize = 311;
+const SCREENSHOT: usize = 312;
+const CLEAR: usize = 313;
+const HISTORY: usize = 314;
+const AUTONEXT: usize = 315;
+const EXPORT_REVIEW: usize = 339;
+const ACCEL: usize = 316;
+const SUB_OFF: usize = 317;
+const DELAY_UP: usize = 318;
+const DELAY_DOWN: usize = 319;
+const SCALE_UP: usize = 320;
+const SCALE_DOWN: usize = 321;
+const LOOP: usize = 322;
+const CHAPTERS: usize = 323;
+const HELP: usize = 324;
+const RESET_ZOOM: usize = 325;
+const QUIT: usize = 326;
+const EXPORT_FOLDER: usize = 327;
+const NOTES_DEL: usize = 328;
+const AUTOFOCUS: usize = 329;
+const GO_START: usize = 330;
+
+const SAVE_QUEUE: usize = 332;
+const LOAD_QUEUE: usize = 333;
+const RECENT: usize = 334;
+
+const REMOVE_LOOP: usize = 336;
+const MARK_A: usize = 337;
+const MARK_B: usize = 338;
+const SPEEDS: &[f64] = &[0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0, 4.0];
+const RATE: usize = 500;
+const AUD: usize = 600;
+const CAP: usize = 800;
+const FILES: usize = 1000;
+const CHAP: usize = 1100;
+const DUAL_MENU: usize = 340;
+const DUAL_OFF: usize = 341;
+const DUAL_EARLY: usize = 342;
+const DUAL_LATE: usize = 343;
+const DUAL_TRACK: usize = 1700;
+const ADD_AUDIO: usize = 344;
+const AUDIO_EARLY: usize = 345;
+const AUDIO_LATE: usize = 346;
+const AUDIO_SYNC_RESET: usize = 347;
+const ROTATE: usize = 348;
+const RESET_ROTATION: usize = 349;
+const DEINTERLACE: usize = 350;
+const CONTEXT_MENU: usize = 351;
+const TIMELINE_MENU: usize = 352;
+const TL_GO: usize = 353;
+const TL_ZOOM_IN: usize = 354;
+const TL_ZOOM_OUT: usize = 355;
+const TL_PAN_BACK: usize = 356;
+const TL_PAN_FWD: usize = 357;
+const TL_RESET: usize = 358;
+const TL_MARK_START: usize = 359;
+const TL_MARK_END: usize = 360;
+const TL_PLAY_LOOP: usize = 361;
+const OPEN_STREAM: usize = 362;
+const STOP_STREAM: usize = 363;
+const CHECK_UPDATES: usize = 364;
+const MEDIA_MENU: usize = 365;
+const PLAYBACK_MENU: usize = 366;
+const CAPTION_DELAY_RESET: usize = 367;
+const TOP_DELAY_RESET: usize = 368;
+const CAPTION_SIZE_RESET: usize = 369;
+const PICTURE_WINDOW: usize = 370;
+const SOUND_WINDOW: usize = 371;
+const FRAME_WINDOW: usize = 372;
+const HELP_CENTER: usize = 373;
+const REVIEW_MENU: usize = 374;
+const QUEUE_ORDER_MENU: usize = 375;
+const CAPTION_TUNING: usize = 376;
+const AUDIO_SYNC_MENU: usize = 377;
+const PREVIEW_TOGGLE: usize = 378;
+
+const ETIP: usize = 1;
+const TIMER_CLOSE: usize = 2;
+const TIMER_HUD: usize = 3;
+const TIMER_NATIVE_TRANSPORT: usize = 4;
+enum UpdateReply {
+    Checked(Result<Option<crate::update::Offer>, &'static str>),
+    Downloaded(Result<PathBuf, &'static str>),
+}
+struct App {
+    hwnd: HWND,
+    video: HWND,
+    video_b: HWND,
+    tip: HWND,
+    tool: tool::Tool,
+    dpi: i32,
+    w: i32,
+    h: i32,
+    drawer: Drawer,
+    boost_warned: bool,
+    shape: presentation::Shape,
+    picture: crate::picture::Recipe,
+    picture_sent: crate::picture::Recipe,
+    picture_problem: Option<&'static str>,
+    full: Option<WINDOWPLACEMENT>,
+    hud: hud::Hud,
+    mini: bool,
+    expanded_size: Option<(i32, i32)>,
+    mini_size: Option<(i32, i32)>,
+    expand_on_restore: bool,
+    moving: bool,
+    engine: Engine,
+    state: State,
+    a_seen: Instant,
+    info: Info,
+    ready: bool,
+    loaded: bool,
+    closing: bool,
+    dead: bool,
+    hardware: bool,
+    private: bool,
+    owned: bool,
+    settings: Settings,
+    queue: Queue,
+    queue_finish: workspace::QueueFinish,
+    stream: Option<crate::media::StreamUrl>,
+    source_generation: u64,
+    native_transport: windows_transport::WindowsTransport,
+    taskbar_created: u32,
+    update_task: Option<Receiver<UpdateReply>>,
+    update_offer: Option<crate::update::Offer>,
+    update_message: String,
+    update_downloaded: bool,
+    journal: Journal,
+    initial_b: Option<PathBuf>,
+    demo: Option<[PathBuf; 2]>,
+    job: Option<Job>,
+    compare: Option<Comparison>,
+    retiring: Option<Engine>,
+    drag: Option<Drag>,
+    hover: Option<f64>,
+    preview: preview::Preview,
+    time_view: timeline::Timeline,
+    toast: Option<String>,
+    fail: Option<String>,
+    loading: bool,
+    skip_current_history: bool,
+    repeat: bool,
+    queue_repeat: bool,
+    pan: (f64, f64),
+    last_scrub: Option<Instant>,
+    mark: (Option<f64>, Option<f64>),
+    last_fps_width: i32,
+    resume_preloaded: Option<f64>,
+    unsaved: std::collections::HashSet<PathBuf>,
+    return_from_review_exit: Option<Drawer>,
+    review_exit_error: Option<&'static str>,
+    legal_tab: legal::Tab,
+}
+impl App {
+    fn show_demo(&self) -> bool {
+        self.demo.is_some()
+            && !self.loading
+            && !self.loaded
+            && self.fail.is_none()
+            && !self.dead
+            && self.job.is_none()
+    }
+    fn select_update_channel(&mut self, channel: crate::update::Channel) {
+        if self.update_task.is_some() || self.settings.update_channel == channel {
+            return;
+        }
+        self.settings.update_channel = channel;
+        self.update_offer = None;
+        self.update_message.clear();
+        self.update_downloaded = false;
+        if !self.private && self.settings.write().is_err() {
+            self.update_message =
+                "Could not save the release channel. It applies only to this session.".into();
+        }
+        self.layout();
+    }
+    fn update_job(&mut self, offer: Option<crate::update::Offer>) {
+        let channel = self.settings.update_channel;
+        if self.update_task.is_some()
+            || self.closing
+            || offer.as_ref().is_some_and(|o| o.channel != channel)
+        {
+            return;
+        }
+        let (send, receive) = mpsc::channel();
+        self.update_task = Some(receive);
+        self.update_message = if offer.is_some() {
+            "Downloading the signed update…".into()
+        } else {
+            self.update_offer = None;
+            format!("Checking GitHub Releases for {} builds…", channel.label())
+        };
+        self.layout();
+        let window = self.hwnd as usize;
+        thread::spawn(move || {
+            let result = if let Some(offer) = offer {
+                UpdateReply::Downloaded(crate::update::download(&offer))
+            } else {
+                UpdateReply::Checked(crate::update::check(channel))
+            };
+            if send.send(result).is_ok() {
+                unsafe {
+                    PostMessageW(window as _, UPDATE_DONE, 0, 0);
+                }
+            }
+        });
+    }
+    fn ctrl(&self, id: usize) -> HWND {
+        let parent = self.control_host(id);
+        if parent.is_null() {
+            null_mut()
+        } else {
+            unsafe { GetDlgItem(parent, id as i32) }
+        }
+    }
+    fn cmd(&self, args: &[&str]) {
+        self.engine.run(args);
+    }
+    fn set(&self, name: &str, s: &str) {
+        self.cmd(&["set", name, s]);
+    }
+    fn name(&self, id: usize, label: &str) {
+        unsafe {
+            let h = self.ctrl(id);
+            if text(h) != label {
+                let mut value = wide(label);
+                SetWindowTextW(h, value.as_ptr());
+                if id != CLOCK {
+                    let tool = TTTOOLINFOW {
+                        cbSize: size_of::<TTTOOLINFOW>() as _,
+                        hwnd: self.control_host(id),
+                        uFlags: TTF_IDISHWND | TTF_SUBCLASS,
+                        uId: h as _,
+                        lpszText: value.as_mut_ptr(),
+                        ..Default::default()
+                    };
+                    SendMessageW(self.tip, TTM_UPDATETIPTEXTW, 0, &tool as *const _ as _);
+                }
+                InvalidateRect(h, null(), 0);
+            }
+        }
+    }
+    fn repaint(&self) {
+        unsafe {
+            InvalidateRect(self.hwnd, null(), 0);
+        }
+    }
+    fn partial(&self, x: i32, y: i32, w: i32, h: i32) {
+        unsafe {
+            InvalidateRect(self.hwnd, &rect(self.dpi, x, y, w, h), 0);
+        }
+    }
+    fn footer(&self) {
+        if self.full.is_none() {
+            self.partial(0, self.h - 96, self.w + 2, 98);
+        } else if self.hud_open() {
+            unsafe { InvalidateRect(self.hud.hwnd, null(), 0) };
+        }
+    }
+    fn notify(&mut self, s: impl Into<String>) {
+        self.toast = Some(s.into());
+        unsafe {
+            SetTimer(self.hwnd, ETIP, 3600, None);
+        }
+        self.partial(0, 0, self.w, 60);
+        self.repaint_tool();
+    }
+}
