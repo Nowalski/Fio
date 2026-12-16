@@ -245,6 +245,8 @@ impl App {
         self.drag = None;
         self.hover = None;
         self.time_view = Default::default();
+        self.live_clock = Default::default();
+        self.state.network = None;
         self.info = Info::default();
         self.picture_sent = Default::default();
         self.picture_problem = None;
@@ -462,7 +464,20 @@ impl App {
             && !self.info.still
             && self.queue_finish.observe(s.eof, s.paused, s.seeking);
         let change_volume = self.state.volume != s.volume || self.state.muted != s.muted;
+        let transport_changed = change_volume
+            || self.state.paused != s.paused
+            || self.state.eof != s.eof
+            || self.state.speed != s.speed;
+        let was_live = self.live_timeline();
         self.state = s;
+        let live = self.live_timeline();
+        let live_tick = live
+            && self.live_clock.observe(
+                self.state.position,
+                !self.state.paused
+                    && !self.state.eof
+                    && self.state.network.is_some_and(|n| !n.buffering),
+            );
         if change_volume && self.drawer == Drawer::Sound {
             self.layout_tool();
         }
@@ -478,8 +493,12 @@ impl App {
         if self.moving {
             return;
         }
-        self.sync_labels();
-        self.footer();
+        // Live controls don't use the engine's growing estimated duration.
+        // Repaint only when the visible second or a real control changes.
+        if !live || !was_live || live_tick || transport_changed {
+            self.sync_labels();
+            self.footer();
+        }
         if matches!(self.drawer, Drawer::Lab | Drawer::Doctor) {
             self.refresh_live_tool();
         }

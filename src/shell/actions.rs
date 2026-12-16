@@ -29,7 +29,12 @@ impl App {
                     self.loaded && !self.info.still,
                     self.repeat,
                 ),
-                enabled(GO_START, "Go to beginning\tHome"),
+                (
+                    GO_START,
+                    "Go to beginning\tHome".into(),
+                    self.timeline_enabled(),
+                    false,
+                ),
                 separator(),
                 (
                     PICTURE_WINDOW,
@@ -475,8 +480,11 @@ impl App {
         }
     }
     pub(super) fn seek(&mut self, to: f64) {
-        if self.loaded && to.is_finite() && self.state.duration > 0. {
-            let max = (self.state.duration - 0.001).max(0.);
+        if self.loaded
+            && to.is_finite()
+            && let Some(span) = self.seek_span()
+        {
+            let max = (span - 0.001).max(0.);
             let target = to.clamp(0., max);
             self.stage_pair_seek(target);
             self.engine.send(Command::Seek(target));
@@ -767,7 +775,7 @@ impl App {
                 }
                 FULL => self.fullscreen(),
                 LAB if self.loaded && self.stream.is_none() => self.toggle(Drawer::Lab),
-                CLOCK if self.full.is_some() && self.loaded && self.state.duration > 0. => {
+                CLOCK if self.full.is_some() && self.timeline_enabled() => {
                     self.hud.remaining = !self.hud.remaining;
                     self.sync_labels();
                     self.hud_reveal(false);

@@ -510,6 +510,7 @@ pub fn diagnostics(i: &Info, s: &State, hardware: bool) -> Value {
             "automatic_hwdec":hardware,"decoder":i.hw,"pixel_format":i.pixfmt,"audio_output":i.audio_out},
         "playback":{"drops":s.dropped,"avsync_seconds":s.avsync,"speed":s.speed,"volume_percent":s.volume,"muted":s.muted,
             "position_seconds":s.position,"duration_seconds":s.duration,
+            "network_timing":s.network,
             "indexed_seeks":s.indexed_seeks,"index_fallbacks":s.index_fallbacks}})
 }
 pub fn doctor(i: &Info, s: &State, hardware: bool) -> Vec<(String, String)> {

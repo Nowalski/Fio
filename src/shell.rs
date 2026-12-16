@@ -246,6 +246,7 @@ struct App {
     queue: Queue,
     queue_finish: workspace::QueueFinish,
     stream: Option<crate::media::StreamUrl>,
+    live_clock: timeline::LiveClock,
     source_generation: u64,
     native_transport: windows_transport::WindowsTransport,
     taskbar_created: u32,
@@ -392,20 +393,34 @@ impl App {
     fn name(&self, id: usize, label: &str) {
         unsafe {
             let h = self.ctrl(id);
-            if text(h) != label {
-                let mut value = wide(label);
+            let prior = text(h);
+            if prior != label {
+                let update_tip =
+                    id != CLOCK || prior.ends_with(" elapsed") != label.ends_with(" elapsed");
+                let value = wide(label);
                 SetWindowTextW(h, value.as_ptr());
-                if id != CLOCK {
-                    let tool = TTTOOLINFOW {
-                        cbSize: size_of::<TTTOOLINFOW>() as _,
-                        hwnd: self.control_host(id),
-                        uFlags: TTF_IDISHWND | TTF_SUBCLASS,
-                        uId: h as _,
-                        lpszText: value.as_mut_ptr(),
-                        ..Default::default()
-                    };
-                    SendMessageW(self.tip, TTM_UPDATETIPTEXTW, 0, &tool as *const _ as _);
+                if !update_tip {
+                    InvalidateRect(h, null(), 0);
+                    return;
                 }
+                let mut caption = if id == CLOCK {
+                    wide(if self.live_timeline() {
+                        "Elapsed playback time. This live stream cannot be scrubbed."
+                    } else {
+                        "Windowed: jump to time. Fullscreen: toggle remaining."
+                    })
+                } else {
+                    value
+                };
+                let tool = TTTOOLINFOW {
+                    cbSize: size_of::<TTTOOLINFOW>() as _,
+                    hwnd: self.control_host(id),
+                    uFlags: TTF_IDISHWND | TTF_SUBCLASS,
+                    uId: h as _,
+                    lpszText: caption.as_mut_ptr(),
+                    ..Default::default()
+                };
+                SendMessageW(self.tip, TTM_UPDATETIPTEXTW, 0, &tool as *const _ as _);
                 InvalidateRect(h, null(), 0);
             }
         }

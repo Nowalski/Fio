@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 (unreleased)
+
+- Live network playback shows a steady Live indicator and elapsed listening time instead of a seek bar that changes as the buffer fills. Seekable network files retain their normal timeline.
+
 ## 0.1.4 — reliable updater verification
 
 - Fetch the GitHub Actions approval as a dedicated release asset. GitHub's current attestation list no longer includes the inline proof Fio 0.1.3 expected.

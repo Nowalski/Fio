@@ -60,10 +60,23 @@ impl Info {
         !self.audio_tracks.is_empty() && !self.has_video && (self.width == 0 || self.cover)
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct NetworkTiming {
+    pub seekable: bool,
+    pub cache_only: bool,
+    pub buffering: bool,
+}
+impl NetworkTiming {
+    pub fn can_scrub(self) -> bool {
+        self.seekable && !self.cache_only
+    }
+}
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct State {
     pub position: f64,
     pub duration: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub network: Option<NetworkTiming>,
     pub paused: bool,
     pub volume: f64,
     pub muted: bool,
@@ -768,6 +781,19 @@ fn drive(
                 stable
             } else {
                 State::read(p)
+            };
+            // mpv can report a growing pseudo-duration for a live stream
+            // and expose cached-only seeking as ordinary "seekable". The
+            // shell needs both capabilities, not a duration-based guess.
+            // These lightweight property reads do not change playback.
+            state.network = if loaded && matches!(current, Some(crate::media::Source::Stream(_))) {
+                Some(NetworkTiming {
+                    seekable: p.flag("seekable"),
+                    cache_only: p.flag("partially-seekable"),
+                    buffering: p.flag("paused-for-cache"),
+                })
+            } else {
+                None
             };
             state.indexed_seeks = fast;
             state.index_fallbacks = fallback;

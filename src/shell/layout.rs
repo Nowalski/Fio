@@ -501,7 +501,11 @@ impl App {
         } else {
             stamp(time, false)
         };
-        let label = format!("{lead}  /  {}", stamp(duration, false));
+        let label = if self.live_timeline() {
+            self.live_time_label()
+        } else {
+            format!("{lead}  /  {}", stamp(duration, false))
+        };
         self.name(
             CLOCK,
             if self.info.still {
@@ -749,7 +753,13 @@ impl App {
                 let end = stamp(duration, false);
                 let width = w / 2 - x - len - 126;
                 let label = format!("{here} / {end}");
-                let compact = if width < (label.len() as i32) * 7 {
+                let compact = if self.live_timeline() {
+                    if width >= 90 {
+                        self.live_time_label()
+                    } else {
+                        stamp(self.live_clock.played(), false)
+                    }
+                } else if width < (label.len() as i32) * 7 {
                     here
                 } else {
                     label

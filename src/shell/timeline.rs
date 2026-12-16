@@ -66,12 +66,62 @@ impl Timeline {
     }
 }
 
+/// Display time is derived from media advances, not cache length or wall time.
+/// A timestamp reset starts a new input epoch without sending the display back.
+#[derive(Default)]
+pub(super) struct LiveClock {
+    last: Option<f64>,
+    played: f64,
+}
+impl LiveClock {
+    pub(super) fn observe(&mut self, position: f64, running: bool) -> bool {
+        if !position.is_finite() || position < 0. {
+            return false;
+        }
+        let shown = self.played as u64;
+        match self.last {
+            None => self.last = Some(position),
+            Some(last) => {
+                let advance = position - last;
+                if running && (0. ..=2.).contains(&advance) {
+                    self.played += advance;
+                }
+                // Ignore small backwards timestamp jitter rather than count
+                // it again on recovery. Rebase on a true discontinuity.
+                if !running || advance >= 0. || advance < -0.5 {
+                    self.last = Some(position);
+                }
+            }
+        }
+        self.played as u64 != shown
+    }
+    pub(super) fn played(&self) -> f64 {
+        self.played
+    }
+    fn label(&self) -> String {
+        format!("{} elapsed", stamp(self.played, false))
+    }
+}
+
 impl App {
-    pub(super) fn timeline_enabled(&self) -> bool {
+    pub(super) fn seek_span(&self) -> Option<f64> {
+        let d = self.state.duration;
+        (d.is_finite()
+            && d > 0.
+            && (self.stream.is_none() || self.state.network.is_some_and(|n| n.can_scrub())))
+        .then_some(d)
+    }
+    pub(super) fn live_timeline(&self) -> bool {
         self.loaded
-            && !self.info.still
-            && self.state.duration.is_finite()
-            && self.state.duration > 0.
+            && self.stream.is_some()
+            && self.state.network.is_some()
+            && self.seek_span().is_none()
+    }
+    pub(super) fn live_time_label(&self) -> String {
+        self.live_clock.label()
+    }
+    pub(super) fn timeline_enabled(&self) -> bool {
+        self.loaded && !self.info.still && self.seek_span().is_some()
     }
     pub(super) fn timeline_hit(&self, x: i32, y: i32) -> bool {
         let (tx, ty, tw) = self.timeline();
@@ -266,6 +316,24 @@ impl App {
         if len < 20 {
             return;
         }
+        if self.live_timeline() {
+            if len >= 74 {
+                p.tooltip(x, y - 10, 54, 20);
+                p.fill(x + 9, y - 2, 5, 5, ACCENT);
+                p.mono([x + 18, y - 10, 31, 20], "LIVE", 11, ACCENT, CENTER);
+            }
+            if len >= 210 {
+                p.label(
+                    [x + 63, y - 10, len - 68, 20],
+                    "Live stream",
+                    12,
+                    500,
+                    MUTED,
+                    LEFT,
+                );
+            }
+            return;
+        }
         let d = self.state.duration;
         let drag = match self.drag {
             Some(Drag::Time(t)) => Some(t),
@@ -443,4 +511,23 @@ mod tests {
         near(v.at(-10., 10.), start);
         near(v.at(10., 10.), end);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn live_clock_keeps_elapsed_across_jitter_pause_and_timestamp_resets() {
+    let mut clock = LiveClock::default();
+    assert!(!clock.observe(36., true));
+    assert!(clock.observe(37.2, true));
+    assert!(!clock.observe(37.1, true));
+    assert!(!clock.observe(37.4, true));
+    assert!((clock.played() - 1.4).abs() < 0.001);
+    assert!(!clock.observe(38.8, false));
+    assert!(!clock.observe(f64::NAN, true));
+    assert!(!clock.observe(0.25, true));
+    assert!(clock.observe(1.0, true));
+    assert!(!clock.observe(1000., true));
+    assert!((clock.played() - 2.15).abs() < 0.001);
+    assert_eq!(clock.label(), "00:02 elapsed");
+    assert_eq!(LiveClock::default().label(), "00:00 elapsed");
 }

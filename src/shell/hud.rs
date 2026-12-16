@@ -277,7 +277,13 @@ impl App {
         p.fill(0, 8, 1, HEIGHT - 16, LINE);
         p.fill(w - 1, 8, 1, HEIGHT - 16, LINE);
         p.fill(8, HEIGHT - 1, w - 16, 1, LINE);
-        let name = self.queue.playing().map(title).unwrap_or_default();
+        let name = self.queue.playing().map(title).unwrap_or_else(|| {
+            if self.stream.is_some() {
+                "Network stream".into()
+            } else {
+                String::new()
+            }
+        });
         p.label([19, 5, w - 322, 25], &name, 14, 600, TEXT, LEFT);
         let hint = if self.wiping() {
             "A/B wipe  ·  Esc exits fullscreen"
@@ -300,7 +306,11 @@ impl App {
         if (650..790).contains(&w) && self.loaded {
             p.mono(
                 [x - lx + len + 8, 60, w / 2 - (x - lx + len + 8) - 115, 30],
-                &stamp(progress, false),
+                &if self.live_timeline() {
+                    self.live_time_label()
+                } else {
+                    stamp(progress, false)
+                },
                 11,
                 MUTED,
                 LEFT,
