@@ -205,7 +205,7 @@ pub(super) fn is_control(id: usize) -> bool {
         id,
         CLOSE | ADD..=DETAILS | COPY | PREF_COMPACT..=PREF_CLEAR | PREF_RESUME
         | OPEN_SAVED | SAVE_SAVED | CONNECT_STREAM
-        | UPDATE_CHECK_BUTTON..=LAST_BUTTON | SEARCH..=QUEUE_UP_NEXT_TEXT
+        | UPDATE_CHECK_BUTTON..=QUEUE_PLAY_SELECTED | SEARCH..=QUEUE_UP_NEXT_TEXT
     )
 }
 
@@ -1988,4 +1988,11 @@ mod tests {
             (-900, 4, 0, 690)
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn rejoin_live_belongs_to_the_player_not_the_utility_panel() {
+    assert!(!is_control(REJOIN_LIVE));
+    assert!(is_control(QUEUE_PLAY_SELECTED));
 }
