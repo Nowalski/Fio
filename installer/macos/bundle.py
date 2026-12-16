@@ -170,12 +170,21 @@ def assemble(staging, arch, fixture, src, out_dir, info):
     version = command(exe, "--version", timeout=15, env=env)
     if version != "Fio " + info["FioBuildVersion"]:
         raise ValueError(f"Version mismatch: {version}")
-    result = json.loads(command(exe, "--probe", fixture, timeout=25, env=env))
-    validate_probe(result)
     clip = av_fixture(staging, fixture)
     evidence = {"version": info["FioBuildVersion"], "arch": arch, "macos": platform.mac_ver()[0],
-                "sha256": hashlib.sha256(exe.read_bytes()).hexdigest(), "probe": result}
+                "sha256": hashlib.sha256(exe.read_bytes()).hexdigest()}
     failures = []
+    print("Playback proof: offscreen exact seek and frame step", flush=True)
+    try:
+        result = json.loads(command(exe, "--probe", fixture, timeout=25, env=env))
+        validate_probe(result)
+        evidence["probe"] = result
+        print(json.dumps(result), flush=True)
+    except (ValueError, subprocess.SubprocessError) as err:
+        # Offscreen precision and mapped-window output are separate gates.
+        # An early failure must not prevent collecting the other evidence.
+        failures.append("offscreen")
+        print(f"Playback proof failed: offscreen: {err}", flush=True)
     for mode, options in (("default", []), ("software", ["--software"]),
                           ("experimental_opengl", ["--experimental-opengl"])):
         print(f"Playback proof: {mode}", flush=True)

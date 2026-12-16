@@ -388,9 +388,21 @@ pub fn probe(p: &Player, path: &std::path::Path) -> Result<(), String> {
     let mut ctx = Context::new(p, null_mut(), false)?;
     p.open_at(path, None, true)?;
     let mut state = 0;
+    let mut loaded = false;
     let by = Instant::now() + Duration::from_secs(12);
     while Instant::now() < by {
-        if state == 0 && p.number("duration").unwrap_or_default() > 5.0 {
+        let event = unsafe { &*(p.api.mpv_wait_event)(p.raw, 0.012) };
+        match event.id {
+            // Duration can be available as soon as the demuxer opens,
+            // before seek commands are accepted by the player core.
+            8 => loaded = true, // MPV_EVENT_FILE_LOADED
+            1 => return Err("The probe player shut down before decoding.".into()),
+            _ => {}
+        }
+        if state == 0 && loaded && p.get("seekable") == "yes" && p.number("time-pos").is_some() {
+            // Let the offscreen renderer consume the first paused frame
+            // before requesting the exact marker seek.
+            ctx.software(640, 360, 1)?;
             p.command(&["seek", "3.040", "absolute+exact"])?;
             state = 1;
         }
@@ -418,9 +430,10 @@ pub fn probe(p: &Player, path: &std::path::Path) -> Result<(), String> {
                 state = 2;
             }
         }
-        unsafe {
-            (p.api.mpv_wait_event)(p.raw, 0.012);
-        }
     }
-    Err("The frame check did not match the CFR marker fixture.".into())
+    Err(format!(
+        "The frame check did not match the CFR marker fixture (loaded={loaded}, stage={state}, seekable={}, time-pos={}).",
+        p.get("seekable"),
+        p.get("time-pos")
+    ))
 }
