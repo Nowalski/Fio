@@ -1,5 +1,9 @@
 //! Check GitHub Releases only on request. Authenticate signed downloads;
-//! without an embedded key, only offer the official release page.
+//! verify GitHub Actions approvals via Sigstore if no separate feed key is configured.
+#[path = "update_attestation.rs"]
+mod attestation;
+#[path = "update_install.rs"]
+pub mod install;
 #[path = "update_public.rs"]
 pub mod public;
 use crate::release_version::ReleaseVersion;
@@ -7,9 +11,7 @@ use ring::{digest, signature};
 use serde::{Deserialize, Serialize};
 use std::{
     ffi::c_void,
-    fs::{self, File},
-    io::{self, Write},
-    path::PathBuf,
+    io,
     ptr::{null, null_mut},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -82,6 +84,7 @@ pub struct Offer {
     pub channel: Channel,
     pub notes: String,
     pub switch_track: bool,
+    pub page: Url,
     url: Url,
     sha: [u8; 32],
     bytes: u64,
@@ -113,6 +116,8 @@ struct Release {
     draft: bool,
     prerelease: bool,
     assets: Vec<Asset>,
+    #[serde(default)]
+    target_commitish: String,
 }
 #[derive(Deserialize)]
 struct Asset {
@@ -120,6 +125,20 @@ struct Asset {
     name: String,
     size: u64,
     state: String,
+    #[serde(default)]
+    digest: Option<String>,
+}
+#[derive(Clone)]
+struct ApiOffer {
+    version: String,
+    tag: String,
+    commit: String,
+    channel: Channel,
+    switch_track: bool,
+    page: Url,
+    asset: Url,
+    digest: Option<String>,
+    bytes: u64,
 }
 
 struct Feed {
@@ -271,6 +290,11 @@ fn select(
         channel,
         notes: m.notes,
         switch_track: switch,
+        page: Url::parse(&format!(
+            "https://github.com/{}/releases/tag/{tag}",
+            feed.repo
+        ))
+        .expect("validated signed release page"),
         url: feed.asset(a.id),
         sha,
         bytes: m.bytes,
@@ -544,45 +568,18 @@ pub fn check(channel: Channel) -> Result<Check, &'static str> {
     if configured() {
         discover(&config()?, channel, env!("FIO_BUILD_VERSION"), now(), bytes).map(Check::Signed)
     } else {
-        public::check(channel).map(Check::Public)
+        let outcome = public::check(channel)?;
+        if let public::Status::Available(page) = &outcome
+            && let Some(offer) = attestation::check(&page.candidate)
+        {
+            return Ok(Check::Signed(Some(offer)));
+        }
+        Ok(Check::Public(outcome))
     }
 }
 fn payload_matches(offer: &Offer, bytes: u64, digest: &digest::Digest) -> bool {
     bytes == offer.bytes && digest.as_ref() == offer.sha
 }
-pub fn download(offer: &Offer) -> Result<PathBuf, &'static str> {
-    if now() >= offer.expires_unix {
-        return Err("That update expired. Check again before downloading.");
-    }
-    let target = crate::workspace::unique(&format!("Fio-{}-Setup-x64", offer.version), "msi")
-        .map_err(|_| "Couldn't create a local update file.")?;
-    let partial = target.with_extension("partial");
-    let mut file =
-        File::create_new(&partial).map_err(|_| "Couldn't create a local update file.")?;
-    let partial_path = &partial;
-    let target_path = &target;
-    let result = (move || -> Result<(), &'static str> {
-        let mut hash = digest::Context::new(&digest::SHA256);
-        let received = get(&offer.url, Request::Asset, offer.bytes, |data| {
-            hash.update(data);
-            file.write_all(data)
-        })
-        .map_err(|_| "Update download was interrupted or the wrong size.")?;
-        if !payload_matches(offer, received, &hash.finish()) {
-            return Err("Downloaded installer did not match the signed hash.");
-        }
-        file.sync_all()
-            .map_err(|_| "Couldn't save the verified installer.")?;
-        drop(file);
-        fs::rename(partial_path, target_path).map_err(|_| "Couldn't save the verified installer.")
-    })();
-    if let Err(e) = result {
-        let _ = fs::remove_file(&partial);
-        return Err(e);
-    }
-    Ok(target)
-}
-
 #[cfg(test)]
 #[path = "update_tests.rs"]
 mod tests;

@@ -25,6 +25,8 @@ $demo=if($DemoRoot){(Resolve-Path -LiteralPath $DemoRoot).Path}
 $channel=$env:FIO_NIGHTLY_BUILD
 $feed=$env:FIO_GITHUB_RELEASE_REPO
 $key=$env:FIO_UPDATE_PUBLIC_KEY_HEX
+$prebuiltNasm=$env:AWS_LC_SYS_PREBUILT_NASM
+$noAsm=$env:AWS_LC_SYS_NO_ASM
 try {
     $lock='runtime\win64\sources.json'
     if((Get-FileHash -LiteralPath $lock).Hash -ne $manifest.source_lock_sha256){
@@ -47,6 +49,9 @@ try {
     Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
     $env:CARGO_ENCODED_RUSTFLAGS=@('-C','target-feature=+crt-static','-C','link-arg=/Brepro','-C','link-arg=/PDBALTPATH:FioPlayer.pdb',"--remap-path-prefix=$root=FioSource","--remap-path-prefix=$env:USERPROFILE=UserBuild") -join [char]31
     Remove-Item Env:FIO_NIGHTLY_BUILD,Env:FIO_GITHUB_RELEASE_REPO,Env:FIO_UPDATE_PUBLIC_KEY_HEX -ErrorAction SilentlyContinue
+    if(!(Get-Command -Name nasm.exe -ErrorAction SilentlyContinue)){throw 'NASM is required to assemble the update verifier from source.'}
+    $env:AWS_LC_SYS_PREBUILT_NASM='0'
+    Remove-Item Env:AWS_LC_SYS_NO_ASM -ErrorAction SilentlyContinue
     $argv=@('build','--release','--locked','--bin','FioPlayer')
     if($Offline){$argv+='--offline'}
     cargo @argv
@@ -120,5 +125,7 @@ try {
     $env:FIO_NIGHTLY_BUILD=$channel
     $env:FIO_GITHUB_RELEASE_REPO=$feed
     $env:FIO_UPDATE_PUBLIC_KEY_HEX=$key
+    $env:AWS_LC_SYS_PREBUILT_NASM=$prebuiltNasm
+    $env:AWS_LC_SYS_NO_ASM=$noAsm
     Pop-Location
 }

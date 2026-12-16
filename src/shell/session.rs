@@ -628,6 +628,11 @@ impl App {
             return;
         }
         self.closing = true;
+        if let Some(progress) = &self.update_progress {
+            progress
+                .cancelled
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         self.preview_shutdown();
         self.native_transport.stop();
         self.job = None;

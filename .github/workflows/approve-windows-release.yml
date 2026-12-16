@@ -1,0 +1,75 @@
+name: Approve Windows release
+run-name: 'Approve Fio ${{ inputs.version }} Windows installer'
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact already-tested Fio version
+        required: true
+        type: string
+      sha256:
+        description: SHA-256 of the exact locally verified Windows MSI
+        required: true
+        type: string
+      bytes:
+        description: Exact size of the MSI in bytes
+        required: true
+        type: string
+      source_commit:
+        description: Source commit used for the exact MSI
+        required: true
+        type: string
+permissions: {}
+jobs:
+  approve:
+    if: github.repository_id == '1498950189' && github.actor_id == '21989757' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Bind the exact package and public source
+        id: release
+        shell: bash
+        env:
+          FIO_VERSION: ${{ inputs.version }}
+          FIO_SHA256: ${{ inputs.sha256 }}
+          FIO_BYTES: ${{ inputs.bytes }}
+          FIO_SOURCE_COMMIT: ${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          e = os.environ
+          version = e["FIO_VERSION"]
+          m = re.fullmatch(r'(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,4})(?:-nightly\.([1-9][0-9]{0,2}))?', version)
+          assert m and int(m[1]) <= 255 and int(m[2]) <= 255 and int(m[3]) <= 65535
+          nightly = m[4] is not None
+          assert not nightly or int(m[3]) <= 255 and int(m[4]) <= 255
+          digest = e["FIO_SHA256"]
+          assert re.fullmatch(r'[0-9a-f]{64}', digest) and digest != "0" * 64
+          assert re.fullmatch(r'[1-9][0-9]{0,8}', e['FIO_BYTES'])
+          size = int(e['FIO_BYTES'])
+          assert 0 < size <= 192 * 1024 * 1024
+          commit = e['GITHUB_SHA']
+          assert re.fullmatch(r'[0-9a-f]{40}', commit) and e['FIO_SOURCE_COMMIT'] == commit
+          assert e['GITHUB_REPOSITORY'] == 'Nowalski/Fio' and e['GITHUB_REPOSITORY_ID'] == '1498950189'
+          assert e['GITHUB_REF'] == 'refs/heads/main' and e['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
+          asset = f'Fio-{version}-Setup-x64.msi'
+          payload = dict(repository='Nowalski/Fio', repositoryId='1498950189', commit=commit,
+                         version=version, tag='nightly' if nightly else 'v'+version,
+                         channel='nightly' if nightly else 'stable', platform='windows-x64',
+                         asset=asset, bytes=size)
+          pathlib.Path('fio-approval.json').write_text(json.dumps(payload), encoding='utf-8')
+          with open(e['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+              f.write(f'subject={asset}\ndigest=sha256:{digest}\n')
+          PY
+      - name: Sign the approved bytes with GitHub's workflow identity
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.release.outputs.subject }}
+          subject-digest: ${{ steps.release.outputs.digest }}
+          predicate-type: https://github.com/Nowalski/Fio/attestations/windows-release/v1
+          predicate-path: fio-approval.json

@@ -646,18 +646,26 @@ impl App {
                 UPDATE_TRACK_STABLE => self.select_update_channel(crate::update::Channel::Stable),
                 UPDATE_TRACK_NIGHTLY => self.select_update_channel(crate::update::Channel::Nightly),
                 UPDATE_CHECK_BUTTON => self.update_job(None),
+                UPDATE_DOWNLOAD if self.update_progress.is_some() => self.cancel_update(),
                 UPDATE_DOWNLOAD if !self.private && self.update_task.is_none() => {
-                    if let Some(offer) = self.update_offer.clone() {
-                        self.update_job(Some(offer));
-                    } else if let Some(page) = self
-                        .update_page
-                        .as_ref()
-                        .filter(|p| p.channel == self.settings.update_channel)
-                    {
+                    let page = if let Some(offer) = self.update_offer.clone() {
+                        if crate::update::install::is_installed() {
+                            self.update_job(Some(offer));
+                            None
+                        } else {
+                            Some(offer.page.to_string())
+                        }
+                    } else {
+                        self.update_page
+                            .as_ref()
+                            .filter(|p| p.channel == self.settings.update_channel)
+                            .map(|page| page.url().to_owned())
+                    };
+                    if let Some(page) = page {
                         let result = ShellExecuteW(
                             self.hwnd,
                             w!("open"),
-                            wide(page.url()).as_ptr(),
+                            wide(&page).as_ptr(),
                             null(),
                             null(),
                             SW_SHOWNORMAL,
@@ -668,7 +676,7 @@ impl App {
                         }
                     }
                 }
-                UPDATE_FOLDER if self.update_downloaded => self.action(EXPORT_FOLDER),
+                UPDATE_FOLDER if self.update_ready.is_some() => self.request_install(),
                 CONTINUE if self.welcome_resume().is_some() => self.continue_saved(),
                 RECENT_HOME => self.popup(RECENT),
                 SKIP_FILE if self.welcome_next() => self.action(NEXT),

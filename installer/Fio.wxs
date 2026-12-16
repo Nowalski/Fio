@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <?ifndef FioDisplayVersion ?>
+  <?define FioDisplayVersion = "$(FioVersion)" ?>
+  <?endif ?>
   <Package Name="$(InstallName)" Manufacturer="Fio Project" Version="$(FioVersion)"
            Scope="perUser" UpgradeCode="$(UpgradeId)"
            InstallerVersion="500" Compressed="yes">
@@ -19,7 +22,12 @@
     </Property>
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">
-        <Directory Id="INSTALLFOLDER" Name="$(InstallName)" />
+        <Directory Id="INSTALLFOLDER" Name="$(InstallName)">
+          <Component Id="FioInstalledIdentity" Guid="*">
+            <RegistryValue Root="HKCU" Key="$(InstallerKey)" Name="InstalledDirectory" Value="[INSTALLFOLDER]" Type="string" KeyPath="yes" />
+            <RegistryValue Root="HKCU" Key="$(InstallerKey)" Name="InstalledVersion" Value="$(FioDisplayVersion)" Type="string" />
+          </Component>
+        </Directory>
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
@@ -43,6 +51,7 @@
              Level="1" AllowAbsent="no" AllowAdvertise="no" Display="expand" ConfigurableDirectory="INSTALLFOLDER">
       <ComponentGroupRef Id="Files" />
       <ComponentRef Id="FioStartMenu" />
+      <ComponentRef Id="FioInstalledIdentity" />
       <Feature Id="DesktopShortcut" Title="Desktop shortcut"
                Description="Create a Fio Player shortcut on your Desktop. This is optional."
                Level="1" AllowAdvertise="no">

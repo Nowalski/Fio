@@ -556,6 +556,7 @@ impl App {
             return;
         }
         if self.drawer == Drawer::ReviewExit {
+            self.pending_update_install = false;
             self.review_exit_error = None;
             if let Some(previous) = self.return_from_review_exit.take()
                 && previous != Drawer::None
@@ -1127,10 +1128,25 @@ impl App {
                         },
                     );
                     put(UPDATE_CHECK_BUTTON, x, 220, a, 37, !self.private && idle);
-                    if let Some(offer) = &self.update_offer {
+                    if let Some(status) = &self.update_progress {
+                        self.name(UPDATE_DOWNLOAD, "Cancel download");
+                        put(
+                            UPDATE_DOWNLOAD,
+                            x,
+                            y,
+                            a,
+                            34,
+                            !status.cancelled.load(std::sync::atomic::Ordering::Relaxed),
+                        );
+                    } else if self.update_ready.is_some() {
+                        self.name(UPDATE_FOLDER, "Install and close Fio");
+                        put(UPDATE_FOLDER, x, y, a, 34, idle);
+                    } else if let Some(offer) = &self.update_offer {
                         self.name(
                             UPDATE_DOWNLOAD,
-                            &if offer.switch_track {
+                            &if !crate::update::install::is_installed() {
+                                "Open release on GitHub".into()
+                            } else if offer.switch_track {
                                 format!("Download {} installer", offer.channel.label())
                             } else {
                                 "Download verified installer".into()
@@ -1140,8 +1156,6 @@ impl App {
                     } else if self.update_page.is_some() {
                         self.name(UPDATE_DOWNLOAD, "Open release on GitHub");
                         put(UPDATE_DOWNLOAD, x, y, a, 34, idle);
-                    } else if self.update_downloaded {
-                        put(UPDATE_FOLDER, x, y, a, 34, true);
                     }
                 }
                 Drawer::Shortcuts => put(SHORTCUT_LIST, x + 1, 88, a - 2, (h - 125).max(38), true),
@@ -1441,7 +1455,7 @@ impl App {
                     if crate::update::configured() {
                         "Release checks are manual. Nothing installs itself."
                     } else {
-                        "Check for updates here. Install newer versions from GitHub."
+                        "Check for updates here. Fio verifies release approval before installing."
                     },
                 );
             }
@@ -1515,11 +1529,12 @@ impl App {
                 } else if crate::update::configured() {
                     "Fio checks only when asked and never installs automatically."
                 } else {
-                    "Checks GitHub only when you ask. Downloads and installation happen separately."
+                    "Checks GitHub only when you ask. Download and install are separate choices."
                 };
                 let max = if self.update_offer.is_some()
                     || self.update_page.is_some()
-                    || self.update_downloaded
+                    || self.update_ready.is_some()
+                    || self.update_progress.is_some()
                 {
                     (h - 330) / 19
                 } else {

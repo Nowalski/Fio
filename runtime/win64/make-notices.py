@@ -22,6 +22,12 @@ notice_dirs=sorted((config/"runtime-license-text").iterdir())
 for source in origin-{"gcc","mingw-w64"}:
     assert any(p.name==source and any(p.iterdir()) for p in notice_dirs),source
 entries=[]
+supplements=Path(__file__).parent/"rust-notices"
+apache=supplements/"APACHE-2.0.txt"
+sigstore_license=supplements/"SIGSTORE-LICENSE.txt"
+sigstore_revision="a8e4012003b7a8eb0de0f82ee6cf085723b1875f"
+sigstore_names={"sigstore-bundle","sigstore-crypto","sigstore-merkle","sigstore-rekor",
+                "sigstore-trust-root","sigstore-tsa","sigstore-types","sigstore-verify"}
 for folder in notice_dirs:
     for file in sorted(folder.iterdir()):
         entries.append((f"Runtime: {folder.name}/{file.name}",file))
@@ -46,9 +52,21 @@ for crate in sorted(vendor.iterdir()):
         actual=(crate/license_file).resolve()
         if actual.is_relative_to(crate.resolve()) and actual.is_file() and actual not in names:
             names.append(actual)
+    # These registry tarballs omit an external license text. Bound the
+    # supplemental notice to their exact recorded upstream source revision.
     if not names:
-        missing.append((crate.name,data.get("license","unknown")))
-        continue
+        commit = json.loads((crate/".cargo_vcs_info.json").read_text()).get("git",{}).get("sha1")
+        if data["name"] in sigstore_names and data["version"]=="0.18.0" and commit==sigstore_revision:
+            names=[sigstore_license]
+        elif data["name"]=="cms" and data["version"]=="0.2.3" and commit=="5821a21553509dbd03eae593b0a1fad4e2083d4e":
+            names=[crate/"README.md",apache]
+        elif data["name"]=="r-efi" and data["version"]=="7.2.0" and commit=="c0371abfefa6e779867c378f62f750747e320ca9":
+            names=[crate/"AUTHORS",apache]
+        else:
+            missing.append((crate.name,data.get("license","unknown")))
+            continue
+    if data["name"]=="aws-lc-sys":
+        names.append(crate/"aws-lc"/"LICENSE")
     crates+=1
     for file in sorted(set(names)):
         entries.append((f"Locked Rust package: {crate.name}/{file.name}",file))

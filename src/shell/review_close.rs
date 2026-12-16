@@ -17,13 +17,54 @@ impl App {
             return;
         }
         if self.review_counts() == (0, 0) {
-            self.close();
+            self.complete_requested_exit();
         } else {
             if self.drawer != Drawer::ReviewExit {
                 self.return_from_review_exit = Some(self.drawer);
                 self.review_exit_error = None;
             }
             self.open_tool(Drawer::ReviewExit);
+        }
+    }
+
+    pub(super) fn request_install(&mut self) {
+        if self.private
+            || self.closing
+            || self.update_task.is_some()
+            || !self
+                .update_ready
+                .as_ref()
+                .is_some_and(|i| i.channel() == self.settings.update_channel)
+        {
+            return;
+        }
+        self.pending_update_install = true;
+        self.request_close();
+    }
+
+    fn complete_requested_exit(&mut self) {
+        if !std::mem::take(&mut self.pending_update_install) {
+            self.close();
+            return;
+        }
+        self.remember();
+        if self.ready {
+            self.settings.volume = self.state.volume.clamp(0., 100.);
+        }
+        let result = if self.settings.write().is_err() {
+            Err("Couldn't save preferences. Fio is still open.")
+        } else if let Some(installer) = &mut self.update_ready {
+            installer.launch()
+        } else {
+            Err("The verified installer is missing. Check for updates again.")
+        };
+        match result {
+            Ok(()) => self.close(),
+            Err(problem) => {
+                self.update_message = problem.into();
+                self.open_tool(Drawer::Updates);
+                self.layout_tool();
+            }
         }
     }
 
@@ -35,7 +76,7 @@ impl App {
             REVIEW_KEEP => self.close_tool(true),
             REVIEW_DISCARD => {
                 self.return_from_review_exit = None;
-                self.close();
+                self.complete_requested_exit();
             }
             REVIEW_SAVE => {
                 let (active, draft) = self.active_draft();
@@ -46,7 +87,7 @@ impl App {
                 match result {
                     Ok(_) => {
                         self.return_from_review_exit = None;
-                        self.close();
+                        self.complete_requested_exit();
                     }
                     Err(_) => {
                         // Keep the window, the original unsaved set, and every

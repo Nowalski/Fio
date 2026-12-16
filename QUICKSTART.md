@@ -1,6 +1,6 @@
 # Fio Player · Windows quick start
 
-Install the Windows MSI, or extract every file in the [portable ZIP](https://github.com/Nowalski/Fio/releases/tag/v0.1.2) before running **FioPlayer.exe**. Keep the runtime libraries beside the executable. Downloads are unsigned and there is no signed automatic update feed. Fio itself needs no account, browser, or server for local playback. [Build from source](README.md#build-on-windows).
+Install the Windows MSI, or extract every file in the [portable ZIP](https://github.com/Nowalski/Fio/releases/tag/v0.1.3) before running **FioPlayer.exe**. Keep the runtime libraries beside the executable. The MSI is not Authenticode-signed, and Fio never installs updates automatically. Fio itself needs no account, browser, or server for local playback. [Build from source](README.md#build-on-windows).
 
 ### 15-second demo
 
@@ -48,7 +48,7 @@ Open **Preferences** from the gear in the top bar, **⋯ → Preferences**, or *
 
 Choose **More → Open network stream** or press **Ctrl+U**. Paste the direct HTTP(S) address for a media file, then press **Play stream**. The session won't save the address in its history. Use **More → Stop network stream** or **Retry stream** if the connection fails. Encrypted HTTPS is preferred. HLS, DASH, DRM sites and account sign-in URLs aren't supported.
 
-**More → Playback options** groups audio, captions, rotation and playback settings. **S → Subtitle timing and text size** keeps timing and readability together without crowding the track list. Open **More → Updates** to choose **Stable** (default) or **Nightly**. Choosing a track does not check, download, or change the installed app. An opted-in Nightly preference persists, except in private sessions. Stable and Nightly can be installed alongside each other. **Check for updates** reads release metadata for the selected track on the official GitHub repository. If a newer build exists, choose **Open release on GitHub** and review the notes before downloading and installing it yourself. Private sessions never contact the update server. Stable is the only published track at launch. To skip the optional Desktop shortcut in the MSI, open its feature menu and mark **Desktop shortcut** as unavailable. The Start Menu entry stays installed.
+**More → Playback options** groups audio, captions, rotation and playback settings. **S → Subtitle timing and text size** keeps timing and readability together without crowding the track list. Open **More → Updates** to choose **Stable** (default) or **Nightly**. Choosing a track does not check, download, or change the installed app. An opted-in Nightly preference persists, except in private sessions. Stable and Nightly can be installed alongside each other. **Check for updates** reads release metadata for the selected track on the official GitHub repository. In an installed copy, choose **Download verified installer** and then **Install and close Fio** for an approved newer build. For a portable copy or an unverified release, choose **Open release on GitHub** instead. Private sessions never contact the update server. Stable is the only published track at launch. To skip the optional Desktop shortcut in the MSI, open its feature menu and mark **Desktop shortcut** as unavailable. The Start Menu entry stays installed.
 
 ### Sound, picture and shortcuts
 

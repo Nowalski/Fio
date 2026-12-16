@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3 — verified download and install
+
+- Installed Fio can download a newer verified MSI inside the app. Choose **Install and close Fio** to start the normal Windows setup after saving preferences and handling unsaved notes.
+- Public release approvals use GitHub Actions signing and Sigstore verification. Older, portable, or unattested builds continue to use manual downloads. This does not enable background updates.
+
 ## 0.1.2 — update checks and installer shortcut
 
 - **More → Check for updates** checks the selected track on the official GitHub repository and can open a newer release page. It never downloads or runs an unsigned installer.

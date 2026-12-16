@@ -1,6 +1,6 @@
 # Generates an archive of the app and exact already obtained source inputs.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$RuntimeRoot,[string]$Version='0.1.2')
+param([Parameter(Mandatory=$true)][string]$RuntimeRoot,[string]$Version='0.1.3')
 $ErrorActionPreference='Stop'
 if($Version -notmatch '^\d+\.\d+\.\d+$'){throw 'Unexpected version'}
 $runtime=(Resolve-Path -LiteralPath $RuntimeRoot).Path
@@ -52,6 +52,7 @@ Set-Content -LiteralPath (Join-Path $top.FullName 'FIO-COMMIT.txt') -Value $tree
     (rustc -vV)
     (cargo -V)
     ('WiX: '+(wix --version))
+    ('NASM: '+(nasm -v))
     'Rust target: x86_64-pc-windows-msvc; static CRT; release flags in app/tools/build-windows-release.ps1.'
 ) | Set-Content -LiteralPath (Join-Path $record.FullName 'application-toolchain.txt') -Encoding utf8NoBOM
 "Start in app/docs/runtime-build.md. app is the exact release source and offline Cargo closure. The archive also contains all pinned runtime sources, compiler-runtime sources, build records, and notices." |

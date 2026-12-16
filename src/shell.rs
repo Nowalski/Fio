@@ -202,7 +202,12 @@ const TIMER_HUD: usize = 3;
 const TIMER_NATIVE_TRANSPORT: usize = 4;
 enum UpdateReply {
     Checked(Result<crate::update::Check, &'static str>),
-    Downloaded(Result<PathBuf, &'static str>),
+    Downloaded(Result<crate::update::install::Installer, &'static str>),
+}
+#[derive(Default)]
+struct UpdateProgress {
+    percent: std::sync::atomic::AtomicU64,
+    cancelled: std::sync::atomic::AtomicBool,
 }
 struct App {
     hwnd: HWND,
@@ -248,7 +253,9 @@ struct App {
     update_offer: Option<crate::update::Offer>,
     update_page: Option<crate::update::public::ReleasePage>,
     update_message: String,
-    update_downloaded: bool,
+    update_ready: Option<crate::update::install::Installer>,
+    update_progress: Option<std::sync::Arc<UpdateProgress>>,
+    pending_update_install: bool,
     journal: Journal,
     initial_b: Option<PathBuf>,
     demo: Option<[PathBuf; 2]>,
@@ -292,7 +299,7 @@ impl App {
         self.update_offer = None;
         self.update_page = None;
         self.update_message.clear();
-        self.update_downloaded = false;
+        self.update_ready = None;
         if !self.private && self.settings.write().is_err() {
             self.update_message =
                 "Could not save the release channel. It applies only to this session.".into();
@@ -304,25 +311,51 @@ impl App {
         if self.update_task.is_some()
             || self.closing
             || self.private
-            || offer.as_ref().is_some_and(|o| o.channel != channel)
+            || offer
+                .as_ref()
+                .is_some_and(|o| o.channel != channel || !crate::update::install::is_installed())
         {
             return;
         }
         let (send, receive) = mpsc::channel();
         self.update_task = Some(receive);
+        self.update_progress = offer
+            .as_ref()
+            .map(|_| std::sync::Arc::new(UpdateProgress::default()));
+        let status = self.update_progress.clone();
         self.update_message = if offer.is_some() {
-            "Downloading the signed update…".into()
+            "Downloading the verified installer… 0%".into()
         } else {
             self.update_offer = None;
             self.update_page = None;
-            self.update_downloaded = false;
+            self.update_ready = None;
             format!("Checking GitHub Releases for {} builds…", channel.label())
         };
         self.layout();
         let window = self.hwnd as usize;
         thread::spawn(move || {
-            let result = if let Some(offer) = offer {
-                UpdateReply::Downloaded(crate::update::download(&offer))
+            let result = if let (Some(offer), Some(status)) = (offer, status) {
+                use std::sync::atomic::Ordering::Relaxed;
+                let mut last_notice = Instant::now();
+                UpdateReply::Downloaded(crate::update::install::download(
+                    offer,
+                    |received, total| {
+                        if status.cancelled.load(Relaxed) {
+                            return Err(std::io::ErrorKind::Interrupted.into());
+                        }
+                        status.percent.store(
+                            (received.saturating_mul(100) / total.max(1)).min(100),
+                            Relaxed,
+                        );
+                        if last_notice.elapsed() >= std::time::Duration::from_millis(120) {
+                            last_notice = Instant::now();
+                            unsafe {
+                                PostMessageW(window as _, UPDATE_DONE, 0, 0);
+                            }
+                        }
+                        Ok(())
+                    },
+                ))
             } else {
                 UpdateReply::Checked(crate::update::check(channel))
             };
@@ -332,6 +365,15 @@ impl App {
                 }
             }
         });
+    }
+    fn cancel_update(&mut self) {
+        if let Some(status) = &self.update_progress {
+            status
+                .cancelled
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            self.update_message = "Cancelling download…".into();
+            self.layout_tool();
+        }
     }
     fn ctrl(&self, id: usize) -> HWND {
         let parent = self.control_host(id);

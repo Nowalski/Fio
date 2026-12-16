@@ -32,7 +32,7 @@ def verify(browser, url, width, height, reduced, js=True):
     page.on("response",lambda response:responses.append((response.status,response.url)))
     assert page.goto(url,wait_until="networkidle").ok
     assert page.get_by_role("heading",name="Watch closely.").is_visible()
-    assert page.locator(".availability").first.inner_text().startswith("0.1.2 for Windows 11 x64")
+    assert page.locator(".availability").first.inner_text().startswith("0.1.3 for Windows 11 x64")
     if js:
         assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth"),width
         page.keyboard.press("Tab")

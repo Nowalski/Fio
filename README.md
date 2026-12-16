@@ -10,7 +10,7 @@ A native Windows media player with a Frame Lab for comparing cuts and finding th
 
 [Website](https://nowalski.github.io/Fio/) · [Download Fio](#download-fio) · [Build on Windows](#build-on-windows) · [Report a bug](https://github.com/Nowalski/Fio/issues)
 
-Windows 11 x64 · 0.1.2 · GPL-3.0-or-later
+Windows 11 x64 · 0.1.3 · GPL-3.0-or-later
 
 </div>
 
@@ -25,11 +25,11 @@ Windows 11 x64 · 0.1.2 · GPL-3.0-or-later
 
 ## Download Fio
 
-**Fio 0.1.2 for Windows 11 x64.** Use the per-user MSI for a normal install, or extract the whole portable ZIP to a new folder and run `FioPlayer.exe`. Both include Fio’s independently built playback runtime. No separate codec setup is needed. The installer adds a Start Menu entry and selects the optional Desktop shortcut by default; you can deselect it during setup.
+**Fio 0.1.3 for Windows 11 x64.** Use the per-user MSI for a normal install, or extract the whole portable ZIP to a new folder and run `FioPlayer.exe`. Both include Fio’s independently built playback runtime. No separate codec setup is needed. The installer adds a Start Menu entry and selects the optional Desktop shortcut by default; you can deselect it during setup.
 
-[Windows installer](https://github.com/Nowalski/Fio/releases/download/v0.1.2/Fio-0.1.2-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.2/Fio-0.1.2-win64-Portable.zip) · [Checksums and corresponding source](https://github.com/Nowalski/Fio/releases/tag/v0.1.2)
+[Windows installer](https://github.com/Nowalski/Fio/releases/download/v0.1.3/Fio-0.1.3-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.3/Fio-0.1.3-win64-Portable.zip) · [Checksums and corresponding source](https://github.com/Nowalski/Fio/releases/tag/v0.1.3)
 
-The downloads are unsigned, so Windows may show a reputation warning. In Fio 0.1.2 and newer, **More → Check for updates** can open a newer official GitHub release so you can review and download it yourself. Fio does not download or run an unsigned installer. If you have 0.1.1, download 0.1.2 directly once to enable this check. The full desktop app is tested on **Windows 11 x64**. Linux has an experimental X11 playback lane, not the Windows feature set. No macOS build is offered.
+The downloads are unsigned, so Windows may show a reputation warning. In an installed copy of Fio 0.1.3, **More → Check for updates** can download an independently authenticated release. **Install and close Fio** then opens the normal Windows Installer. Nothing runs automatically. Download 0.1.3 once if you're on 0.1.2 or earlier. [How update verification works](docs/windows-updates.md). The full desktop app is tested on **Windows 11 x64**. Linux has an experimental X11 playback lane, not the Windows feature set. No macOS build is offered.
 
 ## Build on Windows
 

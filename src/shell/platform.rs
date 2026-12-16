@@ -243,7 +243,9 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         update_offer: None,
         update_page: None,
         update_message: String::new(),
-        update_downloaded: false,
+        update_ready: None,
+        update_progress: None,
+        pending_update_install: false,
         journal: Journal::default(),
         initial_b: args.compare,
         demo: std::env::current_exe().ok().and_then(|exe| {
@@ -783,9 +785,22 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             mutate(|a| {
                 let Some(result) = a.update_task.as_ref().and_then(|job| job.try_recv().ok())
                 else {
+                    if let Some(status) = &a.update_progress {
+                        use std::sync::atomic::Ordering::Relaxed;
+                        if !status.cancelled.load(Relaxed) {
+                            a.update_message = format!(
+                                "Downloading the verified installer… {}%",
+                                status.percent.load(Relaxed)
+                            );
+                            if a.drawer == Drawer::Updates {
+                                a.layout_tool();
+                            }
+                        }
+                    }
                     return;
                 };
                 a.update_task = None;
+                a.update_progress = None;
                 if a.closing {
                     return;
                 }
@@ -822,7 +837,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                             )
                         } else {
                             format!(
-                                "Fio {} is available. Open GitHub for the notes and manual download.",
+                                "Fio {} is available on GitHub. Fio has no verified install offer for it.",
                                 page.version
                             )
                         };
@@ -847,11 +862,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                     UpdateReply::Checked(Err(problem)) | UpdateReply::Downloaded(Err(problem)) => {
                         a.update_message = problem.into();
                     }
-                    UpdateReply::Downloaded(Ok(_path)) => {
-                        a.update_message =
-                            "The verified installer is in Fio Exports. It has not been run.".into();
-                        a.update_downloaded = true;
-                        a.update_offer = None;
+                    UpdateReply::Downloaded(Ok(installer)) => {
+                        a.update_message = format!(
+                            "Fio {} is ready. Install opens Windows Setup and closes Fio.",
+                            installer.version()
+                        );
+                        a.update_ready = Some(installer);
                     }
                 }
                 if a.drawer == Drawer::Updates {

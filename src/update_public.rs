@@ -11,6 +11,7 @@ pub struct ReleasePage {
     pub channel: Channel,
     pub switch_track: bool,
     url: Url,
+    pub(super) candidate: ApiOffer,
 }
 impl ReleasePage {
     pub fn url(&self) -> &str {
@@ -51,7 +52,7 @@ fn discover_public(
             .strip_suffix("-Setup-x64.msi")
             .and_then(ReleaseVersion::parse)
     };
-    let (version, value) = match channel {
+    let (version, value, asset) = match channel {
         Channel::Stable => {
             let version = r
                 .tag_name
@@ -64,8 +65,8 @@ fn discover_public(
             if !r.assets.iter().any(|a| a.name == name) {
                 return Ok(Status::NotPublished);
             }
-            r.by_name(&name, MAX_INSTALLER)?;
-            (version.to_owned(), v)
+            let asset = r.by_name(&name, MAX_INSTALLER)?;
+            (version.to_owned(), v, asset)
         }
         Channel::Nightly => {
             let mut found = r.assets.iter().filter_map(|a| {
@@ -84,7 +85,7 @@ fn discover_public(
                 .strip_prefix("Fio-")
                 .and_then(|x| x.strip_suffix("-Setup-x64.msi"))
                 .expect("validated installer version");
-            (v_text.to_owned(), v)
+            (v_text.to_owned(), v, asset)
         }
     };
     let installed = ReleaseVersion::parse(installed).ok_or("Unknown installed version.")?;
@@ -100,11 +101,27 @@ fn discover_public(
         r.tag_name
     ))
     .expect("validated official release page");
+    let candidate = ApiOffer {
+        version: version.clone(),
+        channel,
+        tag: r.tag_name.clone(),
+        commit: r.target_commitish.clone(),
+        switch_track,
+        page: url.clone(),
+        asset: Url::parse(&format!(
+            "https://{API}/repos/{REPO}/releases/assets/{}",
+            asset.id
+        ))
+        .expect("validated official asset route"),
+        digest: asset.digest.clone(),
+        bytes: asset.size,
+    };
     Ok(Status::Available(ReleasePage {
         version,
         channel,
         switch_track,
         url,
+        candidate,
     }))
 }
 
