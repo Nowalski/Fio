@@ -229,8 +229,6 @@ impl Player {
         for (k, v) in [
             ("config", "no"),
             ("load-scripts", "no"),
-            ("ytdl", "no"),
-            ("osc", "no"),
             ("input-default-bindings", "no"),
             ("input-vo-keyboard", "no"),
             ("input-cursor", "no"),
@@ -314,6 +312,7 @@ impl Player {
                 )?;
             }
         }
+        this.disable_optional_script_options()?;
         #[cfg(windows)]
         crate::startup::mark("mpv_initialize_begin");
         this.api.check(unsafe { (this.api.mpv_initialize)(raw) })?;
@@ -333,14 +332,6 @@ impl Player {
         for (key, value) in [
             ("config", "no"),
             ("load-scripts", "no"),
-            ("load-stats-overlay", "no"),
-            ("load-console", "no"),
-            ("load-select", "no"),
-            ("load-positioning", "no"),
-            ("load-commands", "no"),
-            ("load-auto-profiles", "no"),
-            ("ytdl", "no"),
-            ("osc", "no"),
             ("terminal", "no"),
             ("vo", "null"),
             ("audio", "no"),
@@ -365,6 +356,7 @@ impl Player {
         ] {
             this.opt(key, value)?;
         }
+        this.disable_optional_script_options()?;
         this.api.check(unsafe { (this.api.mpv_initialize)(raw) })?;
         Ok(this)
     }
@@ -415,14 +407,38 @@ impl Player {
         }
         Ok((w as i32, h as i32, out))
     }
-    fn opt(&self, k: &str, v: &str) -> Result<(), String> {
+    fn option_status(&self, k: &str, v: &str) -> i32 {
         let key = CString::new(k).unwrap();
         let value = CString::new(v).unwrap();
+        unsafe { (self.api.mpv_set_option_string)(self.raw, key.as_ptr(), value.as_ptr()) }
+    }
+    fn opt(&self, k: &str, v: &str) -> Result<(), String> {
         self.api
-            .check(unsafe {
-                (self.api.mpv_set_option_string)(self.raw, key.as_ptr(), value.as_ptr())
-            })
+            .check(self.option_status(k, v))
             .map_err(|e| format!("{k}={v}: {e}"))
+    }
+    fn disable_optional_script_options(&self) -> Result<(), String> {
+        // Lua-free libmpv omits these built-ins; other initialization errors
+        // and the mandatory config/playlist/sidecar options remain strict.
+        const MPV_ERROR_OPTION_NOT_FOUND: i32 = -5;
+        for name in [
+            "ytdl",
+            "osc",
+            "load-stats-overlay",
+            "load-console",
+            "load-select",
+            "load-positioning",
+            "load-commands",
+            "load-auto-profiles",
+        ] {
+            let rc = self.option_status(name, "no");
+            if rc != MPV_ERROR_OPTION_NOT_FOUND {
+                self.api
+                    .check(rc)
+                    .map_err(|error| format!("{name}=no: {error}"))?;
+            }
+        }
+        Ok(())
     }
     pub fn observe(&self, id: u64, k: &str) -> Result<(), String> {
         let key = CString::new(k).unwrap();

@@ -1,6 +1,6 @@
 # Fio Player · Windows quick start
 
-[Build Fio on Windows](README.md#build-on-windows). Run **FioPlayer.exe** beside the compatible **libmpv-2.dll** you supplied. The source release does not include an official installer, portable build, or signed update feed. Fio itself needs no account, browser, or server for local playback.
+Install the Windows MSI, or extract every file in the [portable ZIP](https://github.com/Nowalski/Fio/releases/tag/v0.1.1) before running **FioPlayer.exe**. Keep the runtime libraries beside the executable. Downloads are unsigned and there is no signed automatic update feed. Fio itself needs no account, browser, or server for local playback. [Build from source](README.md#build-on-windows).
 
 ### 15-second demo
 
@@ -48,7 +48,7 @@ Open **Preferences** from the gear in the top bar, **⋯ → Preferences**, or *
 
 Choose **More → Open network stream** or press **Ctrl+U**. Paste the direct HTTP(S) address for a media file, then press **Play stream**. The session won't save the address in its history. Use **More → Stop network stream** or **Retry stream** if the connection fails. Encrypted HTTPS is preferred. HLS, DASH, DRM sites and account sign-in URLs aren't supported.
 
-**More → Playback options** groups audio, captions, rotation and playback settings. **S → Subtitle timing and text size** keeps timing and readability together without crowding the track list. Open **More → Updates** to choose **Stable** (default) or **Nightly**. Choosing a track does not check, download, or change the installed app. An opted-in Nightly preference persists, except in private sessions. Stable and Nightly can be installed alongside each other. When GitHub Releases is configured, **Check for updates** verifies the selected track and offers a download for a matching signed installer. The installer is never run automatically. The source release has no configured feed.
+**More → Playback options** groups audio, captions, rotation and playback settings. **S → Subtitle timing and text size** keeps timing and readability together without crowding the track list. Open **More → Updates** to choose **Stable** (default) or **Nightly**. Choosing a track does not check, download, or change the installed app. An opted-in Nightly preference persists, except in private sessions. Stable and Nightly can be installed alongside each other. When GitHub Releases is configured, **Check for updates** verifies the selected track and offers a download for a matching signed installer. The installer is never run automatically. This build has no configured signed feed.
 
 ### Sound, picture and shortcuts
 
@@ -74,6 +74,6 @@ From the repository root, once the fixtures have been generated:
 .\dist\Fio-Preview\FioPlayer.exe --private --compare .\artifacts\fixtures\cfr-b.mp4 .\artifacts\fixtures\vfr-b.mp4
 ```
 
-Step twice. At 80 ms the two pictures should be 2 and 1. Give B +40 ms and both should show 2. Private test packages can include a separate animated demo named Fio-Demo-A.mp4 and Fio-Demo-B.mp4. Media files are not part of the public source preview.
+Step twice. At 80 ms the two pictures should be 2 and 1. Give B +40 ms and both should show 2. The Windows release bundles the original procedural animated demo as Fio-Demo-A.mp4 and Fio-Demo-B.mp4. A standard source checkout does not contain the generated video files.
 
 `--software` forces CPU decode for diagnosis. `--d3d11` selects a separate, experimental SDR surface. Leave both off for normal playback. See the repository for validation details and limits.

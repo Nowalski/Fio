@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 — first Windows release
+
+- Bundled Windows x64 playback with a per-user MSI and a portable ZIP.
+- Independently built mpv/FFmpeg runtime with explicit Direct3D 11, WASAPI and subtitle support. No copy of the disputed private runtime is reused.
+- Matching source archive, complete notices, and SHA-256 checksums beside the downloads.
+- No signed automatic updater yet. Windows downloads are unsigned; macOS and full Linux desktop builds are not offered.
+
 ## 0.1.0 — first source release
 
 ### Playback

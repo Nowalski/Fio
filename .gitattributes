@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Keep mounted Linux build recipes and the hashed source lock unchanged on Windows.
+runtime/win64/** text eol=lf

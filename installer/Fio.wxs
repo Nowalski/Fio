@@ -4,7 +4,7 @@
   <Package Name="$(InstallName)" Manufacturer="Fio Project" Version="$(FioVersion)"
            Scope="perUser" UpgradeCode="$(UpgradeId)"
            InstallerVersion="500" Compressed="yes">
-    <SummaryInformation Description="$(InstallName) Windows Preview" />
+    <SummaryInformation Description="$(InstallName) for Windows" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of Fio Player is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Icon Id="FioAppIcon" SourceFile="$(FioIcon)" />

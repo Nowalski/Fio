@@ -32,7 +32,7 @@ def verify(browser, url, width, height, reduced, js=True):
     page.on("response",lambda response:responses.append((response.status,response.url)))
     assert page.goto(url,wait_until="networkidle").ok
     assert page.get_by_role("heading",name="Watch closely.").is_visible()
-    assert page.locator(".availability").first.inner_text().startswith("0.1.0 source preview")
+    assert page.locator(".availability").first.inner_text().startswith("0.1.1 for Windows 11 x64")
     if js:
         assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth"),width
         page.keyboard.press("Tab")
@@ -74,7 +74,8 @@ def verify(browser, url, width, height, reduced, js=True):
             lab.screenshot(path=str(OUT/"fio-pages-frame-lab.png"))
     else:
         assert not page.locator("[data-gallery-controls]").is_visible()
-        assert page.get_by_role("link",name="Windows build guide").is_visible()
+        assert page.get_by_role("link",name="Build from source").is_visible()
+        assert page.get_by_role("link",name="Windows installer").is_visible()
     context.close()
     print(f"PASS /Fio/ viewport={width}×{height} reduced={reduced} js={js}",flush=True)
 

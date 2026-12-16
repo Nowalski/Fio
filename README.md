@@ -8,9 +8,9 @@
 
 A native Windows media player with a Frame Lab for comparing cuts and finding the frame that matters.
 
-[Website](https://nowalski.github.io/Fio/) · [Build on Windows](#build-on-windows) · [First release](#first-release) · [Report a bug](https://github.com/Nowalski/Fio/issues)
+[Website](https://nowalski.github.io/Fio/) · [Download Fio](#download-fio) · [Build on Windows](#build-on-windows) · [Report a bug](https://github.com/Nowalski/Fio/issues)
 
-Windows 11 x64 · Source preview 0.1.0 · GPL-3.0-or-later
+Windows 11 x64 · 0.1.1 · GPL-3.0-or-later
 
 </div>
 
@@ -23,9 +23,13 @@ Windows 11 x64 · Source preview 0.1.0 · GPL-3.0-or-later
 - **Make it yours:** Search and reorder the queue, shuffle, resume local video, attach audio and subtitles, and use a second text subtitle track. Compact mode is designed for listening. Cinema grading and brightness affect supported SDR viewing, not source files.
 - **Local by default:** No sign-in, ads, analytics or paid tier. Recents, resume positions and preferences stay on your computer. Use **FioPlayer.exe --private** to run without reading or saving those settings. Exports you explicitly request still create files.
 
-## First release
+## Download Fio
 
-**0.1.0 is a source-only release.** There is no official Windows installer, portable download, or signed update feed yet. The current private test runtime is not cleared for redistribution; we aren't mirroring it or offering it through the build guide. You can build the app with a trusted runtime you supply. Full desktop validation centers on **Windows 11 x64**; Linux has an experimental X11 playback window, not the Windows UI. No macOS build is offered.
+**0.1.1 is the first downloadable Windows release.** Use the per-user MSI for a normal install, or extract the whole portable ZIP to a new folder and run `FioPlayer.exe`. Both include Fio’s independently built playback runtime. No separate codec setup is needed.
+
+[Windows installer](https://github.com/Nowalski/Fio/releases/download/v0.1.1/Fio-0.1.1-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.1/Fio-0.1.1-win64-Portable.zip) · [Checksums and corresponding source](https://github.com/Nowalski/Fio/releases/tag/v0.1.1)
+
+The downloads are unsigned, so Windows may show a reputation warning. The signed update feed is not configured; new builds are manual downloads. The full desktop app is tested on **Windows 11 x64**. Linux has an experimental X11 playback lane, not the Windows feature set. No macOS build is offered.
 
 ## Build on Windows
 
