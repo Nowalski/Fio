@@ -383,32 +383,46 @@ impl App {
                 ),
                 enabled(DETAILS, "Playback Doctor\tI"),
             ],
-            MORE => vec![
-                normal(OPEN, "Open media…\tCtrl+O"),
-                normal(OPEN_STREAM, "Open network stream…\tCtrl+U"),
-                (
-                    STOP_STREAM,
-                    "Stop network stream".into(),
-                    self.stream.is_some(),
-                    false,
-                ),
-                normal(MEDIA_MENU, "Folders, queues and recent files  ›"),
-                normal(PLAYBACK_MENU, "Playback options  ›"),
-                separator(),
-                normal(REVIEW_MENU, "Review and snapshots  >"),
-                separator(),
-                normal(PREFERENCES, "Preferences\tCtrl+,"),
-                (
-                    CHECK_UPDATES,
-                    "Check for updates…".into(),
-                    self.update_task.is_none(),
-                    false,
-                ),
-                normal(PICTURE_WINDOW, "Picture and viewing look\tP"),
-                normal(SOUND_WINDOW, "Sound and volume\tV"),
-                normal(HELP_CENTER, "Help and about"),
-                normal(QUIT, "Exit\tAlt+F4"),
-            ],
+            MORE => {
+                let mut items = vec![
+                    normal(OPEN, "Open media…\tCtrl+O"),
+                    normal(OPEN_STREAM, "Open network stream…\tCtrl+U"),
+                    (
+                        STOP_STREAM,
+                        "Stop network stream".into(),
+                        self.stream.is_some(),
+                        false,
+                    ),
+                    normal(MEDIA_MENU, "Folders, queues and recent files  ›"),
+                    normal(PLAYBACK_MENU, "Playback options  ›"),
+                    separator(),
+                    normal(REVIEW_MENU, "Review and snapshots  >"),
+                    separator(),
+                    normal(PREFERENCES, "Preferences\tCtrl+,"),
+                    (
+                        CHECK_UPDATES,
+                        "Check for updates…".into(),
+                        self.update_task.is_none(),
+                        false,
+                    ),
+                    normal(PICTURE_WINDOW, "Picture and viewing look\tP"),
+                    normal(SOUND_WINDOW, "Sound and volume\tV"),
+                    normal(HELP_CENTER, "Help and about"),
+                    normal(QUIT, "Exit\tAlt+F4"),
+                ];
+                if self.live_timeline() || self.rejoining_live() {
+                    items.insert(
+                        2,
+                        (
+                            REJOIN_LIVE,
+                            "Rejoin live".into(),
+                            self.can_rejoin_live(),
+                            false,
+                        ),
+                    );
+                }
+                items
+            }
             _ => Vec::new(),
         }
     }
@@ -650,6 +664,7 @@ impl App {
                 CONNECT_STREAM if self.drawer == Drawer::Network => self.connect_stream(false),
                 RETRY_STREAM => self.connect_stream(true),
                 STOP_STREAM => self.stop_stream(),
+                REJOIN_LIVE => self.rejoin_live(),
                 CHECK_UPDATES => self.open_tool(Drawer::Updates),
                 UPDATE_TRACK_STABLE => self.select_update_channel(crate::update::Channel::Stable),
                 UPDATE_TRACK_NIGHTLY => self.select_update_channel(crate::update::Channel::Nightly),

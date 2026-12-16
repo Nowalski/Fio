@@ -247,6 +247,7 @@ struct App {
     queue_finish: workspace::QueueFinish,
     stream: Option<crate::media::StreamUrl>,
     live_clock: timeline::LiveClock,
+    rejoin_pause: Option<bool>,
     source_generation: u64,
     native_transport: windows_transport::WindowsTransport,
     taskbar_created: u32,

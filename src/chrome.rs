@@ -94,7 +94,8 @@ pub const REVIEW_SAVE: usize = 179;
 pub const QUEUE_SHUFFLE: usize = 180;
 pub const QUEUE_PLAY_NEXT: usize = 181;
 pub const QUEUE_PLAY_SELECTED: usize = 182;
-pub const LAST_BUTTON: usize = QUEUE_PLAY_SELECTED;
+pub const REJOIN_LIVE: usize = 183;
+pub const LAST_BUTTON: usize = REJOIN_LIVE;
 pub const SEARCH: usize = 201;
 pub const LIST: usize = 202;
 pub const TIME: usize = 203;
@@ -188,6 +189,7 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (QUEUE_SHUFFLE, "Shuffle: Off"),
     (QUEUE_PLAY_NEXT, "Play next"),
     (QUEUE_PLAY_SELECTED, "Play selected"),
+    (REJOIN_LIVE, "Rejoin live"),
 ];
 pub const BLACK: u32 = 0x06080c;
 pub const BG: u32 = 0x10141b;

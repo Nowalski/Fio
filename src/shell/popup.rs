@@ -314,6 +314,7 @@ fn media_action(id: usize) -> bool {
                 | RESET_ROTATION
                 | DEINTERLACE
                 | STOP_STREAM
+                | REJOIN_LIVE
         )
 }
 

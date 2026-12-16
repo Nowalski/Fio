@@ -135,7 +135,7 @@ impl Button<'_> {
                     | PICTURE_CINEMA
                     | PICTURE_RESET
                     | PAIR_VIEW | SOUND_RESET | SOUND_MUTE | FRAME_FROM_PICTURE..=FRAME_SQUARE
-                    | QUEUE_SHUFFLE | QUEUE_REPEAT | QUEUE_PLAY_SELECTED
+                    | QUEUE_SHUFFLE | QUEUE_REPEAT | QUEUE_PLAY_SELECTED | REJOIN_LIVE
         );
         let (bg, fg) = if disabled {
             (if secondary || primary { 0x1a222e } else { base }, 0x69798f)

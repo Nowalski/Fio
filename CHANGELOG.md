@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.1.5 (unreleased)
+## 0.1.5 — live stream controls
 
 - Live network playback shows a steady Live indicator and elapsed listening time instead of a seek bar that changes as the buffer fills. Seekable network files retain their normal timeline.
+- Choose Rejoin live to open a fresh connection after a delay. This keeps your pause and mute settings. The station can still have its own broadcast delay.
 
 ## 0.1.4 — reliable updater verification
 

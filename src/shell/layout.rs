@@ -326,6 +326,9 @@ impl App {
                 if !pending {
                     self.welcome_buttons(view, top, height, &mut place);
                 }
+                if let Some((x, y, w, h, enabled)) = self.live_action_rect() {
+                    place(REJOIN_LIVE, x, y, w, h, enabled);
+                }
                 let mid = w / 2;
                 let yy = h - 36;
                 let can = self.loaded;
@@ -490,6 +493,14 @@ impl App {
             },
         );
         self.name(SPEED, &format!("{}×", self.state.speed.max(0.25)));
+        self.name(
+            REJOIN_LIVE,
+            if self.rejoining_live() {
+                "Rejoining..."
+            } else {
+                "Rejoin live"
+            },
+        );
         let time = if let Some(Drag::Time(t)) = self.drag {
             t
         } else {
@@ -501,7 +512,9 @@ impl App {
         } else {
             stamp(time, false)
         };
-        let label = if self.live_timeline() {
+        let label = if self.rejoining_live() {
+            "Connecting".into()
+        } else if self.live_timeline() {
             self.live_time_label()
         } else {
             format!("{lead}  /  {}", stamp(duration, false))
@@ -753,7 +766,9 @@ impl App {
                 let end = stamp(duration, false);
                 let width = w / 2 - x - len - 126;
                 let label = format!("{here} / {end}");
-                let compact = if self.live_timeline() {
+                let compact = if self.rejoining_live() {
+                    String::new()
+                } else if self.live_timeline() {
                     if width >= 90 {
                         self.live_time_label()
                     } else {

@@ -1,6 +1,6 @@
 # Generates an archive of the app and exact already obtained source inputs.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$RuntimeRoot,[string]$Version='0.1.4')
+param([Parameter(Mandatory=$true)][string]$RuntimeRoot,[string]$Version='0.1.5')
 $ErrorActionPreference='Stop'
 if($Version -notmatch '^\d+\.\d+\.\d+$'){throw 'Unexpected version'}
 $runtime=(Resolve-Path -LiteralPath $RuntimeRoot).Path

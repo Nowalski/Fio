@@ -246,6 +246,7 @@ impl App {
         self.hover = None;
         self.time_view = Default::default();
         self.live_clock = Default::default();
+        self.rejoin_pause = None;
         self.state.network = None;
         self.info = Info::default();
         self.picture_sent = Default::default();
@@ -260,6 +261,12 @@ impl App {
     }
     pub(super) fn connect_stream(&mut self, retry: bool) {
         if self.dead || self.closing {
+            return;
+        }
+        if retry && let Some(keep_paused) = self.rejoin_pause {
+            if !self.loading {
+                self.reopen_live(keep_paused);
+            }
             return;
         }
         let stream = if retry {
@@ -301,6 +308,33 @@ impl App {
             SetFocus(self.hwnd);
         }
         self.notify("Connecting to the stream…");
+        self.layout();
+    }
+    pub(super) fn rejoin_live(&mut self) {
+        if self.can_rejoin_live() {
+            self.reopen_live(self.state.paused);
+        }
+    }
+    fn reopen_live(&mut self, keep_paused: bool) {
+        let Some(url) = self.stream.clone() else {
+            return;
+        };
+        // A new load replaces the old byte stream and its local buffering.
+        // Keep the current transport's mute/volume and the caller's pause
+        // choice. Never seek to mpv's estimated duration.
+        self.reset_playback();
+        self.rejoin_pause = Some(keep_paused);
+        self.engine.send(Command::Open(
+            self.source_generation,
+            crate::media::Source::Stream(url),
+            keep_paused,
+            None,
+        ));
+        self.notify(if keep_paused {
+            "Reconnecting. Playback will stay paused."
+        } else {
+            "Reconnecting to the live stream."
+        });
         self.layout();
     }
     pub(super) fn stop_stream(&mut self) {
@@ -495,7 +529,11 @@ impl App {
         }
         // Live controls don't use the engine's growing estimated duration.
         // Repaint only when the visible second or a real control changes.
-        if !live || !was_live || live_tick || transport_changed {
+        if live != was_live {
+            // Seekability first arrives in the engine's state, after Info
+            // has placed the source title. Place or remove the Live action.
+            self.layout();
+        } else if !live || live_tick || transport_changed {
             self.sync_labels();
             self.footer();
         }
@@ -524,7 +562,11 @@ impl App {
                         crate::media::Source::Stream(stream)
                             if self.stream.as_ref() == Some(&stream) =>
                         {
-                            self.notify("Playing network media.");
+                            self.notify(match self.rejoin_pause {
+                                Some(true) => "Rejoined the stream. Still paused.",
+                                Some(false) => "Rejoined the live stream.",
+                                None => "Playing network media.",
+                            });
                         }
                         _ => continue,
                     }
@@ -542,6 +584,7 @@ impl App {
                             || self.info.cover != info.cover
                             || self.info.music_title != info.music_title;
                         self.loading = false;
+                        self.rejoin_pause = None;
                         self.info = *info;
                         self.sync_picture();
                         if self.drawer == Drawer::Picture {

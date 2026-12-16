@@ -7,8 +7,20 @@ const CLASS: windows_sys::core::PCWSTR = w!("Fio.FullscreenTransport.1");
 const HEIGHT: i32 = 104;
 const INSET: i32 = 18;
 const HOLD: Duration = Duration::from_millis(2800);
-pub(super) const IDS: [usize; 12] = [
-    VOL, CLOCK, PREV, BACK, PLAY, FORWARD, NEXT, REPEAT, AUDIO, SUB, SPEED, FULL,
+pub(super) const IDS: [usize; 13] = [
+    VOL,
+    CLOCK,
+    PREV,
+    BACK,
+    PLAY,
+    FORWARD,
+    NEXT,
+    REPEAT,
+    AUDIO,
+    SUB,
+    SPEED,
+    FULL,
+    REJOIN_LIVE,
 ];
 
 #[derive(Default)]
@@ -195,6 +207,9 @@ impl App {
         let still = self.info.still;
         let motion = self.info.motion_video();
         place(VOL, left + 12, y - 18, 36, 36, !still);
+        if let Some((x, y, w, h, enabled)) = self.live_action_rect() {
+            place(REJOIN_LIVE, x, y, w, h, enabled);
+        }
         if width >= 790 {
             place(
                 CLOCK,

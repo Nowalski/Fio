@@ -1,6 +1,6 @@
 # Fio Player · Windows quick start
 
-Install the Windows MSI, or extract every file in the [portable ZIP](https://github.com/Nowalski/Fio/releases/tag/v0.1.4) before running **FioPlayer.exe**. Keep the runtime libraries beside the executable. The MSI is not Authenticode-signed, and Fio never installs updates automatically. Fio itself needs no account, browser, or server for local playback. [Build from source](README.md#build-on-windows).
+Install the Windows MSI, or extract every file in the [portable ZIP](https://github.com/Nowalski/Fio/releases/tag/v0.1.5) before running **FioPlayer.exe**. Keep the runtime libraries beside the executable. The MSI is not Authenticode-signed, and Fio never installs updates automatically. Fio itself needs no account, browser, or server for local playback. [Build from source](README.md#build-on-windows).
 
 ### 15-second demo
 
@@ -77,3 +77,6 @@ From the repository root, once the fixtures have been generated:
 Step twice. At 80 ms the two pictures should be 2 and 1. Give B +40 ms and both should show 2. The Windows release bundles the original procedural animated demo as Fio-Demo-A.mp4 and Fio-Demo-B.mp4. A standard source checkout does not contain the generated video files.
 
 `--software` forces CPU decode for diagnosis. `--d3d11` selects a separate, experimental SDR surface. Leave both off for normal playback. See the repository for validation details and limits.
+### Catching up with a live network stream
+
+If a live stream falls behind after pausing or buffering, choose **Rejoin live** beside the Live badge (also in **More**). Fio reconnects to the same address and discards the old connection's local buffer. Playback may briefly pause while reconnecting, and any delay at the broadcaster remains. A deliberately paused stream stays paused; seekable network files keep their regular timeline.

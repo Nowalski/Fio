@@ -216,8 +216,15 @@ impl App {
             for (id, x, y, cw, ch, enabled) in shown {
                 self.show(id, x, y, cw, ch, enabled);
             }
+            let live_action = self.live_action_rect();
+            if let Some((x, y, w, h, enabled)) = live_action {
+                self.show(REJOIN_LIVE, x, y, w, h, enabled);
+            }
             for id in OPEN..=LAST_BUTTON {
-                if !tool::is_control(id) && !shown.iter().any(|item| item.0 == id) {
+                if !tool::is_control(id)
+                    && !(id == REJOIN_LIVE && live_action.is_some())
+                    && !shown.iter().any(|item| item.0 == id)
+                {
                     ShowWindow(self.ctrl(id), SW_HIDE);
                 }
             }

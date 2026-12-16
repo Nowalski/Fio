@@ -237,6 +237,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         queue_finish: Default::default(),
         stream: None,
         live_clock: Default::default(),
+        rejoin_pause: None,
         source_generation: u64::from(first.is_some()),
         native_transport: Default::default(),
         taskbar_created: RegisterWindowMessageW(w!("TaskbarButtonCreated")),

@@ -117,6 +117,19 @@ impl App {
             && self.state.network.is_some()
             && self.seek_span().is_none()
     }
+    pub(super) fn rejoining_live(&self) -> bool {
+        self.loading && self.stream.is_some() && self.rejoin_pause.is_some()
+    }
+    pub(super) fn can_rejoin_live(&self) -> bool {
+        self.live_timeline() && !self.loading && !self.dead && !self.closing
+    }
+    pub(super) fn live_action_rect(&self) -> Option<(i32, i32, i32, i32, bool)> {
+        let (x, y, span) = self.timeline();
+        if span < 275 || !(self.live_timeline() || self.rejoining_live()) {
+            return None;
+        }
+        Some((x + span - 111, y - 13, 111, 26, self.can_rejoin_live()))
+    }
     pub(super) fn live_time_label(&self) -> String {
         self.live_clock.label()
     }
@@ -314,6 +327,17 @@ impl App {
     }
     pub(super) fn paint_timeline(&self, p: &Canvas, (x, y, len): (i32, i32, i32), width: i32) {
         if len < 20 {
+            return;
+        }
+        if self.rejoining_live() {
+            p.label(
+                [x, y - 10, (len - 118).max(25), 20],
+                "Connecting to the live stream.",
+                12,
+                500,
+                MUTED,
+                LEFT,
+            );
             return;
         }
         if self.live_timeline() {
