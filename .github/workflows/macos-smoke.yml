@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   native:
-    if: github.event_name == 'push' && github.repository_id == '1498950189' && github.actor_id == '21989757' && github.ref == 'refs/heads/ci/fio-macos-016-smoke'
+    if: github.event_name == 'push' && github.repository_id == '1498950189' && github.actor_id == '21989757' && github.ref == 'refs/heads/ci/fio-macos-016-smoke' && !contains(github.event.head_commit.message, '[source-spine]')
     runs-on: macos-15
     timeout-minutes: 35
     env:

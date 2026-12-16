@@ -1,0 +1,62 @@
+name: Fio Apple Silicon pinned source spine
+on:
+  push:
+    branches: ['ci/fio-macos-016-smoke']
+    paths: ['runtime/macos/**', '.github/workflows/macos-source-spine.yml']
+permissions:
+  contents: read
+
+jobs:
+  source:
+    if: github.event_name == 'push' && github.repository_id == '1498950189' && github.actor_id == '21989757' && github.ref == 'refs/heads/ci/fio-macos-016-smoke'
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      HOMEBREW_NO_ANALYTICS: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      REVIEWED_XCODE_BUILD: 16F6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify native toolchain and fetch exact public sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(uname -m)" = arm64
+          test "$(sw_vers -productVersion | cut -d. -f1)" = 15
+          xcodebuild -version | grep -Fx "Build version $REVIEWED_XCODE_BUILD"
+          test "$(xcrun --sdk macosx --show-sdk-version)" = 15.5
+          brew install --formula meson ninja pkgconf
+          test "$(meson --version)" = 1.12.1
+          test "$(ninja --version)" = 1.13.2
+          test "$(pkgconf --version)" = 3.0.11
+          python3 -c 'import sys; assert sys.version_info >= (3, 12)'
+          python3 -B -m unittest discover -s runtime/macos -v
+          python3 -B runtime/macos/build_media_spine.py fetch --archives "$RUNNER_TEMP/fio-src"
+          python3 -B runtime/macos/build_media_spine.py verify --archives "$RUNNER_TEMP/fio-src"
+      - name: Compile the pinned local libmpv stack with network denied
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' \
+            "$(command -v python3)" -B runtime/macos/build_media_spine.py build \
+            --archives "$RUNNER_TEMP/fio-src" --work "$RUNNER_TEMP/fio-media" \
+            --xcode-build "$REVIEWED_XCODE_BUILD" --jobs 3
+      - name: Report source-only build evidence without publishing an artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib
+          receipt = pathlib.Path(os.environ["RUNNER_TEMP"], "fio-media", "media-spine-receipt.json")
+          data = json.loads(receipt.read_text())
+          assert data["through"] == "mpv"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print("### Verified pinned Apple Silicon media-spine build (not an app)", file=summary)
+              print("No binary uploads, GTK bundle, production signature or native Finder proof.", file=summary)
+              print("Components:", ", ".join(data["build_order"]), file=summary)
+              print("Proposed macOS floor:", data["minimum_macos"], file=summary)
+          PY
