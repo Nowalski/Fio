@@ -43,6 +43,8 @@ def build(arch):
     artifact, = [m for m in matching if m.get("executable") and m["target"]["name"] == "FioPlayer"]
     script, = [m for m in matching if m["reason"] == "build-script-executed"]
     env = dict(script["env"])
+    if env["FIO_MAC_RUNTIME_KIND"] != "development":
+        raise SystemExit("This Homebrew bundle is for development only; it cannot assemble portable-runtime inputs.")
     if env["FIO_MAC_BREW"] != prefix:
         raise SystemExit("Build and Homebrew architectures differ.")
     return Path(artifact["executable"]), Path(script["out_dir"]), bundle_info(package["version"], env)
