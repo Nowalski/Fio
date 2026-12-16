@@ -226,6 +226,32 @@ impl Identity {
         })
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Captions {
+    pub size: u16,
+    pub primary: u8,
+    pub secondary: u8,
+}
+impl Default for Captions {
+    fn default() -> Self {
+        Self {
+            size: 100,
+            primary: 100,
+            secondary: 0,
+        }
+    }
+}
+impl Captions {
+    pub fn bounded(self) -> Self {
+        Self {
+            size: self.size.clamp(65, 175),
+            primary: self.primary.min(100),
+            secondary: self.secondary.min(100),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -238,6 +264,7 @@ pub struct Settings {
     pub compact_audio: bool,
     pub dark_menus: bool,
     pub timeline_previews: bool,
+    pub captions: Captions,
     #[serde(deserialize_with = "crate::update::deserialize_channel")]
     pub update_channel: crate::update::Channel,
     history_epoch: u64,
@@ -259,6 +286,7 @@ struct Preferences {
     compact_audio: bool,
     dark_menus: bool,
     timeline_previews: bool,
+    captions: Captions,
     update_channel: crate::update::Channel,
 }
 impl Default for Settings {
@@ -273,6 +301,7 @@ impl Default for Settings {
             compact_audio: true,
             dark_menus: true,
             timeline_previews: true,
+            captions: Captions::default(),
             update_channel: crate::update::Channel::Stable,
             history_epoch: 0,
             baseline: None,
@@ -296,6 +325,7 @@ impl Settings {
             compact_audio: self.compact_audio,
             dark_menus: self.dark_menus,
             timeline_previews: self.timeline_previews,
+            captions: self.captions,
             update_channel: self.update_channel,
         }
     }
@@ -314,6 +344,7 @@ impl Settings {
             .and_then(|p| Self::from_file(p).ok())
             .unwrap_or_default();
         s.volume = s.volume.clamp(0., 100.);
+        s.captions = s.captions.bounded();
         if !s.history {
             s.recent.clear();
         }
@@ -380,6 +411,15 @@ impl Settings {
             timeline_previews,
             update_channel
         );
+        if self.captions.size != baseline.captions.size {
+            disk.captions.size = self.captions.size;
+        }
+        if self.captions.primary != baseline.captions.primary {
+            disk.captions.primary = self.captions.primary;
+        }
+        if self.captions.secondary != baseline.captions.secondary {
+            disk.captions.secondary = self.captions.secondary;
+        }
         if self.clear_on_save {
             disk.history_epoch = disk
                 .history_epoch

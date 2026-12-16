@@ -136,6 +136,7 @@ impl Button<'_> {
                     | PICTURE_RESET
                     | PAIR_VIEW | SOUND_RESET | SOUND_MUTE | FRAME_FROM_PICTURE..=FRAME_SQUARE
                     | QUEUE_SHUFFLE | QUEUE_REPEAT | QUEUE_PLAY_SELECTED | REJOIN_LIVE
+                    | SCENE_SKIP | SCENE_CONTINUE
         );
         let (bg, fg) = if disabled {
             (if secondary || primary { 0x1a222e } else { base }, 0x69798f)
@@ -521,6 +522,27 @@ impl Button<'_> {
             TEXT
         };
         if caption.is_empty() {
+            return;
+        }
+        if self.id == SCENE_SKIP {
+            if let Some((what, _)) = caption.rsplit_once("  ·  Skip scene") {
+                let label = what.strip_prefix("Warning: ").unwrap_or(what);
+                let right = if w >= 218 { 100 } else { 42 };
+                p.mono([12, 4, w - right - 17, 17], "CONTENT NOTE", 10, CORAL, LEFT);
+                p.label([12, 20, w - right - 17, 23], label, 13, 600, fg, LEFT);
+                p.fill(w - right, 11, 1, h - 22, LINE);
+                p.label(
+                    [w - right + 7, 0, right - 15, h],
+                    if w >= 218 { "Skip scene ›" } else { "Skip" },
+                    13,
+                    600,
+                    CORAL,
+                    CENTER,
+                );
+            } else if let Some((title, at)) = caption.split_once("     ") {
+                p.label([13, 0, w - 72, h], title, 15, 600, ACCENT, LEFT);
+                p.mono([w - 63, 0, 50, h], at, 12, MUTED, RIGHT);
+            }
             return;
         }
         if self.id == CLOCK {

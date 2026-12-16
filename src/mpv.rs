@@ -1,6 +1,6 @@
-//! libmpv API. App-local 2.6+ runtime on Windows, distro libmpv 2.x on Linux.
-#![cfg_attr(target_os = "linux", allow(dead_code))]
-#[cfg(target_os = "linux")]
+//! libmpv API. App-local 2.6+ runtime on Windows, system libmpv 2.x on Unix.
+#![cfg_attr(any(target_os = "linux", target_os = "macos"), allow(dead_code))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use libloading::os::unix::Library;
 #[cfg(windows)]
 use libloading::os::windows::{
@@ -159,6 +159,8 @@ macro_rules! bindings{
                     let dll=Library::load_with_flags(path,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32).map_err(|e|format!("Could not load libmpv: {e}"))?;
                     #[cfg(target_os="linux")]
                     let dll=Library::new("libmpv.so.2").map_err(|e|format!("Install your distro's libmpv2 runtime: {e}"))?;
+                    #[cfg(target_os="macos")]
+                    let dll=crate::macos::open_mpv()?;
                     $(let $f=*dll.get::<unsafe extern "C" fn($($t),*)->$o>(stringify!($f).as_bytes()).map_err(|e|format!("Missing {}: {e}",stringify!($f)))?;)+
                     let api=Self{_dll:dll,$($f,)+}; let version=(api.mpv_client_api_version)();
                     if version>>16!=2 || (cfg!(windows) && version&65535<6) {
@@ -467,7 +469,7 @@ impl Player {
             .map_err(|e| format!("{}: {e}", args.first().unwrap_or(&"command")))
     }
     fn start(&self, args: &[&str]) -> Result<i64, String> {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             // Older distro libmpv 2.x can play files without a returned ID.
             self.command(args)?;

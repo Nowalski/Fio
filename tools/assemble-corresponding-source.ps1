@@ -1,8 +1,10 @@
 # Generates an archive of the app and exact already obtained source inputs.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$RuntimeRoot,[string]$Version='0.1.5')
+param([Parameter(Mandatory=$true)][string]$RuntimeRoot,[string]$Version)
 $ErrorActionPreference='Stop'
-if($Version -notmatch '^\d+\.\d+\.\d+$'){throw 'Unexpected version'}
+$lockedVersion = & (Join-Path $PSScriptRoot 'release-version.ps1')
+if($Version -and $Version -cne $lockedVersion){throw 'Requested source archive version differs from Cargo.toml.'}
+$Version = $lockedVersion
 $runtime=(Resolve-Path -LiteralPath $RuntimeRoot).Path
 $tree=git rev-parse HEAD
 if($LASTEXITCODE -or (git status --porcelain --untracked-files=normal)){throw 'Launch source must be committed and clean'}

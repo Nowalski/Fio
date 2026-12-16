@@ -1,12 +1,12 @@
 [package]
 name = "fio-player"
-version = "0.1.5"
+version = "0.1.6"
 edition = "2024"
 rust-version = "1.90"
 publish = false
 license = "GPL-3.0-or-later"
 repository = "https://github.com/Nowalski/Fio"
-description = "A local-first video player and frame review tool for Windows."
+description = "A local-first media player and frame review tool."
 
 [dependencies]
 tiny-skia = { version = "=0.12.0", default-features = false, features = ["std", "simd"] }

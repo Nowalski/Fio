@@ -1,0 +1,56 @@
+name: Fio macOS development smoke
+on:
+  push:
+    branches: ['ci/fio-macos-016-smoke']
+permissions:
+  contents: read
+
+jobs:
+  native:
+    if: github.event_name == 'push' && github.repository_id == '1498950189' && github.actor_id == '21989757' && github.ref == 'refs/heads/ci/fio-macos-016-smoke'
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      HOMEBREW_NO_ANALYTICS: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      RUSTUP_TOOLCHAIN: 1.91.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the dispatched commit and native Apple Silicon host
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = arm64
+          test "$(sw_vers -productVersion | cut -d. -f1)" = 15
+          test "$(brew --prefix)" = /opt/homebrew
+          rustup toolchain install 1.91.1 --profile minimal --component clippy
+          rustc -vV | grep -Fx 'host: aarch64-apple-darwin'
+          brew install --formula gtk+3 adwaita-icon-theme mpv ffmpeg
+          brew list --versions gtk+3 adwaita-icon-theme mpv ffmpeg
+      - name: Test Rust, the bundle manifest, and both render paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --all-targets --locked
+          cargo clippy --all-targets --locked -- -D warnings
+          python3 -m unittest discover -s installer/macos -v
+          python3 tools/desktop-fixture.py "$RUNNER_TEMP/fio-cfr.mp4"
+          python3 installer/macos/bundle.py --fixture "$RUNNER_TEMP/fio-cfr.mp4"
+      - name: Report synthetic evidence only, never a distributable
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib
+          src, = pathlib.Path("artifacts").glob("Fio-*-macOS-arm64-development/native-check.json")
+          report = json.loads(src.read_text())
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print("### Fio Mac development smoke, not a release", file=summary)
+              print("Commit:", os.environ["GITHUB_SHA"], file=summary)
+              print("Muted synthetic input. Speaker and physical display quality not tested.", file=summary)
+              print("```json", json.dumps(report, indent=2), "```", sep="\n", file=summary)
+          PY

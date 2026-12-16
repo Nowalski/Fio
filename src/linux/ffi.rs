@@ -1,0 +1,184 @@
+//! Narrow GTK 3.24 ABI. We use only opaque objects and documented public
+//! functions, never GTK struct layouts. All widget operations run on the GUI
+//! thread; callbacks queue actions rather than re-entering the player.
+use std::ffi::{c_char, c_void};
+pub type Ptr = *mut c_void;
+pub type Str = *const c_char;
+#[repr(C)]
+pub struct List {
+    pub data: Ptr,
+    pub next: *mut List,
+}
+#[repr(C)]
+pub struct Error {
+    pub domain: u32,
+    pub code: i32,
+    pub message: Str,
+}
+#[link(name = "gtk-3")]
+unsafe extern "C" {
+    pub fn gtk_disable_setlocale();
+    pub fn gtk_widget_set_name(w: Ptr, text: Str);
+    pub fn gtk_widget_set_tooltip_text(w: Ptr, text: Str);
+    pub fn gtk_widget_grab_focus(w: Ptr);
+    pub fn gtk_init_check(argc: *mut i32, argv: *mut *mut *mut c_char) -> i32;
+    pub fn gtk_builder_new() -> Ptr;
+    pub fn gtk_builder_add_from_string(
+        b: Ptr,
+        data: Str,
+        size: isize,
+        error: *mut *mut Error,
+    ) -> u32;
+    pub fn gtk_builder_get_object(b: Ptr, name: Str) -> Ptr;
+    pub fn gtk_css_provider_new() -> Ptr;
+    pub fn gtk_css_provider_load_from_data(
+        p: Ptr,
+        data: Str,
+        size: isize,
+        error: *mut *mut Error,
+    ) -> i32;
+    pub fn gtk_style_context_add_provider_for_screen(screen: Ptr, p: Ptr, priority: u32);
+    pub fn gtk_settings_get_default() -> Ptr;
+    pub fn gtk_window_set_title(w: Ptr, text: Str);
+    pub fn gtk_window_set_icon_name(w: Ptr, name: Str);
+    pub fn gtk_window_fullscreen(w: Ptr);
+    pub fn gtk_window_unfullscreen(w: Ptr);
+    pub fn gtk_widget_show(w: Ptr);
+    pub fn gtk_widget_set_visible(w: Ptr, value: i32);
+    pub fn gtk_widget_set_sensitive(w: Ptr, value: i32);
+    pub fn gtk_widget_destroy(w: Ptr);
+    pub fn gtk_widget_get_allocated_width(w: Ptr) -> i32;
+    pub fn gtk_widget_get_allocated_height(w: Ptr) -> i32;
+    pub fn gtk_widget_get_scale_factor(w: Ptr) -> i32;
+    pub fn gtk_widget_get_mapped(w: Ptr) -> i32;
+    pub fn gtk_widget_add_events(w: Ptr, mask: i32);
+    pub fn gtk_widget_queue_draw(w: Ptr);
+    pub fn gtk_widget_realize(w: Ptr);
+    pub fn gtk_gl_area_make_current(area: Ptr);
+    pub fn gtk_gl_area_get_error(area: Ptr) -> *mut Error;
+    #[cfg(target_os = "linux")]
+    pub fn gtk_gl_area_set_use_es(area: Ptr, state: i32);
+    pub fn gtk_gl_area_set_required_version(area: Ptr, major: i32, minor: i32);
+    pub fn gtk_gl_area_set_auto_render(area: Ptr, state: i32);
+    pub fn gtk_gl_area_queue_render(area: Ptr);
+    pub fn gtk_label_set_text(l: Ptr, text: Str);
+    pub fn gtk_label_get_text(l: Ptr) -> Str;
+    pub fn gtk_image_set_from_icon_name(img: Ptr, name: Str, size: i32);
+    pub fn gtk_image_set_pixel_size(img: Ptr, size: i32);
+    pub fn gtk_entry_get_text(e: Ptr) -> Str;
+    pub fn gtk_entry_set_text(e: Ptr, text: Str);
+    pub fn gtk_range_set_value(w: Ptr, value: f64);
+    pub fn gtk_range_set_range(w: Ptr, low: f64, high: f64);
+    pub fn gtk_range_set_increments(w: Ptr, step: f64, page: f64);
+    pub fn gtk_scale_add_mark(w: Ptr, value: f64, pos: i32, markup: Str);
+    pub fn gtk_scale_clear_marks(w: Ptr);
+    pub fn gtk_combo_box_text_remove_all(w: Ptr);
+    pub fn gtk_combo_box_text_append_text(w: Ptr, text: Str);
+    pub fn gtk_combo_box_set_active(w: Ptr, index: i32);
+    pub fn gtk_combo_box_get_active(w: Ptr) -> i32;
+    pub fn gtk_cell_layout_get_cells(w: Ptr) -> *mut GList;
+    pub fn gtk_popover_set_relative_to(w: Ptr, relative: Ptr);
+    pub fn gtk_popover_popup(w: Ptr);
+    pub fn gtk_popover_popdown(w: Ptr);
+    pub fn gtk_file_chooser_native_new(
+        title: Str,
+        parent: Ptr,
+        action: i32,
+        accept: Str,
+        cancel: Str,
+    ) -> Ptr;
+    pub fn gtk_file_chooser_set_select_multiple(w: Ptr, multiple: i32);
+    pub fn gtk_file_chooser_get_filenames(w: Ptr) -> *mut List;
+    pub fn gtk_file_chooser_set_do_overwrite_confirmation(w: Ptr, value: i32);
+    pub fn gtk_file_chooser_set_current_name(w: Ptr, text: Str);
+    pub fn gtk_native_dialog_show(w: Ptr);
+    pub fn gtk_native_dialog_destroy(w: Ptr);
+    pub fn gtk_native_dialog_set_modal(w: Ptr, modal: i32);
+    pub fn gtk_drag_dest_set(w: Ptr, flags: i32, targets: Ptr, n: i32, actions: i32);
+    pub fn gtk_drag_dest_add_uri_targets(w: Ptr);
+    pub fn gtk_selection_data_get_uris(w: Ptr) -> *mut *mut c_char;
+    pub fn gtk_main_iteration_do(block: i32) -> i32;
+    pub fn gtk_events_pending() -> i32;
+}
+#[repr(C)]
+pub struct GList {
+    pub data: Ptr,
+    pub next: *mut GList,
+    pub prev: *mut GList,
+}
+#[link(name = "gdk-3")]
+unsafe extern "C" {
+    pub fn gdk_screen_get_default() -> Ptr;
+    #[cfg(target_os = "linux")]
+    pub fn gdk_display_get_default() -> Ptr;
+    #[cfg(target_os = "linux")]
+    pub fn gdk_x11_display_get_type() -> usize;
+    #[cfg(target_os = "linux")]
+    pub fn gdk_x11_display_get_xdisplay(d: Ptr) -> Ptr;
+    #[cfg(target_os = "linux")]
+    pub fn gdk_wayland_display_get_type() -> usize;
+    #[cfg(target_os = "linux")]
+    pub fn gdk_wayland_display_get_wl_display(d: Ptr) -> Ptr;
+    pub fn gdk_event_get_keyval(event: Ptr, val: *mut u32) -> i32;
+    pub fn gdk_event_get_state(event: Ptr, state: *mut u32) -> i32;
+    pub fn gdk_event_get_button(event: Ptr, button: *mut u32) -> i32;
+    pub fn gdk_event_get_event_type(event: Ptr) -> i32;
+    pub fn gdk_event_get_scroll_direction(event: Ptr, dir: *mut i32) -> i32;
+    pub fn gdk_event_get_scroll_deltas(event: Ptr, x: *mut f64, y: *mut f64) -> i32;
+}
+#[link(name = "gobject-2.0")]
+unsafe extern "C" {
+    pub fn g_signal_connect_data(
+        w: Ptr,
+        signal: Str,
+        handler: *const (),
+        data: Ptr,
+        cleanup: Ptr,
+        flags: i32,
+    ) -> usize;
+    pub fn g_signal_handler_disconnect(w: Ptr, handler: usize);
+    pub fn g_object_unref(o: Ptr);
+    pub fn g_object_set(o: Ptr, property: Str, ...);
+    #[cfg(target_os = "linux")]
+    pub fn g_type_check_instance_is_a(o: Ptr, typ: usize) -> i32;
+}
+#[link(name = "glib-2.0")]
+unsafe extern "C" {
+    pub fn g_error_free(e: *mut Error);
+    pub fn g_free(p: Ptr);
+    pub fn g_slist_free(l: *mut List);
+    pub fn g_list_free(l: *mut GList);
+    pub fn g_strfreev(p: *mut *mut c_char);
+    pub fn g_set_application_name(name: Str);
+    pub fn g_set_prgname(name: Str);
+    pub fn g_main_context_wakeup(context: Ptr);
+    pub fn g_timeout_add(ms: u32, callback: unsafe extern "C" fn(Ptr) -> i32, data: Ptr) -> u32;
+    pub fn g_source_remove(tag: u32) -> i32;
+}
+#[link(name = "cairo")]
+unsafe extern "C" {
+    pub fn cairo_image_surface_create(format: i32, w: i32, h: i32) -> Ptr;
+    pub fn cairo_surface_status(s: Ptr) -> i32;
+    pub fn cairo_surface_flush(s: Ptr);
+    pub fn cairo_image_surface_get_stride(s: Ptr) -> i32;
+    pub fn cairo_image_surface_get_data(s: Ptr) -> Ptr;
+    pub fn cairo_surface_mark_dirty(s: Ptr);
+    pub fn cairo_surface_set_device_scale(s: Ptr, sx: f64, sy: f64);
+    pub fn cairo_set_source_surface(cr: Ptr, s: Ptr, x: f64, y: f64);
+    pub fn cairo_paint(cr: Ptr);
+    pub fn cairo_surface_destroy(s: Ptr);
+}
+#[cfg(target_os = "linux")]
+#[link(name = "GL")]
+unsafe extern "C" {
+    pub fn glXGetProcAddressARB(name: Str) -> Ptr;
+    pub fn glGetIntegerv(param: u32, value: *mut i32);
+    pub fn glReadPixels(x: i32, y: i32, w: i32, h: i32, format: u32, ty: u32, data: Ptr);
+    pub fn glBindFramebuffer(target: u32, framebuffer: u32);
+}
+#[cfg(target_os = "linux")]
+#[link(name = "EGL")]
+unsafe extern "C" {
+    pub fn eglGetProcAddress(name: Str) -> Ptr;
+    pub fn eglGetCurrentContext() -> Ptr;
+}

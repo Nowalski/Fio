@@ -242,6 +242,10 @@ impl App {
         self.fail = None;
         self.loading = true;
         self.loaded = false;
+        self.shape = Default::default();
+        self.aspect = Default::default();
+        self.sync_aspect();
+        self.purge_viewing();
         self.drag = None;
         self.hover = None;
         self.time_view = Default::default();
@@ -393,6 +397,7 @@ impl App {
             audio_selected: false,
         });
         self.sync_picture();
+        self.sync_aspect();
         self.layout();
         if self
             .demo
@@ -412,6 +417,7 @@ impl App {
             b.engine.send(Command::Quit);
             self.retiring = Some(b.engine);
             self.sync_picture();
+            self.sync_aspect();
             self.layout();
         }
     }
@@ -480,6 +486,7 @@ impl App {
             if exited {
                 self.compare = None;
                 self.sync_picture();
+                self.sync_aspect();
                 self.layout();
             } else {
                 self.end_compare();
@@ -524,6 +531,7 @@ impl App {
             self.move_queue(1);
             return;
         }
+        self.update_scene_cue();
         if self.moving {
             return;
         }
@@ -549,6 +557,9 @@ impl App {
             match n {
                 Notice::Ready(_) => {
                     self.ready = true;
+                    if self.settings.captions != core::Captions::default() {
+                        self.send_captions();
+                    }
                     self.layout();
                 }
                 Notice::Loaded(generation, source) => {

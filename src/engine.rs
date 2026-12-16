@@ -227,7 +227,13 @@ fn inspect(p: &Player) -> Info {
     }
     p.read_node("chapter-list", |list| {
         for (i, row) in list.array().iter().take(512).enumerate() {
-            let at = row.item("time").and_then(|v| v.real()).unwrap_or_default();
+            let Some(at) = row
+                .item("time")
+                .and_then(|v| v.real())
+                .filter(|v| v.is_finite() && *v >= 0.)
+            else {
+                continue;
+            };
             let name = clean_label(
                 row.item("title")
                     .and_then(|v| v.as_str())
@@ -244,6 +250,8 @@ fn inspect(p: &Player) -> Info {
             ));
         }
     });
+    info.chapters.sort_by(|a, b| a.0.total_cmp(&b.0));
+    info.chapters.dedup_by(|a, b| a.0 == b.0);
     info
 }
 pub enum Command {

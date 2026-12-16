@@ -18,6 +18,30 @@ pub(super) unsafe fn create(parent: HWND, module: HINSTANCE) {
         0,
         150,
     );
+    new_slider(
+        parent,
+        module,
+        CAPTION_SIZE,
+        w!("Subtitle text size, 65 to 175 percent"),
+        65,
+        175,
+    );
+    new_slider(
+        parent,
+        module,
+        CAPTION_POSITION,
+        w!("Primary subtitle position, top to bottom"),
+        0,
+        100,
+    );
+    new_slider(
+        parent,
+        module,
+        CAPTION_SECOND_POSITION,
+        w!("Second subtitle position, top to bottom"),
+        0,
+        100,
+    );
 }
 
 unsafe fn new_slider(
@@ -60,7 +84,12 @@ unsafe extern "system" fn slider_proc(
 ) -> isize {
     match msg {
         WM_ERASEBKGND => 1,
-        WM_LBUTTONDOWN if id == VOLUME_SLIDER => {
+        WM_LBUTTONDOWN
+            if matches!(
+                id,
+                VOLUME_SLIDER | CAPTION_SIZE | CAPTION_POSITION | CAPTION_SECOND_POSITION
+            ) =>
+        {
             let mut channel = RECT::default();
             let mut thumb = RECT::default();
             SendMessageW(hwnd, TBM_GETCHANNELRECT, 0, (&raw mut channel) as isize);
@@ -70,7 +99,8 @@ unsafe extern "system" fn slider_proc(
                 let fraction =
                     f64::from(x - channel.left) / f64::from(channel.right - channel.left);
                 let max = SendMessageW(hwnd, TBM_GETRANGEMAX, 0, 0) as f64;
-                let pos = (fraction.clamp(0., 1.) * max).round() as isize;
+                let min = SendMessageW(hwnd, TBM_GETRANGEMIN, 0, 0) as f64;
+                let pos = (min + fraction.clamp(0., 1.) * (max - min)).round() as isize;
                 SendMessageW(hwnd, TBM_SETPOS, 1, pos);
                 SendMessageW(
                     GetParent(hwnd),

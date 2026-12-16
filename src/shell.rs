@@ -40,6 +40,7 @@ mod review_close;
 mod session;
 mod timeline;
 mod tool;
+mod viewing_ui;
 mod windows_transport;
 pub use platform::run;
 thread_local! {static APP:RefCell<Option<App>>=const{RefCell::new(None)};}
@@ -66,6 +67,7 @@ enum Drawer {
     Picture,
     Sound,
     Framing,
+    Captions,
 }
 #[derive(Copy, Clone)]
 enum Drag {
@@ -195,6 +197,24 @@ const QUEUE_ORDER_MENU: usize = 375;
 const CAPTION_TUNING: usize = 376;
 const AUDIO_SYNC_MENU: usize = 377;
 const PREVIEW_TOGGLE: usize = 378;
+const ASPECT_MENU: usize = 379;
+const ASPECT_ORIGINAL: usize = 380;
+const ASPECT_CLASSIC: usize = 381;
+const ASPECT_WIDE: usize = 382;
+const ASPECT_SCOPE: usize = 383;
+const ASPECT_SQUARE: usize = 384;
+const CAPTIONS_WINDOW: usize = 385;
+const BOOKMARKS_MENU: usize = 386;
+const BOOKMARK_ADD: usize = 387;
+const BOOKMARK_REMOVE_MENU: usize = 388;
+const SCENE_MENU: usize = 389;
+const SCENE_IMPORT: usize = 390;
+const SCENE_UNLOAD: usize = 391;
+const SCENE_OFF: usize = 392;
+const SCENE_ASK: usize = 393;
+const SCENE_AUTO: usize = 394;
+const BOOKMARK_JUMP: usize = 1900;
+const BOOKMARK_REMOVE: usize = 1950;
 
 const ETIP: usize = 1;
 const TIMER_CLOSE: usize = 2;
@@ -221,6 +241,9 @@ struct App {
     drawer: Drawer,
     boost_warned: bool,
     shape: presentation::Shape,
+    aspect: presentation::Shape,
+    aspect_sent: presentation::Shape,
+    viewing: viewing_ui::Viewing,
     picture: crate::picture::Recipe,
     picture_sent: crate::picture::Recipe,
     picture_problem: Option<&'static str>,

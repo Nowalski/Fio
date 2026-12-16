@@ -1,0 +1,1219 @@
+<?xml version="1.0" ?>
+<interface>
+  <requires lib="gtk+" version="3.24"/>
+  <object class="GtkWindow" id="window">
+    <property name="visible">False</property>
+    <property name="default-width">1000</property>
+    <property name="default-height">640</property>
+    <property name="title">Fio Player</property>
+    <property name="window-position">center</property>
+    <child>
+      <object class="GtkBox" id="root">
+        <property name="visible">True</property>
+        <property name="spacing">0</property>
+        <property name="orientation">vertical</property>
+        <child>
+          <object class="GtkBox" id="top">
+            <property name="visible">True</property>
+            <property name="spacing">5</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Fio</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="brand"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="title">
+                <property name="visible">True</property>
+                <property name="label">Player</property>
+                <property name="xalign">0</property>
+                <property name="hexpand">1</property>
+                <property name="ellipsize">end</property>
+                <property name="width-chars">5</property>
+                <style>
+                  <class name="media-title"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="badge">
+                <property name="visible">False</property>
+                <property name="label"/>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="badge"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="open">
+                <property name="visible">True</property>
+                <property name="label">Open</property>
+                <property name="tooltip-text">Open media files  ·  Ctrl+O</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="stream">
+                <property name="visible">True</property>
+                <property name="tooltip-text">Open a direct stream  ·  Ctrl+U</property>
+                <child>
+                  <object class="GtkImage" id="stream_icon">
+                    <property name="visible">True</property>
+                    <property name="icon-name">network-server-symbolic</property>
+                    <property name="pixel-size">18</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="ic"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="queue">
+                <property name="visible">True</property>
+                <property name="tooltip-text">Queue  ·  Q</property>
+                <child>
+                  <object class="GtkImage" id="queue_icon">
+                    <property name="visible">True</property>
+                    <property name="icon-name">view-list-symbolic</property>
+                    <property name="pixel-size">18</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="ic"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="more">
+                <property name="visible">True</property>
+                <property name="tooltip-text">Playback options</property>
+                <child>
+                  <object class="GtkImage" id="more_icon">
+                    <property name="visible">True</property>
+                    <property name="icon-name">open-menu-symbolic</property>
+                    <property name="pixel-size">18</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="ic"/>
+                </style>
+              </object>
+            </child>
+            <style>
+              <class name="header"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkOverlay" id="stage">
+            <property name="visible">True</property>
+            <property name="hexpand">1</property>
+            <property name="vexpand">1</property>
+            <property name="height-request">120</property>
+            <child>
+              <object class="GtkBox" id="films">
+                <property name="visible">True</property>
+                <property name="spacing">0</property>
+                <child>
+                  <object class="GtkGLArea" id="gl">
+                    <property name="visible">False</property>
+                    <property name="hexpand">1</property>
+                    <property name="vexpand">1</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkDrawingArea" id="cpu">
+                    <property name="visible">False</property>
+                    <property name="hexpand">1</property>
+                    <property name="vexpand">1</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="film"/>
+                </style>
+              </object>
+            </child>
+            <child type="overlay">
+              <object class="GtkEventBox" id="splash">
+                <property name="visible">True</property>
+                <property name="hexpand">1</property>
+                <property name="vexpand">1</property>
+                <child>
+                  <object class="GtkBox" id="hero">
+                    <property name="visible">True</property>
+                    <property name="spacing">8</property>
+                    <property name="orientation">vertical</property>
+                    <property name="valign">center</property>
+                    <child>
+                      <object class="GtkLabel" id="kicker">
+                        <property name="visible">True</property>
+                        <property name="label">F I O    /    P L A Y E R</property>
+                        <property name="xalign">0</property>
+                        <property name="halign">center</property>
+                        <style>
+                          <class name="kicker"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="headline">
+                        <property name="visible">True</property>
+                        <property name="label">Watch closely.</property>
+                        <property name="xalign">0</property>
+                        <property name="halign">center</property>
+                        <property name="ellipsize">end</property>
+                        <property name="max-width-chars">32</property>
+                        <style>
+                          <class name="headline"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="byline">
+                        <property name="visible">True</property>
+                        <property name="label">Drop media here or choose a file.</property>
+                        <property name="xalign">0</property>
+                        <property name="halign">center</property>
+                        <property name="ellipsize">end</property>
+                        <property name="max-width-chars">60</property>
+                        <style>
+                          <class name="subtle"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox" id="start_actions">
+                        <property name="visible">True</property>
+                        <property name="spacing">10</property>
+                        <property name="halign">center</property>
+                        <property name="margin-top">15</property>
+                        <child>
+                          <object class="GtkButton" id="start_open">
+                            <property name="visible">True</property>
+                            <property name="label">Open files</property>
+                            <style>
+                              <class name="primary"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="start_stream">
+                            <property name="visible">True</property>
+                            <property name="label">Open stream</property>
+                            <style>
+                              <class name="soft"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="hint">
+                        <property name="visible">True</property>
+                        <property name="label">Space to pause     ·     F for fullscreen     ·     F1 for shortcuts</property>
+                        <property name="xalign">0</property>
+                        <property name="halign">center</property>
+                        <property name="margin-top">22</property>
+                        <style>
+                          <class name="small"/>
+                        </style>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="splash"/>
+                    </style>
+                  </object>
+                </child>
+                <style>
+                  <class name="hero-bg"/>
+                </style>
+              </object>
+            </child>
+            <child type="overlay">
+              <object class="GtkButton" id="skip">
+                <property name="visible">False</property>
+                <property name="label">Skip intro</property>
+                <style>
+                  <class name="primary"/>
+                </style>
+                <property name="valign">end</property>
+                <property name="halign">end</property>
+                <property name="margin">18</property>
+              </object>
+            </child>
+            <child type="overlay">
+              <object class="GtkLabel" id="toast">
+                <property name="visible">False</property>
+                <property name="label"/>
+                <property name="xalign">0</property>
+                <property name="margin">16</property>
+                <property name="valign">start</property>
+                <property name="halign">center</property>
+                <property name="ellipsize">end</property>
+                <property name="max-width-chars">56</property>
+                <style>
+                  <class name="toast"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox" id="bottom">
+            <property name="visible">True</property>
+            <property name="spacing">2</property>
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkBox" id="rail">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkLabel" id="position">
+                    <property name="visible">True</property>
+                    <property name="label">00:00</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="time"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScale" id="seek">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Seek through video</property>
+                    <property name="hexpand">1</property>
+                    <property name="draw-value">0</property>
+                    <property name="digits">3</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="duration">
+                    <property name="visible">True</property>
+                    <property name="label">00:00</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="time"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="rejoin">
+                    <property name="visible">True</property>
+                    <property name="label">Rejoin live</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+                <style>
+                  <class name="timeline"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox" id="transport">
+                <property name="visible">True</property>
+                <property name="spacing">2</property>
+                <child>
+                  <object class="GtkButton" id="prev">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Previous file  ·  Shift+Left</property>
+                    <child>
+                      <object class="GtkImage" id="prev_icon">
+                        <property name="visible">True</property>
+                        <property name="icon-name">media-skip-backward-symbolic</property>
+                        <property name="pixel-size">18</property>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="ic"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="back">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Seek back 5 seconds  ·  Left</property>
+                    <child>
+                      <object class="GtkImage" id="back_icon">
+                        <property name="visible">True</property>
+                        <property name="icon-name">media-seek-backward-symbolic</property>
+                        <property name="pixel-size">18</property>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="ic"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="play">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Play or pause  ·  Space</property>
+                    <child>
+                      <object class="GtkImage" id="play_icon">
+                        <property name="visible">True</property>
+                        <property name="icon-name">media-playback-start-symbolic</property>
+                        <property name="pixel-size">21</property>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="play"/>
+                      <class name="ic"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="forward">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Seek forward 5 seconds  ·  Right</property>
+                    <child>
+                      <object class="GtkImage" id="forward_icon">
+                        <property name="visible">True</property>
+                        <property name="icon-name">media-seek-forward-symbolic</property>
+                        <property name="pixel-size">18</property>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="ic"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="next">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Next file  ·  Shift+Right</property>
+                    <child>
+                      <object class="GtkImage" id="next_icon">
+                        <property name="visible">True</property>
+                        <property name="icon-name">media-skip-forward-symbolic</property>
+                        <property name="pixel-size">18</property>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="ic"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="repeat">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Repeat this file</property>
+                    <child>
+                      <object class="GtkImage" id="repeat_icon">
+                        <property name="visible">True</property>
+                        <property name="icon-name">media-playlist-repeat-symbolic</property>
+                        <property name="pixel-size">18</property>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="ic"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="visible">True</property>
+                    <property name="label"/>
+                    <property name="xalign">0</property>
+                    <property name="hexpand">1</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="mute">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Mute or restore audio  ·  M</property>
+                    <child>
+                      <object class="GtkImage" id="mute_icon">
+                        <property name="visible">True</property>
+                        <property name="icon-name">audio-volume-high-symbolic</property>
+                        <property name="pixel-size">18</property>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="ic"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScale" id="volume">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Volume  ·  Up / Down</property>
+                    <property name="hexpand">0</property>
+                    <property name="draw-value">0</property>
+                    <property name="digits">3</property>
+                    <property name="width-request">112</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="percent">
+                    <property name="visible">True</property>
+                    <property name="label">75%</property>
+                    <property name="xalign">0.5</property>
+                    <property name="width-chars">5</property>
+                    <style>
+                      <class name="vol"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="marks">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Chapters and bookmarks  ·  C</property>
+                    <child>
+                      <object class="GtkImage" id="marks_icon">
+                        <property name="visible">True</property>
+                        <property name="icon-name">bookmark-new-symbolic</property>
+                        <property name="pixel-size">18</property>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="ic"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="captions">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Audio and subtitles  ·  S</property>
+                    <child>
+                      <object class="GtkImage" id="captions_icon">
+                        <property name="visible">True</property>
+                        <property name="icon-name">media-view-subtitles-symbolic</property>
+                        <property name="pixel-size">18</property>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="ic"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="full">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Fullscreen  ·  F</property>
+                    <child>
+                      <object class="GtkImage" id="full_icon">
+                        <property name="visible">True</property>
+                        <property name="icon-name">view-fullscreen-symbolic</property>
+                        <property name="pixel-size">18</property>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="ic"/>
+                    </style>
+                  </object>
+                </child>
+                <style>
+                  <class name="buttons"/>
+                </style>
+              </object>
+            </child>
+            <style>
+              <class name="footer"/>
+            </style>
+          </object>
+        </child>
+        <style>
+          <class name="root"/>
+        </style>
+      </object>
+    </child>
+  </object>
+  <object class="GtkPopover" id="queue_popup">
+    <property name="visible">False</property>
+    <child>
+      <object class="GtkBox">
+        <property name="visible">True</property>
+        <property name="spacing">8</property>
+        <property name="orientation">vertical</property>
+        <property name="margin">14</property>
+        <property name="width-request">340</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Play queue</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="queue_count">
+            <property name="visible">True</property>
+            <property name="label">No local media</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkComboBoxText" id="items">
+            <property name="visible">True</property>
+            <property name="tooltip-text">Select a file in your queue</property>
+            <property name="hexpand">1</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkButton" id="folder">
+                <property name="visible">True</property>
+                <property name="label">Open folder</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="append">
+                <property name="visible">True</property>
+                <property name="label">Add files</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="save">
+                <property name="visible">True</property>
+                <property name="label">Save</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Open a local playlist or .fioqueue with Open.</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="small"/>
+            </style>
+          </object>
+        </child>
+        <style>
+          <class name="pcontent"/>
+        </style>
+      </object>
+    </child>
+  </object>
+  <object class="GtkPopover" id="stream_popup">
+    <property name="visible">False</property>
+    <child>
+      <object class="GtkBox">
+        <property name="visible">True</property>
+        <property name="spacing">8</property>
+        <property name="orientation">vertical</property>
+        <property name="margin">14</property>
+        <property name="width-request">290</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Open stream</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Direct HTTP or HTTPS media only.</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkEntry" id="address">
+            <property name="visible">True</property>
+            <property name="placeholder-text">https://…</property>
+            <property name="width-chars">33</property>
+            <property name="max-length">4096</property>
+            <property name="input-purpose">url</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="stream_error">
+            <property name="visible">False</property>
+            <property name="label"/>
+            <property name="xalign">0</property>
+            <property name="wrap">1</property>
+            <property name="max-width-chars">40</property>
+            <style>
+              <class name="problem"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="connect">
+            <property name="visible">True</property>
+            <property name="label">Play stream</property>
+            <style>
+              <class name="primary"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">URLs never appear in your history.</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="small"/>
+            </style>
+          </object>
+        </child>
+        <style>
+          <class name="pcontent"/>
+        </style>
+      </object>
+    </child>
+  </object>
+  <object class="GtkPopover" id="more_popup">
+    <property name="visible">False</property>
+    <child>
+      <object class="GtkBox">
+        <property name="visible">True</property>
+        <property name="spacing">8</property>
+        <property name="orientation">vertical</property>
+        <property name="margin">14</property>
+        <property name="width-request">290</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Playback</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Aspect ratio</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkComboBoxText" id="aspect">
+            <property name="visible">True</property>
+            <property name="tooltip-text">Choose the display aspect ratio</property>
+            <property name="hexpand">1</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Playback speed</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkComboBoxText" id="speed">
+            <property name="visible">True</property>
+            <property name="tooltip-text">Choose playback speed</property>
+            <property name="hexpand">1</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkButton" id="turn">
+                <property name="visible">True</property>
+                <property name="label">Rotate 90°</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="reset">
+                <property name="visible">True</property>
+                <property name="label">Reset picture</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSeparator">
+            <property name="visible">True</property>
+            <property name="orientation">horizontal</property>
+            <property name="margin-top">5</property>
+            <property name="margin-bottom">5</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="screenshot">
+            <property name="visible">True</property>
+            <property name="label">Save frame as PNG</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="help">
+            <property name="visible">True</property>
+            <property name="label">Keyboard shortcuts</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="version">
+            <property name="visible">True</property>
+            <property name="label"/>
+            <property name="xalign">0</property>
+            <style>
+              <class name="small"/>
+            </style>
+          </object>
+        </child>
+        <style>
+          <class name="pcontent"/>
+        </style>
+      </object>
+    </child>
+  </object>
+  <object class="GtkPopover" id="marks_popup">
+    <property name="visible">False</property>
+    <child>
+      <object class="GtkBox">
+        <property name="visible">True</property>
+        <property name="spacing">8</property>
+        <property name="orientation">vertical</property>
+        <property name="margin">14</property>
+        <property name="width-request">323</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Chapters</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkComboBoxText" id="chapters">
+                <property name="visible">True</property>
+                <property name="tooltip-text">Jump to a chapter</property>
+                <property name="hexpand">1</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="jump_chapter">
+                <property name="visible">True</property>
+                <property name="label">Go</property>
+                <property name="tooltip-text">Go to the selected chapter</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSeparator">
+            <property name="visible">True</property>
+            <property name="orientation">horizontal</property>
+            <property name="margin-top">5</property>
+            <property name="margin-bottom">5</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Bookmarks</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkComboBoxText" id="bookmarks">
+                <property name="visible">True</property>
+                <property name="tooltip-text">Jump to a saved bookmark</property>
+                <property name="hexpand">1</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="jump_mark">
+                <property name="visible">True</property>
+                <property name="label">Go</property>
+                <property name="tooltip-text">Go to the selected bookmark</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkButton" id="add_mark">
+                <property name="visible">True</property>
+                <property name="label">Bookmark here</property>
+                <style>
+                  <class name="primary"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="del_mark">
+                <property name="visible">True</property>
+                <property name="label">Remove</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="scope">
+            <property name="visible">True</property>
+            <property name="label">Saved for this cut on this device.</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="small"/>
+            </style>
+          </object>
+        </child>
+        <style>
+          <class name="pcontent"/>
+        </style>
+      </object>
+    </child>
+  </object>
+  <object class="GtkPopover" id="captions_popup">
+    <property name="visible">False</property>
+    <child>
+      <object class="GtkBox">
+        <property name="visible">True</property>
+        <property name="spacing">8</property>
+        <property name="orientation">vertical</property>
+        <property name="margin">14</property>
+        <property name="width-request">290</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Audio and subtitles</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Audio track</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkComboBoxText" id="audio">
+            <property name="visible">True</property>
+            <property name="tooltip-text">Choose audio track</property>
+            <property name="hexpand">1</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Subtitles</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkComboBoxText" id="subs">
+            <property name="visible">True</property>
+            <property name="tooltip-text">Choose subtitles</property>
+            <property name="hexpand">1</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="add_sub">
+            <property name="visible">True</property>
+            <property name="label">Load subtitle file…</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSeparator">
+            <property name="visible">True</property>
+            <property name="orientation">horizontal</property>
+            <property name="margin-top">5</property>
+            <property name="margin-bottom">5</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Size</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label"/>
+                <property name="xalign">0</property>
+                <property name="hexpand">1</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="size_text">
+                <property name="visible">True</property>
+                <property name="label">100%</property>
+                <property name="xalign">0</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkScale" id="size">
+            <property name="visible">True</property>
+            <property name="tooltip-text">Subtitle size</property>
+            <property name="hexpand">1</property>
+            <property name="draw-value">0</property>
+            <property name="digits">3</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Vertical position</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label"/>
+                <property name="xalign">0</property>
+                <property name="hexpand">1</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="pos_text">
+                <property name="visible">True</property>
+                <property name="label">100%</property>
+                <property name="xalign">0</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkScale" id="subpos">
+            <property name="visible">True</property>
+            <property name="tooltip-text">Move text subtitles up or down</property>
+            <property name="hexpand">1</property>
+            <property name="draw-value">0</property>
+            <property name="digits">3</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="reset_sub">
+            <property name="visible">True</property>
+            <property name="label">Reset subtitle style</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Styled and bitmap subtitles can override these settings.</property>
+            <property name="xalign">0</property>
+            <property name="wrap">1</property>
+            <property name="max-width-chars">38</property>
+            <style>
+              <class name="small"/>
+            </style>
+          </object>
+        </child>
+        <style>
+          <class name="pcontent"/>
+        </style>
+      </object>
+    </child>
+  </object>
+  <object class="GtkPopover" id="help_popup">
+    <property name="visible">False</property>
+    <child>
+      <object class="GtkBox">
+        <property name="visible">True</property>
+        <property name="spacing">8</property>
+        <property name="orientation">vertical</property>
+        <property name="margin">14</property>
+        <property name="width-request">290</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Keyboard shortcuts</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Open    Ctrl+O     /     Stream    Ctrl+U</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Play or pause    Space     /     Mute    M</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Seek ±5 s    ←  →     /     Volume    ↑  ↓</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Previous / next    Shift + ←  →</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Frame step    ,   .     /     Go to start    Home</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Chapters    C     /     Bookmark here    B</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Captions    S     /     Queue    Q</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Fullscreen    F or F11     /     Exit    Esc</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Close player    Ctrl+Q</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <style>
+          <class name="pcontent"/>
+        </style>
+      </object>
+    </child>
+  </object>
+</interface>

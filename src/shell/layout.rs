@@ -228,6 +228,7 @@ impl App {
             self.h = dp(r.bottom, dpi);
             if self.mini {
                 self.layout_mini();
+                self.layout_scene_cue();
                 return;
             }
             let (w, h) = (self.w, self.h);
@@ -412,7 +413,8 @@ impl App {
                 .map(|a| a.0)
                 .chain([SEARCH, LIST, TIME, ENTRY, NOTES, URL_FIELD])
             {
-                if !tool::is_control(id) && !seen[id] {
+                if !tool::is_control(id) && !matches!(id, SCENE_SKIP | SCENE_CONTINUE) && !seen[id]
+                {
                     ShowWindow(self.ctrl(id), SW_HIDE);
                 }
             }
@@ -421,6 +423,7 @@ impl App {
             }
             self.sync_labels();
             self.layout_hud_plate();
+            self.layout_scene_cue();
             self.repaint();
         }
     }

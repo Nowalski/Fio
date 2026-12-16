@@ -1,6 +1,6 @@
 //! Playback accepts explicit filesystem files rather than guessing from a suffix.
 //! Folder browsing stays cheap: no content is read until an item is selected.
-#![cfg_attr(target_os = "linux", allow(dead_code))]
+#![cfg_attr(any(target_os = "linux", target_os = "macos"), allow(dead_code))]
 #[cfg(windows)]
 use std::path::Prefix;
 use std::{
@@ -105,7 +105,7 @@ pub fn path_in_scope(path: &Path) -> bool {
         Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
     )
 }
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub fn path_in_scope(path: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
     path.is_absolute()

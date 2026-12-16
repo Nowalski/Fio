@@ -17,7 +17,7 @@ Open a file or folder, or drag local media onto the window. Use Ctrl+O to replac
 - **Shuffle** mixes the queue without changing the displayed or saved list. **Previous** retraces what played in the current pass. A manual jump starts a new pass; **Repeat queue** loops the current shuffled order. Turn Shuffle off anytime to continue in list order. Repeat file (R) still takes priority. **More → Playback options → Queue and playback order** has the same shuffle, repeat and automatic-advance settings.
 - Scroll or Up / Down adjusts volume. M mutes. [ and ] change speed.
 - Ctrl+wheel zooms; drag to pan. 0 resets. Click the loop-arrow icon or press **R** to toggle **Repeat file**; the icon highlights and gains a dot when on, and its tooltip says On or Off. This loops the current file, not the whole queue. Press Play at the end to play it again once when Repeat is off. For a smaller section, set a loop range from More.
-- A picks audio, S picks subtitles and timing, Ctrl+J lists chapters. In S, choose **Second subtitle (top)** for a second text language and its own timing. Turning off the main subtitles turns both off. Secondary styling can differ from the source; bitmap tracks are excluded from the second position. Drop a matching subtitle file onto the open video.
+- A picks audio, S picks subtitles, appearance and timing; Ctrl+J lists embedded chapters. In S, use **Appearance: size and position** to resize text or move the primary/second subtitle vertically. **Second subtitle (top)** selects a second text language and adjusts its timing. Turning off the main subtitles turns both off. Secondary styling can differ from the source; bitmap tracks are excluded from the second position. Drop a matching subtitle file onto the open video.
 - I opens Playback Doctor. Export the compact JSON for debugging. It omits filenames and paths. A reported output transfer is not proof the monitor is in HDR.
 
 ### Zoom and loop a timeline
@@ -33,7 +33,7 @@ Right-click the seekbar for **Jump**, **Chapters**, zoom, and loop markers. **Al
 Open **Preferences** from the gear in the top bar, **⋯ → Preferences**, or **Ctrl+,**. Preferences show the current settings alongside their names. Changes take effect immediately except for the decoder setting, which applies on the next launch.
 
 - Music opens in the compact player by default, including files with embedded cover art. Playback controls, Repeat, seek and volume stay available. Queue and Preferences open separately, so music stays compact. Video returns to the normal size automatically. Turn off **Compact audio window** to keep the larger layout during music.
-- Right-click the video, press the **Menu key**, or use **Shift+F10** for **Picture and LUT**, **Aspect framing**, audio and subtitle controls. The timeline keeps its own menu. Turn off **Dark menus** for the Windows palette. Fio also respects high contrast.
+- Right-click the video, press the **Menu key**, or use **Shift+F10** for **Picture and LUT**, **Aspect ratio**, **Chapters**, **Bookmarks**, audio and subtitle controls. The timeline keeps its own menu. Turn off **Dark menus** for the Windows palette. Fio also respects high contrast.
 - **More → Help and about** opens the Help center, Keyboard shortcuts, Playback Doctor and About. About shows this build's version, channel and bundled license information.
 
 ### Local media and playback options
@@ -48,11 +48,25 @@ Open **Preferences** from the gear in the top bar, **⋯ → Preferences**, or *
 
 Choose **More → Open network stream** or press **Ctrl+U**. Paste the direct HTTP(S) address for a media file, then press **Play stream**. The session won't save the address in its history. Use **More → Stop network stream** or **Retry stream** if the connection fails. Encrypted HTTPS is preferred. HLS, DASH, DRM sites and account sign-in URLs aren't supported.
 
-**More → Playback options** groups audio, captions, rotation and playback settings. **S → Subtitle timing and text size** keeps timing and readability together without crowding the track list. Open **More → Updates** to choose **Stable** (default) or **Nightly**. Choosing a track does not check, download, or change the installed app. An opted-in Nightly preference persists, except in private sessions. Stable and Nightly can be installed alongside each other. **Check for updates** reads release metadata for the selected track on the official GitHub repository. In an installed copy, choose **Download verified installer** and then **Install and close Fio** for an approved newer build. For a portable copy or an unverified release, choose **Open release on GitHub** instead. Private sessions never contact the update server. Stable is the only published track at launch. To skip the optional Desktop shortcut in the MSI, open its feature menu and mark **Desktop shortcut** as unavailable. The Start Menu entry stays installed.
+**More → Playback options** groups audio, captions, rotation and playback settings. **S → Subtitle timing** shifts captions earlier or later; **S → Appearance: size and position** changes how they look. Open **More → Updates** to choose **Stable** (default) or **Nightly**. Choosing a track does not check, download, or change the installed app. An opted-in Nightly preference persists, except in private sessions. Stable and Nightly can be installed alongside each other. **Check for updates** reads release metadata for the selected track on the official GitHub repository. In an installed copy, choose **Download verified installer** and then **Install and close Fio** for an approved newer build. For a portable copy or an unverified release, choose **Open release on GitHub** instead. Private sessions never contact the update server. Stable is the only published track at launch. To skip the optional Desktop shortcut in the MSI, open its feature menu and mark **Desktop shortcut** as unavailable. The Start Menu entry stays installed.
 
 ### Sound, picture and shortcuts
 
-The volume slider shows its percentage and goes directly from 0–150%. Past the 100% mark can be loud or clip. Fio never starts above 100% and does not adjust Windows volume. Press **V** for a larger slider and a mute-safe **Reset to 100%**. Press **X** for **Aspect framing**. The frame holds a fully visible, unstretched picture. Choose **Original** to restore the full viewport.
+The volume slider shows its percentage and goes directly from 0–150%. Past the 100% mark can be loud or clip. Fio never starts above 100% and does not adjust Windows volume. Press **V** for a larger slider and a mute-safe **Reset to 100%**. Choose **Aspect ratio** in the video menu to correct the displayed width-to-height ratio; choose **Original** to return to the file's ratio. Press **X** for **Matte framing**, which fits the whole unstretched picture into a different frame. Either control is viewing-only.
+
+## Intros, bookmarks and scene markers
+
+- If a video has a chapter named **Intro** or **Opening credits** with a known end, Fio offers **Skip intro** while it plays. It does not fingerprint episode audio or invent chapters in unmarked files.
+- **Ctrl+B** bookmarks the current time. Use **Ctrl+K** to jump or remove. On the timeline, **Bookmark this time** saves the selected timestamp, not just the playhead. Bookmarks are local and tied to the file; moving or replacing it can make earlier marks unavailable. Private mode does not read or save them.
+- Use **Scene markers → Import local scene markers** to load known time ranges. Choose **Warn and let me skip** or **Skip marked scenes automatically**. They do not filter unmarked scenes and are not parental controls.
+
+A simple local marker file (times in seconds):
+
+```json
+{"version":1,"ranges":[{"kind":"warning","start":83.5,"end":96.1,"label":"Spiders"}]}
+```
+
+Use times from the exact cut you're watching. Use `kind: "intro"` for an intro range. Fio cannot turn a title-level age rating into scene markers.
 
 Press **P** or choose **More → Picture and viewing look** for Cinema and video brightness. Original and Reset return to unadjusted video. The bundled Cinema LUT is included; importing custom LUT files is not supported yet. A known Rec.709 SDR movie with native gpu-next is required; HDR sources and comparisons stay Original. **F1** opens the keyboard reference. The tools are separate from the playback window, and Esc closes the active tool.
 

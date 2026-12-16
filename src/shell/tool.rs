@@ -33,7 +33,7 @@ pub(super) struct Tool {
     width: i32,
     height: i32,
     returning: HWND,
-    positions: [Option<Position>; 14],
+    positions: [Option<Position>; 15],
 }
 
 impl Drawer {
@@ -53,6 +53,7 @@ impl Drawer {
             Self::About => 11,
             Self::Licenses => 12,
             Self::ReviewExit => 13,
+            Self::Captions => 14,
             Self::None => return None,
         })
     }
@@ -72,7 +73,8 @@ impl Drawer {
             Self::ReviewExit => "Save your review notes?",
             Self::Picture => "Picture",
             Self::Sound => "Sound",
-            Self::Framing => "Aspect framing",
+            Self::Framing => "Matte framing",
+            Self::Captions => "Subtitle appearance",
             Self::None => "",
         }
     }
@@ -93,6 +95,7 @@ impl Drawer {
             Self::Picture => "PLAYBACK   /   VIEWING LOOK",
             Self::Sound => "PLAYBACK   /   LISTENING",
             Self::Framing => "PLAYBACK   /   PRESENTATION",
+            Self::Captions => "PLAYBACK   /   CAPTIONS",
             Self::None => "",
         }
     }
@@ -113,6 +116,7 @@ impl Drawer {
             Self::Picture => (450, 415),
             Self::Sound => (440, 325),
             Self::Framing => (442, 381),
+            Self::Captions => (456, 441),
             Self::None => (436, 420),
         }
     }
@@ -168,6 +172,12 @@ impl Drawer {
                 FRAME_FROM_PICTURE,
             ],
             Self::Sound => &[VOLUME_SLIDER, SOUND_RESET, SOUND_MUTE],
+            Self::Captions => &[
+                CAPTION_SIZE,
+                CAPTION_POSITION,
+                CAPTION_SECOND_POSITION,
+                CAPTIONS_RESET,
+            ],
             Self::Framing => &[
                 FRAME_ORIGINAL,
                 FRAME_CLASSIC,
@@ -195,6 +205,7 @@ impl Drawer {
             Self::Picture => PICTURE_ORIGINAL,
             Self::Sound => VOLUME_SLIDER,
             Self::Framing => FRAME_ORIGINAL,
+            Self::Captions => CAPTION_SIZE,
             Self::None => 0,
         }
     }
@@ -205,7 +216,7 @@ pub(super) fn is_control(id: usize) -> bool {
         id,
         CLOSE | ADD..=DETAILS | COPY | PREF_COMPACT..=PREF_CLEAR | PREF_RESUME
         | OPEN_SAVED | SAVE_SAVED | CONNECT_STREAM
-        | UPDATE_CHECK_BUTTON..=QUEUE_PLAY_SELECTED | SEARCH..=QUEUE_UP_NEXT_TEXT
+        | UPDATE_CHECK_BUTTON..=QUEUE_PLAY_SELECTED | CAPTIONS_RESET | SEARCH..=LAST_TOOL_CONTROL
     )
 }
 
@@ -835,7 +846,7 @@ impl App {
                 self.tool.font = new_font;
                 self.tool.dpi = dpi;
             }
-            let mut seen = [false; QUEUE_UP_NEXT_TEXT + 1];
+            let mut seen = [false; LAST_TOOL_CONTROL + 1];
             let mut put = |id: usize, x, y, width: i32, height: i32, active| {
                 let c = self.ctrl(id);
                 let r = if let Some((x, y, width)) = self.tool_field(id) {
@@ -1217,6 +1228,28 @@ impl App {
                         SendMessageW(slider, TBM_SETPOS, 1, chosen);
                     }
                 }
+                Drawer::Captions => {
+                    let c = self.settings.captions;
+                    for (id, y, value) in [
+                        (CAPTION_SIZE, 113, c.size as isize),
+                        (CAPTION_POSITION, 182, c.primary as isize),
+                        (CAPTION_SECOND_POSITION, 251, c.secondary as isize),
+                    ] {
+                        put(id, x, y, a, 34, true);
+                        let h = self.ctrl(id);
+                        if SendMessageW(h, TBM_GETPOS, 0, 0) != value {
+                            SendMessageW(h, TBM_SETPOS, 1, value);
+                        }
+                    }
+                    put(
+                        CAPTIONS_RESET,
+                        x,
+                        301,
+                        a,
+                        34,
+                        c != core::Captions::default(),
+                    );
+                }
                 Drawer::Framing => {
                     let enabled = self.loaded
                         && self.info.width > 0
@@ -1237,7 +1270,7 @@ impl App {
             }
             for id in (OPEN..=LAST_BUTTON)
                 .filter(|&id| is_control(id))
-                .chain(SEARCH..=QUEUE_UP_NEXT_TEXT)
+                .chain(SEARCH..=LAST_TOOL_CONTROL)
             {
                 if !seen[id] {
                     ShowWindow(self.ctrl(id), SW_HIDE);
@@ -1623,9 +1656,28 @@ impl App {
                 text(188, "Over 100% can be loud or clip. Raise it gradually.");
                 text(210, "Fio only. Starts at 100% or lower.");
             }
+            Drawer::Captions => {
+                let c = self.settings.captions;
+                for (y, label, value) in [
+                    (84, "Text size", c.size),
+                    (153, "Primary position", c.primary as u16),
+                    (222, "Second subtitle position", c.secondary as u16),
+                ] {
+                    section(y, label);
+                    p.mono(
+                        [x + a - 100, y - 1, 100, 23],
+                        &format!("{value}%"),
+                        13,
+                        ACCENT,
+                        RIGHT,
+                    );
+                }
+                text(350, "Position runs from the top (0%) to the bottom (100%).");
+                text(372, "Image subtitles and authored styles may differ.");
+            }
             Drawer::Framing => {
                 section(82, "Fit the picture inside an aspect frame");
-                text(264, "Framing never stretches or crops the picture.");
+                text(264, "A matte never stretches or crops the picture.");
                 text(
                     286,
                     if self.compare.is_some() {
@@ -1633,7 +1685,7 @@ impl App {
                     } else if !self.loaded || self.info.width <= 0 || self.info.cover {
                         "Open a video or still image to choose its frame."
                     } else {
-                        "Original fits the full player. This choice only affects viewing."
+                        "For true aspect correction, right-click video → Aspect ratio."
                     },
                 );
             }
@@ -1668,6 +1720,7 @@ impl App {
                 | Drawer::Picture
                 | Drawer::Sound
                 | Drawer::Framing
+                | Drawer::Captions
                 | Drawer::None => "",
                 Drawer::Shortcuts => unreachable!(),
             });
@@ -1764,7 +1817,9 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+,", "Preferences"),
     ("P", "Picture and viewing look"),
     ("V", "Sound and volume"),
-    ("X", "Aspect framing"),
+    ("X", "Matte framing (no stretching)"),
+    ("Ctrl+B", "Bookmark the current local video time"),
+    ("Ctrl+K", "Open bookmarks for the current video"),
     ("Alt+M", "More commands"),
     ("F1  /  ?", "Keyboard shortcuts"),
     ("", "PLAYBACK"),
@@ -1867,6 +1922,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 Drawer::Picture => (352, 377),
                 Drawer::Sound => (352, 307),
                 Drawer::Framing => (342, 323),
+                Drawer::Captions => (380, 420),
                 _ => (343, 363),
             };
             let mut r = rect(dpi, 0, 0, client_min.0, client_min.1);
@@ -1912,6 +1968,25 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 SetFocus(h);
                 return 0;
             }
+        }
+        WM_HSCROLL
+            if l != 0
+                && matches!(
+                    GetDlgCtrlID(l as HWND) as usize,
+                    CAPTION_SIZE | CAPTION_POSITION | CAPTION_SECOND_POSITION
+                ) =>
+        {
+            if w as u16 != TB_ENDTRACK as u16 {
+                mutate(|a| {
+                    if a.drawer == Drawer::Captions {
+                        a.adjust_caption(
+                            GetDlgCtrlID(l as HWND) as usize,
+                            SendMessageW(l as HWND, TBM_GETPOS, 0, 0) as u16,
+                        );
+                    }
+                });
+            }
+            return 0;
         }
         WM_HSCROLL if l != 0 && GetDlgCtrlID(l as HWND) == VOLUME_SLIDER as i32 => {
             if w as u16 != TB_ENDTRACK as u16 {

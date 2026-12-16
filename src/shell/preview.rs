@@ -466,7 +466,7 @@ impl App {
             && unsafe { IsIconic(self.hwnd) == 0 }
     }
     pub(super) fn preview_hover(&mut self, x: i32, t: f64) {
-        if !self.preview_available() || !t.is_finite() {
+        if !self.preview_available() || !t.is_finite() || self.warned_position(t).is_some() {
             self.preview_cancel(false);
             return;
         }

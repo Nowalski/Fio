@@ -18,6 +18,7 @@ if(!$manifest.files.Contains('libmpv-2.dll') -or !(Test-Path -LiteralPath $notic
 $forbidden='59d68b9670699b30d2c3d47bd29b1856dbde92ade136fa57711413a5c3e07b10'
 if($manifest.files['libmpv-2.dll'].sha256 -eq $forbidden){throw 'This legacy developer DLL cannot be used in a release.'}
 $root=Split-Path $PSScriptRoot -Parent
+$lockedVersion = & (Join-Path $PSScriptRoot 'release-version.ps1')
 Push-Location -LiteralPath $root
 $flags=$env:RUSTFLAGS
 $encoded=$env:CARGO_ENCODED_RUSTFLAGS
@@ -58,7 +59,7 @@ try {
     if($LASTEXITCODE){throw 'Build failed.'}
     $exe=(Resolve-Path -LiteralPath 'target\release\FioPlayer.exe').Path
     $version=(Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
-    if($version -cnotmatch '^\d+\.\d+\.\d+$'){throw 'A stable SemVer executable is required'}
+    if($version -cne $lockedVersion){throw 'Executable and locked Cargo versions differ.'}
     $name="Fio-$version-win64"
     $dist=New-Item -ItemType Directory -Path 'dist' -Force
     $dest=Join-Path $dist.FullName $name

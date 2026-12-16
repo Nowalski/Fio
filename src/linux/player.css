@@ -1,0 +1,50 @@
+/* Let GTK draw native focus rings, combo popups and symbolic icons. */
+window, .root, popover, .pcontent, menu, treeview, .view, dialog, filechooser, headerbar {
+  color: #ecf2f6; background: #131b24;
+}
+window, .root, popover { font-family: "Inter", "Cantarell", "Noto Sans", sans-serif; font-size: 10.5pt; }
+.header, .footer { background: #10161f; padding: 9px 16px; }
+.header { border-bottom: 1px solid #222f3a; }
+.footer { padding: 3px 17px 11px; border-top: 1px solid #222f3a; }
+.brand { font-size: 18pt; font-weight: 800; color: #84f2d5; margin: 0 15px 0 2px; letter-spacing: -1px; }
+.media-title { color: #e5edf2; font-weight: 600; margin-right: 8px; }
+.subtle { color: #c4cfd8; }
+.small { color: #a4b3c0; font-size: 9.5pt; }
+.problem { color: #ffbaa6; }
+.hero-bg { background-image: radial-gradient(ellipse at 50% 33%, #163135 0%, #101b25 48%, #090e15 100%); }
+.kicker { color: #8af4d8; font-weight: 700; font-size: 10pt; letter-spacing: 2px; }
+.headline { font-size: 29pt; font-weight: 800; letter-spacing: -1px; color: #f1f6fa; }
+.film { background: #000; }
+button, entry, combobox button {
+  border: 1px solid transparent; border-radius: 9px; padding: 6px 11px;
+  background: #21303c; box-shadow: none; color: #e4eef5;
+  text-shadow: none; -gtk-icon-shadow: none; min-height: 22px;
+}
+button { font-weight: 600; }
+button.ic { border-radius: 20px; min-width: 24px; min-height: 24px; padding: 6px; background: transparent; }
+button:hover, combobox button:hover { background: #344859; color: #fff; }
+button:active { background: #1c6b62; color: #edfffc; }
+button:focus, entry:focus, combobox button:focus { border-color: #68daca; outline-width: 0; }
+button:disabled, entry:disabled, combobox button:disabled { color: #657380; background: transparent; }
+button.primary, button.play { padding: 7px 19px; background: #87efcf; color: #092328; font-weight: 700; }
+button.play { padding: 8px; min-width: 26px; min-height: 26px; border-radius: 24px; margin: 0 4px; }
+button.primary:hover, button.play:hover { background: #b6ffec; }
+button.primary:focus, button.play:focus { border-color: white; }
+button.play:disabled { background: #293942; color: #74818a; }
+button#repeat-on { background: #234c4b; color: #8dfcdd; }
+.time, .vol { font-size: 9.5pt; font-weight: 600; color: #c8d2dc; font-feature-settings: "tnum"; }
+.vol { margin-right: 10px; }
+scale { padding: 7px 10px; min-height: 14px; }
+scale trough, scale highlight { min-height: 5px; border: none; box-shadow: none; border-radius: 12px; background: #364451; }
+scale highlight { background: #7aebce; }
+scale slider { min-width: 13px; min-height: 13px; margin: -4px; border-radius: 100%; border: 0; background: #b0f7e5; box-shadow: none; }
+scale:disabled highlight, scale:disabled slider { background: #46535d; }
+scale indicator { color: #a3cdbc; min-height: 4px; }
+scale mark { padding: 0; }
+popover { border: 1px solid #344654; border-radius: 14px; }
+popover .heading { font-size: 14pt; font-weight: 700; color: #f2f9fb; margin-bottom: 3px; }
+popover separator { background: #334350; min-height: 1px; }
+popover entry { caret-color: #88f3d5; }
+menuitem:hover, treeview:selected { background: #265349; color: #fff; }
+.toast, .badge { background: #223739; color: #9af1dc; border: 1px solid #345c59; padding: 5px 10px; border-radius: 8px; font-size: 9pt; font-weight: 600; }
+.toast { padding: 8px 14px; background: #152934; color: #defff6; font-size: 10.5pt; }

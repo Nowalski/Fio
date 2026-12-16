@@ -43,15 +43,33 @@ impl App {
                     false,
                 ),
                 (
-                    FRAME_WINDOW,
-                    "Aspect framing…\tX".into(),
-                    self.loaded && self.info.width > 0 && !self.info.cover,
+                    ASPECT_MENU,
+                    "Aspect ratio  ›".into(),
+                    self.available_aspect(),
                     false,
                 ),
                 (
                     PLAYBACK_MENU,
                     "Playback options  >".into(),
                     self.loaded,
+                    false,
+                ),
+                (
+                    CHAPTERS,
+                    "Chapters  ›\tCtrl+J".into(),
+                    self.timeline_enabled() && !self.info.chapters.is_empty(),
+                    false,
+                ),
+                (
+                    BOOKMARKS_MENU,
+                    "Bookmarks  ›\tCtrl+K".into(),
+                    self.local_viewing() && !self.private,
+                    false,
+                ),
+                (
+                    SCENE_MENU,
+                    "Scene markers  ›".into(),
+                    self.local_viewing(),
                     false,
                 ),
                 enabled(AUDIO, "Audio tracks  ›\tA"),
@@ -146,7 +164,8 @@ impl App {
                 }
                 items.extend([
                     separator(),
-                    enabled(CAPTION_TUNING, "Subtitle timing and text size"),
+                    normal(CAPTIONS_WINDOW, "Appearance: size and position…"),
+                    enabled(CAPTION_TUNING, "Subtitle timing"),
                     enabled(DUAL_MENU, "Second subtitle (top)"),
                 ]);
                 items
@@ -167,10 +186,6 @@ impl App {
                     self.state.delay.abs() > 0.0001,
                     false,
                 ),
-                separator(),
-                normal(SCALE_UP, "Larger text"),
-                normal(SCALE_DOWN, "Smaller text"),
-                normal(CAPTION_SIZE_RESET, "Reset subtitle size"),
             ],
             DUAL_MENU => {
                 let mut items = vec![toggle(
@@ -219,19 +234,146 @@ impl App {
                 ]);
                 items
             }
+            ASPECT_MENU => {
+                use presentation::Shape::*;
+                let enabled = self.available_aspect();
+                let mut result = [
+                    (ASPECT_ORIGINAL, Original),
+                    (ASPECT_CLASSIC, Classic),
+                    (ASPECT_WIDE, Wide),
+                    (ASPECT_SCOPE, Scope),
+                    (ASPECT_SQUARE, Square),
+                ]
+                .into_iter()
+                .map(|(id, shape)| {
+                    (
+                        id,
+                        shape.label().into(),
+                        enabled,
+                        self.aspect == shape && self.effective_shape() == Original,
+                    )
+                })
+                .collect::<Vec<_>>();
+                result.extend([
+                    separator(),
+                    (
+                        FRAME_WINDOW,
+                        "Matte framing…\tX".into(),
+                        enabled,
+                        self.effective_shape() != Original,
+                    ),
+                ]);
+                result
+            }
             CHAPTERS => {
-                if self.info.chapters.is_empty() {
-                    vec![(0, "No chapters".into(), false, false)]
+                if self.info.chapters.is_empty() || !self.timeline_enabled() {
+                    vec![(0, "No embedded chapters in this media".into(), false, false)]
                 } else {
+                    let current = self
+                        .info
+                        .chapters
+                        .partition_point(|(at, _)| *at <= self.state.position + 0.005)
+                        .checked_sub(1);
                     self.info
                         .chapters
                         .iter()
                         .enumerate()
-                        .map(|(i, (t, s))| {
-                            (CHAP + i, format!("{}   {s}", stamp(*t, false)), true, false)
+                        .map(|(i, (t, label))| {
+                            (
+                                CHAP + i,
+                                format!("{}   {label}", stamp(*t, false)),
+                                *t < self.state.duration,
+                                current == Some(i),
+                            )
                         })
                         .collect()
                 }
+            }
+            BOOKMARKS_MENU | BOOKMARK_REMOVE_MENU => {
+                let remove = id == BOOKMARK_REMOVE_MENU;
+                let ok = self.local_viewing() && !self.private;
+                let mut items = Vec::new();
+                if !remove {
+                    items.push((BOOKMARK_ADD, "Save current time\tCtrl+B".into(), ok, false));
+                    if ok && !self.bookmarks().is_empty() {
+                        items.push(separator());
+                    }
+                }
+                if ok {
+                    for (i, mark) in self.bookmarks().iter().enumerate() {
+                        items.push((
+                            if remove {
+                                BOOKMARK_REMOVE + i
+                            } else {
+                                BOOKMARK_JUMP + i
+                            },
+                            mark.label.clone(),
+                            mark.at() < self.state.duration,
+                            false,
+                        ));
+                    }
+                }
+                if self.bookmarks().is_empty() {
+                    items.push((
+                        0,
+                        if self.private {
+                            "Private playback does not read bookmarks"
+                        } else if !ok {
+                            "Open a local video to use bookmarks"
+                        } else {
+                            "No bookmarks saved for this video"
+                        }
+                        .into(),
+                        false,
+                        false,
+                    ));
+                } else if !remove {
+                    items.extend([
+                        separator(),
+                        normal(BOOKMARK_REMOVE_MENU, "Remove a bookmark  ›"),
+                    ]);
+                }
+                items
+            }
+            SCENE_MENU => {
+                use crate::viewing::Warnings;
+                let ok = self.local_viewing();
+                let loaded = ok && self.has_scene_ranges();
+                vec![
+                    (
+                        SCENE_IMPORT,
+                        "Import local scene markers…".into(),
+                        ok,
+                        false,
+                    ),
+                    (SCENE_UNLOAD, "Unload scene markers".into(), loaded, false),
+                    separator(),
+                    (
+                        SCENE_OFF,
+                        "Warnings off".into(),
+                        loaded,
+                        self.warning_mode() == Warnings::Off,
+                    ),
+                    (
+                        SCENE_ASK,
+                        "Warn and let me skip".into(),
+                        loaded,
+                        self.warning_mode() == Warnings::Ask,
+                    ),
+                    (
+                        SCENE_AUTO,
+                        "Skip marked scenes automatically".into(),
+                        loaded,
+                        self.warning_mode() == Warnings::Skip,
+                    ),
+                    separator(),
+                    (
+                        0,
+                        "Imported ranges only. Unmarked scenes are not checked.".into(),
+                        false,
+                        false,
+                    ),
+                ]
             }
             RECENT => {
                 let mut items = self
@@ -280,6 +422,24 @@ impl App {
                 normal(EXPORT_FOLDER, "Open export folder"),
             ],
             PLAYBACK_MENU => vec![
+                (
+                    CHAPTERS,
+                    "Chapters  ›\tCtrl+J".into(),
+                    self.timeline_enabled() && !self.info.chapters.is_empty(),
+                    false,
+                ),
+                (
+                    BOOKMARKS_MENU,
+                    "Bookmarks  ›\tCtrl+K".into(),
+                    self.local_viewing() && !self.private,
+                    false,
+                ),
+                (
+                    SCENE_MENU,
+                    "Scene markers  ›".into(),
+                    self.local_viewing(),
+                    false,
+                ),
                 enabled(AUDIO, "Audio tracks  ›\tA"),
                 (
                     SUB,
@@ -287,7 +447,6 @@ impl App {
                     self.info.motion_video(),
                     false,
                 ),
-                enabled(CHAPTERS, "Chapters  ›\tCtrl+J"),
                 (
                     SPEED,
                     "Playback speed  ›".into(),
@@ -295,7 +454,12 @@ impl App {
                     false,
                 ),
                 separator(),
-                normal(FRAME_WINDOW, "Aspect framing\tX"),
+                (
+                    ASPECT_MENU,
+                    "Aspect ratio  ›".into(),
+                    self.available_aspect(),
+                    false,
+                ),
                 (
                     ROTATE,
                     "Rotate picture clockwise".into(),
@@ -499,7 +663,7 @@ impl App {
             && let Some(span) = self.seek_span()
         {
             let max = (span - 0.001).max(0.);
-            let target = to.clamp(0., max);
+            let target = self.protect_seek(to.clamp(0., max)).clamp(0., max);
             self.stage_pair_seek(target);
             self.engine.send(Command::Seek(target));
         }
@@ -644,9 +808,16 @@ impl App {
                 REVIEW_KEEP | REVIEW_DISCARD | REVIEW_SAVE => self.exit_review_choice(id),
                 PICTURE_WINDOW => self.open_tool(Drawer::Picture),
                 SOUND_WINDOW => self.open_tool(Drawer::Sound),
+                CAPTIONS_WINDOW => self.open_tool(Drawer::Captions),
+                CAPTIONS_RESET => self.apply_captions(core::Captions::default()),
                 FRAME_WINDOW | FRAME_FROM_PICTURE => self.open_tool(Drawer::Framing),
                 SOUND_RESET => self.reset_sound(),
                 SOUND_MUTE => self.action(VOL),
+                ASPECT_ORIGINAL => self.set_aspect(presentation::Shape::Original),
+                ASPECT_CLASSIC => self.set_aspect(presentation::Shape::Classic),
+                ASPECT_WIDE => self.set_aspect(presentation::Shape::Wide),
+                ASPECT_SCOPE => self.set_aspect(presentation::Shape::Scope),
+                ASPECT_SQUARE => self.set_aspect(presentation::Shape::Square),
                 FRAME_ORIGINAL => self.set_shape(presentation::Shape::Original),
                 FRAME_CLASSIC => self.set_shape(presentation::Shape::Classic),
                 FRAME_WIDE => self.set_shape(presentation::Shape::Wide),
@@ -730,7 +901,26 @@ impl App {
                 }
                 SUB | SPEED | AUDIO | MORE | RECENT | CHAPTERS | DUAL_MENU | TIMELINE_MENU
                 | MEDIA_MENU | PLAYBACK_MENU | REVIEW_MENU | QUEUE_ORDER_MENU | CAPTION_TUNING
-                | AUDIO_SYNC_MENU => self.popup(id),
+                | AUDIO_SYNC_MENU | BOOKMARKS_MENU | SCENE_MENU | ASPECT_MENU => self.popup(id),
+                BOOKMARK_ADD => self.bookmark_now(self.state.position),
+                SCENE_IMPORT if self.local_viewing() => {
+                    PostMessageW(self.hwnd, PICK, id, 0);
+                }
+                SCENE_UNLOAD => self.unload_scene_ranges(),
+                SCENE_OFF => self.set_warning(crate::viewing::Warnings::Off),
+                SCENE_ASK => self.set_warning(crate::viewing::Warnings::Ask),
+                SCENE_AUTO => self.set_warning(crate::viewing::Warnings::Skip),
+                SCENE_SKIP | SCENE_CONTINUE => self.select_scene_cue(id == SCENE_SKIP),
+                _ if (BOOKMARK_JUMP..BOOKMARK_JUMP + crate::viewing::MAX_BOOKMARKS)
+                    .contains(&id) =>
+                {
+                    self.bookmark_go(id - BOOKMARK_JUMP, false)
+                }
+                _ if (BOOKMARK_REMOVE..BOOKMARK_REMOVE + crate::viewing::MAX_BOOKMARKS)
+                    .contains(&id) =>
+                {
+                    self.bookmark_go(id - BOOKMARK_REMOVE, true)
+                }
                 PREFERENCES => self.toggle(Drawer::Preferences),
                 PREF_COMPACT | PREF_DARK | PREF_NEXT | PREF_HW | PREF_HISTORY | PREF_CLEAR
                 | PREF_RESUME => self.preference(id),
@@ -1011,7 +1201,7 @@ impl App {
                 DUAL_OFF => self.set("secondary-sid", "no"),
                 CAPTION_DELAY_RESET => self.set("sub-delay", "0"),
                 TOP_DELAY_RESET => self.set("secondary-sub-delay", "0"),
-                CAPTION_SIZE_RESET => self.set("sub-scale", "1"),
+                CAPTION_SIZE_RESET => self.adjust_caption(CAPTION_SIZE, 100),
                 DUAL_EARLY | DUAL_LATE => self.cmd(&[
                     "add",
                     "secondary-sub-delay",
@@ -1028,11 +1218,14 @@ impl App {
                     "sub-delay",
                     if id == DELAY_UP { "0.1" } else { "-0.1" },
                 ]),
-                SCALE_UP | SCALE_DOWN => self.cmd(&[
-                    "add",
-                    "sub-scale",
-                    if id == SCALE_UP { "0.1" } else { "-0.1" },
-                ]),
+                SCALE_UP | SCALE_DOWN => self.adjust_caption(
+                    CAPTION_SIZE,
+                    if id == SCALE_UP {
+                        self.settings.captions.size + 10
+                    } else {
+                        self.settings.captions.size - 10
+                    },
+                ),
                 QUIT => {
                     PostMessageW(self.hwnd, WM_CLOSE, 0, 0);
                 }

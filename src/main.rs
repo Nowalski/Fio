@@ -1,14 +1,16 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod linux;
-#[cfg(target_os = "linux")]
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn main() {
     if let Err(reason) = linux::run() {
         eprintln!("{reason}");
         std::process::exit(1);
     }
 }
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn main() {
     eprintln!("Fio is not available on this platform yet.");
     std::process::exit(1);
@@ -23,9 +25,9 @@ mod core;
 mod dialog;
 #[cfg(windows)]
 mod engine;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod media;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod mpv;
 #[cfg(windows)]
 mod picture;
@@ -43,6 +45,8 @@ mod shell;
 mod startup;
 #[cfg(windows)]
 mod update;
+#[cfg(windows)]
+mod viewing;
 #[cfg(windows)]
 mod workspace;
 #[cfg(windows)]

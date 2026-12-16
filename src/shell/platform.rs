@@ -210,6 +210,9 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         drawer: Drawer::None,
         boost_warned: false,
         shape: Default::default(),
+        aspect: Default::default(),
+        aspect_sent: Default::default(),
+        viewing: Default::default(),
         picture: Default::default(),
         picture_sent: Default::default(),
         picture_problem: None,
@@ -434,6 +437,8 @@ impl App {
                 'O' => OPEN,
                 'L' => ADD,
                 'J' => CHAPTERS,
+                'B' => BOOKMARK_ADD,
+                'K' => BOOKMARKS_MENU,
                 'S' => SCREENSHOT,
                 '0' => TL_RESET,
                 _ => return false,
@@ -668,6 +673,7 @@ unsafe fn pick(hwnd: HWND, id: usize) {
         ADD_AUDIO => Pick::Audio,
         COMPARE => Pick::Comparison,
         LOAD_QUEUE => Pick::Queue,
+        SCENE_IMPORT => Pick::SceneMarkers,
         _ => Pick::Media,
     };
     let (parent, generation) =
@@ -676,12 +682,13 @@ unsafe fn pick(hwnd: HWND, id: usize) {
     mutate(|app| match result {
         Ok(files) if files.is_empty() => {}
         Ok(_)
-            if matches!(id, ADD_CAPTION | ADD_AUDIO | COMPARE)
+            if matches!(id, ADD_CAPTION | ADD_AUDIO | COMPARE | SCENE_IMPORT)
                 && generation != app.source_generation =>
         {
             app.notify("The playing file changed. Choose again for the current file.");
         }
         Ok(files) if id == COMPARE => app.begin_compare(files[0].clone()),
+        Ok(files) if id == SCENE_IMPORT => app.load_scene_ranges(&files[0]),
         Ok(files) if matches!(id, ADD_CAPTION | ADD_AUDIO) => {
             app.open_sidecar(&files[0], id == ADD_AUDIO)
         }

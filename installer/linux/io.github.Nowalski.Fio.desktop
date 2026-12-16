@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Fio Player
+GenericName=Media Player
+Comment=Watch movies, play music and return to your favorite frames
+Exec=fio-player -- %F
+TryExec=fio-player
+Icon=io.github.Nowalski.Fio
+Terminal=false
+Categories=AudioVideo;Player;
+Keywords=Movie;Video;Music;Subtitles;Media;
+MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/mpeg;video/ogg;video/mp2t;audio/mpeg;audio/x-wav;audio/flac;audio/ogg;audio/x-m4a;audio/mp4;audio/x-mpegurl;audio/x-scpls;application/ogg;
+StartupNotify=false
