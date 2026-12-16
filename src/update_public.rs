@@ -101,6 +101,16 @@ fn discover_public(
         r.tag_name
     ))
     .expect("validated official release page");
+    let asset_url = |id| {
+        Url::parse(&format!("https://{API}/repos/{REPO}/releases/assets/{id}"))
+            .expect("validated official asset route")
+    };
+    let name = format!("Fio-{version}-Setup-x64.msi.sigstore.json");
+    let approval = r
+        .by_name(&name, MAX_APPROVAL)
+        .ok()
+        .filter(|proof| proof.id != asset.id)
+        .map(|proof| (asset_url(proof.id), proof.size));
     let candidate = ApiOffer {
         version: version.clone(),
         channel,
@@ -108,11 +118,8 @@ fn discover_public(
         commit: r.target_commitish.clone(),
         switch_track,
         page: url.clone(),
-        asset: Url::parse(&format!(
-            "https://{API}/repos/{REPO}/releases/assets/{}",
-            asset.id
-        ))
-        .expect("validated official asset route"),
+        asset: asset_url(asset.id),
+        approval,
         digest: asset.digest.clone(),
         bytes: asset.size,
     };
@@ -312,4 +319,46 @@ mod tests {
         );
         assert!(read(Channel::Nightly, "0.1.2", release("v0.1.3", true, vec![])).is_err());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn select_single_bounded_proof_asset_from_the_same_release() {
+    use serde_json::json;
+    let offer = |mut proofs: Vec<serde_json::Value>| {
+        proofs.push(
+            json!({"name":"Fio-0.1.4-Setup-x64.msi","id":40,"size":23_000_000,"state":"uploaded"}),
+        );
+        let row = json!({"tag_name":"v0.1.4","draft":false,"prerelease":false,"target_commitish":"0000000000000000000000000000000000000000","assets":proofs});
+        let Status::Available(available) = discover_public(Channel::Stable, "0.1.3", |_, _, _| {
+            Ok(row.to_string().into_bytes())
+        })
+        .unwrap() else {
+            panic!("official release page should remain discoverable")
+        };
+        available.candidate.approval
+    };
+    let receipt = |id, name: &str, bytes| {
+        json!({"name":name,"id":id,"size":bytes,"state":"uploaded",
+            "browser_download_url":"https://example.invalid"})
+    };
+    let name = "Fio-0.1.4-Setup-x64.msi.sigstore.json";
+    let (route, len) = offer(vec![receipt(41, name, 12_000)]).unwrap();
+    assert_eq!(
+        route.as_str(),
+        "https://api.github.com/repos/Nowalski/Fio/releases/assets/41"
+    );
+    assert_eq!(len, 12_000);
+    assert!(offer(vec![]).is_none());
+    assert!(offer(vec![receipt(40, name, 12_000)]).is_none());
+    assert!(offer(vec![receipt(41, name, 262_145)]).is_none());
+    assert!(
+        offer(vec![receipt(
+            41,
+            "Fio-0.1.3-Setup-x64.msi.sigstore.json",
+            12_000
+        )])
+        .is_none()
+    );
+    assert!(offer(vec![receipt(41, name, 12_000), receipt(42, name, 12_000)]).is_none());
 }

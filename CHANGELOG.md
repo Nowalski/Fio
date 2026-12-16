@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4 — reliable updater verification
+
+- Fetch the GitHub Actions approval as a dedicated release asset. GitHub's current attestation list no longer includes the inline proof Fio 0.1.3 expected.
+- Retain exact installer size, digest, project identity, update-track, and MSI product verification. In-app updates never run automatically.
+
 ## 0.1.3 — verified download and install
 
 - Installed Fio can download a newer verified MSI inside the app. Choose **Install and close Fio** to start the normal Windows setup after saving preferences and handling unsaved notes.

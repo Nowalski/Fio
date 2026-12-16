@@ -1,6 +1,6 @@
 # Fio Player · Windows quick start
 
-Install the Windows MSI, or extract every file in the [portable ZIP](https://github.com/Nowalski/Fio/releases/tag/v0.1.3) before running **FioPlayer.exe**. Keep the runtime libraries beside the executable. The MSI is not Authenticode-signed, and Fio never installs updates automatically. Fio itself needs no account, browser, or server for local playback. [Build from source](README.md#build-on-windows).
+Install the Windows MSI, or extract every file in the [portable ZIP](https://github.com/Nowalski/Fio/releases/tag/v0.1.4) before running **FioPlayer.exe**. Keep the runtime libraries beside the executable. The MSI is not Authenticode-signed, and Fio never installs updates automatically. Fio itself needs no account, browser, or server for local playback. [Build from source](README.md#build-on-windows).
 
 ### 15-second demo
 

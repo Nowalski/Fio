@@ -22,6 +22,7 @@ const API: &str = "api.github.com";
 const ASSET_EDGE: &str = "release-assets.githubusercontent.com";
 const MAX_RELEASE: u64 = 512 * 1024;
 const MAX_MANIFEST: u64 = 64 * 1024;
+const MAX_APPROVAL: u64 = 256 * 1024;
 const MAX_INSTALLER: u64 = 192 * 1024 * 1024;
 const NO_CHANNEL: &str = "No signed GitHub Releases feed is configured in this build.";
 
@@ -137,6 +138,7 @@ struct ApiOffer {
     switch_track: bool,
     page: Url,
     asset: Url,
+    approval: Option<(Url, u64)>,
     digest: Option<String>,
     bytes: u64,
 }

@@ -1,6 +1,6 @@
 //! Verify GitHub Actions' release-approval attestation before allowing a
 //! direct install. API digests are discovery hints, not authorization.
-use super::{ApiOffer, Channel, MAX_MANIFEST, Offer, Request, bytes, hex, now};
+use super::{ApiOffer, Channel, MAX_APPROVAL, Offer, Request, bytes, hex, now};
 use serde::Deserialize;
 use sigstore_verify::{
     VerificationPolicy, VerificationResult,
@@ -19,16 +19,6 @@ const REF: &str = "refs/heads/main";
 const WORKFLOW: &str =
     "https://github.com/Nowalski/Fio/.github/workflows/approve-windows-release.yml@refs/heads/main";
 const PREDICATE: &str = "https://github.com/Nowalski/Fio/attestations/windows-release/v1";
-const ATTESTATIONS_LIMIT: u64 = 4 * MAX_MANIFEST;
-
-#[derive(Deserialize)]
-struct Envelope {
-    attestations: Vec<Item>,
-}
-#[derive(Deserialize)]
-struct Item {
-    bundle: serde_json::Value,
-}
 #[derive(Deserialize)]
 struct Statement {
     #[serde(rename = "_type")]
@@ -106,6 +96,13 @@ fn verify_approval(bundle: &Bundle, digest: &str, expected: &Predicate) -> Optio
 }
 
 pub fn check(candidate: &ApiOffer) -> Option<Offer> {
+    check_with(candidate, bytes)
+}
+
+fn check_with(
+    candidate: &ApiOffer,
+    fetch: impl FnOnce(&Url, Request, u64) -> std::io::Result<Vec<u8>>,
+) -> Option<Offer> {
     let digest = candidate.digest.as_deref()?.strip_prefix("sha256:")?;
     let hash = hex::<32>(digest)?;
     if !digest
@@ -119,15 +116,18 @@ pub fn check(candidate: &ApiOffer) -> Option<Offer> {
     {
         return None;
     }
-    let route = Url::parse(&format!(
-        "https://api.github.com/repos/{REPO}/attestations/sha256:{digest}?per_page=8"
-    ))
-    .expect("fixed attestation endpoint");
-    let packet = bytes(&route, Request::Metadata, ATTESTATIONS_LIMIT).ok()?;
-    let env: Envelope = serde_json::from_slice(&packet).ok()?;
-    if env.attestations.len() > 8 {
+    // The 2026 GitHub attestation index omits inline bundles. Download the
+    // release's own bounded companion through the existing asset transport,
+    // which only accepts the fixed GitHub API and its single allowlisted CDN.
+    let (route, receipt_size) = candidate.approval.as_ref()?;
+    if !(1..=MAX_APPROVAL).contains(receipt_size) {
         return None;
     }
+    let packet = fetch(route, Request::Asset, MAX_APPROVAL).ok()?;
+    if packet.len() as u64 != *receipt_size {
+        return None;
+    }
+    let proof = Bundle::from_json(std::str::from_utf8(&packet).ok()?).ok()?;
     let name = format!("Fio-{}-Setup-x64.msi", candidate.version);
     let expected = Predicate {
         repository: REPO.into(),
@@ -140,27 +140,18 @@ pub fn check(candidate: &ApiOffer) -> Option<Offer> {
         asset: name,
         bytes: candidate.bytes,
     };
-    for item in env.attestations {
-        let proof = Bundle::from_json(&item.bundle.to_string()).ok();
-        if proof
-            .as_ref()
-            .and_then(|bundle| verify_approval(bundle, digest, &expected))
-            .is_some()
-        {
-            return Some(Offer {
-                version: candidate.version.clone(),
-                channel: candidate.channel,
-                switch_track: candidate.switch_track,
-                notes: "GitHub release approval verified.".into(),
-                page: candidate.page.clone(),
-                url: candidate.asset.clone(),
-                sha: hash,
-                bytes: candidate.bytes,
-                expires_unix: now().saturating_add(3600),
-            });
-        }
-    }
-    None
+    verify_approval(&proof, digest, &expected)?;
+    Some(Offer {
+        version: candidate.version.clone(),
+        channel: candidate.channel,
+        switch_track: candidate.switch_track,
+        notes: "GitHub release approval verified.".into(),
+        page: candidate.page.clone(),
+        url: candidate.asset.clone(),
+        sha: hash,
+        bytes: candidate.bytes,
+        expires_unix: now().saturating_add(3600),
+    })
 }
 
 #[cfg(test)]
@@ -249,7 +240,8 @@ mod tests {
             .iter()
             .map(|n| format!("{n:02x}"))
             .collect::<String>();
-        let bundle = Bundle::from_json(&fs::read_to_string(proof).unwrap()).unwrap();
+        let receipt = fs::read(proof).unwrap();
+        let bundle = Bundle::from_json(std::str::from_utf8(&receipt).unwrap()).unwrap();
         let expected = Predicate {
             repository: REPO.into(),
             repository_id: REPO_ID.into(),
@@ -264,6 +256,38 @@ mod tests {
         assert!(
             verify_approval(&bundle, &digest, &expected).is_some(),
             "official Fio MSI release approval did not verify"
+        );
+        let mut candidate = ApiOffer {
+            version: expected.version.clone(),
+            channel: expected.channel,
+            tag: expected.tag.clone(),
+            commit: expected.commit.clone(),
+            switch_track: false,
+            page: Url::parse("https://github.com/Nowalski/Fio/releases").unwrap(),
+            asset: Url::parse("https://api.github.com/repos/Nowalski/Fio/releases/assets/42")
+                .unwrap(),
+            approval: Some((
+                Url::parse("https://api.github.com/repos/Nowalski/Fio/releases/assets/43").unwrap(),
+                receipt.len() as u64,
+            )),
+            digest: Some(format!("sha256:{digest}")),
+            bytes: count,
+        };
+        let fetch = |url: &Url, kind: Request, limit: u64| {
+            assert_eq!(url.path(), "/repos/Nowalski/Fio/releases/assets/43");
+            assert!(matches!(kind, Request::Asset));
+            assert_eq!(limit, MAX_APPROVAL);
+            Ok(receipt.clone())
+        };
+        assert!(check_with(&candidate, fetch).is_some());
+        candidate.approval.as_mut().unwrap().1 += 1;
+        assert!(check_with(&candidate, fetch).is_none());
+        candidate.approval = None;
+        assert!(
+            check_with(&candidate, |_, _, _| panic!(
+                "no network for a missing approval"
+            ))
+            .is_none()
         );
         let mut changed = expected;
         changed.bytes += 1;
