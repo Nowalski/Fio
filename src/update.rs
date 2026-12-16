@@ -1,5 +1,7 @@
-//! Check GitHub Releases only on request. Treat discovery as untrusted:
-//! authenticate the selected track's manifest and verify MSI bytes.
+//! Check GitHub Releases only on request. Authenticate signed downloads;
+//! without an embedded key, only offer the official release page.
+#[path = "update_public.rs"]
+pub mod public;
 use crate::release_version::ReleaseVersion;
 use ring::{digest, signature};
 use serde::{Deserialize, Serialize};
@@ -344,6 +346,7 @@ fn utf16(s: &str) -> Vec<u16> {
 enum Transfer {
     Body(u64),
     Edge(Url),
+    Missing,
 }
 fn request(
     url: &Url,
@@ -438,6 +441,9 @@ fn request(
                 .map(Transfer::Edge)
                 .ok_or_else(|| io::Error::other("Unapproved GitHub asset redirect."));
         }
+        if status == 404 {
+            return Ok(Transfer::Missing);
+        }
         if status != 200 {
             return Err(io::Error::other(
                 "The published release could not be fetched.",
@@ -486,9 +492,14 @@ fn get(
         &mut store,
     )? {
         Transfer::Body(n) => Ok(n),
+        Transfer::Missing => Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "Release not found.",
+        )),
         Transfer::Edge(other) => match request(&other, null(), false, limit, deadline, &mut store)?
         {
             Transfer::Body(n) => Ok(n),
+            Transfer::Missing => Err(io::Error::new(io::ErrorKind::NotFound, "Asset not found.")),
             Transfer::Edge(_) => Err(io::Error::other("Nested asset redirect refused.")),
         },
     }
@@ -525,8 +536,16 @@ fn discover(
     let m = signed_manifest(&data, feed, channel, time)?;
     select(feed, &release, m, installed)
 }
-pub fn check(channel: Channel) -> Result<Option<Offer>, &'static str> {
-    discover(&config()?, channel, env!("FIO_BUILD_VERSION"), now(), bytes)
+pub enum Check {
+    Signed(Option<Offer>),
+    Public(public::Status),
+}
+pub fn check(channel: Channel) -> Result<Check, &'static str> {
+    if configured() {
+        discover(&config()?, channel, env!("FIO_BUILD_VERSION"), now(), bytes).map(Check::Signed)
+    } else {
+        public::check(channel).map(Check::Public)
+    }
 }
 fn payload_matches(offer: &Offer, bytes: u64, digest: &digest::Digest) -> bool {
     bytes == offer.bytes && digest.as_ref() == offer.sha

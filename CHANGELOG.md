@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 — update checks and installer shortcut
+
+- **More → Check for updates** checks the selected track on the official GitHub repository and can open a newer release page. It never downloads or runs an unsigned installer.
+- Updating from 0.1.1 requires one manual download. This release does not enable automatic updates. Stable and Nightly preferences are separate from what is installed, and no check runs in private mode.
+- The Windows installer adds an optional per-user Desktop shortcut, selected by default. The existing Start Menu entry and portable workflow are unchanged.
+
 ## 0.1.1 — first Windows release
 
 - Bundled Windows x64 playback with a per-user MSI and a portable ZIP.

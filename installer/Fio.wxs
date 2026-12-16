@@ -9,6 +9,14 @@
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Icon Id="FioAppIcon" SourceFile="$(FioIcon)" />
     <Property Id="ARPPRODUCTICON" Value="FioAppIcon" />
+    <Property Id="FIO_EXISTING_DESKTOP_SHORTCUT" Secure="yes">
+      <DirectorySearch Id="SearchCurrentUserDesktop" Path="[DesktopFolder]" Depth="0">
+        <FileSearch Id="ExistingFioDesktopLink" Name="$(InstallName).lnk" />
+      </DirectorySearch>
+    </Property>
+    <Property Id="FIO_OWNS_DESKTOP_SHORTCUT" Secure="yes">
+      <RegistrySearch Id="FindOwnedFioDesktopLink" Root="HKCU" Key="$(InstallerKey)" Name="DesktopShortcut" Type="raw" />
+    </Property>
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">
         <Directory Id="INSTALLFOLDER" Name="$(InstallName)" />
@@ -22,14 +30,29 @@
                        Value="1" Type="integer" KeyPath="yes" />
       </Component>
     </StandardDirectory>
-    <Feature Id="Player" Title="Fio Player" Level="1">
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="FioDesktopShortcut" Guid="*"
+                 Condition="NOT FIO_LOCAL_QA AND (NOT FIO_EXISTING_DESKTOP_SHORTCUT OR FIO_OWNS_DESKTOP_SHORTCUT)">
+        <Shortcut Id="FioDesktopLink" Name="$(InstallName)" Description="Open Fio Player."
+                  Target="[INSTALLFOLDER]FioPlayer.exe" WorkingDirectory="INSTALLFOLDER" Icon="FioAppIcon" />
+        <RegistryValue Root="HKCU" Key="$(InstallerKey)" Name="DesktopShortcut"
+                       Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Player" Title="Fio Player" Description="Fio Player and its playback runtime."
+             Level="1" AllowAbsent="no" AllowAdvertise="no" Display="expand" ConfigurableDirectory="INSTALLFOLDER">
       <ComponentGroupRef Id="Files" />
       <ComponentRef Id="FioStartMenu" />
+      <Feature Id="DesktopShortcut" Title="Desktop shortcut"
+               Description="Create a Fio Player shortcut on your Desktop. This is optional."
+               Level="1" AllowAdvertise="no">
+        <ComponentRef Id="FioDesktopShortcut" />
+      </Feature>
     </Feature>
     <WixVariable Id="WixUILicenseRtf" Value="$(LicenseRTF)" />
     <WixVariable Id="WixUIBannerBmp" Value="$(Banner)" />
     <WixVariable Id="WixUIDialogBmp" Value="$(Dialog)" />
-    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <ui:WixUI Id="WixUI_FeatureTree" />
     <ComponentGroup Id="Files" Directory="INSTALLFOLDER">
       <Files Include="$(Payload)\*" />
     </ComponentGroup>

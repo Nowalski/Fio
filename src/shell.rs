@@ -201,7 +201,7 @@ const TIMER_CLOSE: usize = 2;
 const TIMER_HUD: usize = 3;
 const TIMER_NATIVE_TRANSPORT: usize = 4;
 enum UpdateReply {
-    Checked(Result<Option<crate::update::Offer>, &'static str>),
+    Checked(Result<crate::update::Check, &'static str>),
     Downloaded(Result<PathBuf, &'static str>),
 }
 struct App {
@@ -246,6 +246,7 @@ struct App {
     taskbar_created: u32,
     update_task: Option<Receiver<UpdateReply>>,
     update_offer: Option<crate::update::Offer>,
+    update_page: Option<crate::update::public::ReleasePage>,
     update_message: String,
     update_downloaded: bool,
     journal: Journal,
@@ -289,6 +290,7 @@ impl App {
         }
         self.settings.update_channel = channel;
         self.update_offer = None;
+        self.update_page = None;
         self.update_message.clear();
         self.update_downloaded = false;
         if !self.private && self.settings.write().is_err() {
@@ -301,6 +303,7 @@ impl App {
         let channel = self.settings.update_channel;
         if self.update_task.is_some()
             || self.closing
+            || self.private
             || offer.as_ref().is_some_and(|o| o.channel != channel)
         {
             return;
@@ -311,6 +314,8 @@ impl App {
             "Downloading the signed update…".into()
         } else {
             self.update_offer = None;
+            self.update_page = None;
+            self.update_downloaded = false;
             format!("Checking GitHub Releases for {} builds…", channel.label())
         };
         self.layout();

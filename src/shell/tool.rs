@@ -190,13 +190,7 @@ impl Drawer {
             Self::Licenses => ABOUT_LICENSE,
             Self::ReviewExit => REVIEW_KEEP,
             Self::Network => URL_FIELD,
-            Self::Updates => {
-                if crate::update::configured() {
-                    UPDATE_CHECK_BUTTON
-                } else {
-                    UPDATE_TRACK_STABLE
-                }
-            }
+            Self::Updates => UPDATE_CHECK_BUTTON,
             Self::Shortcuts => SHORTCUT_LIST,
             Self::Picture => PICTURE_ORIGINAL,
             Self::Sound => VOLUME_SLIDER,
@@ -542,7 +536,12 @@ impl App {
             self.tool_badges();
             ShowWindow(hwnd, SW_SHOW);
             SetActiveWindow(hwnd);
-            let desired = self.ctrl(next.focus());
+            let focus = if next == Drawer::Updates && self.private {
+                UPDATE_TRACK_STABLE
+            } else {
+                next.focus()
+            };
+            let desired = self.ctrl(focus);
             if !desired.is_null() && IsWindowEnabled(desired) != 0 && IsWindowVisible(desired) != 0
             {
                 SetFocus(desired);
@@ -1088,7 +1087,17 @@ impl App {
                 }
                 Drawer::Updates => {
                     use crate::update::Channel;
+                    // Also expose the outcome through the native window caption.
+                    // The title stays short on screen; assistive tools can read it.
                     let idle = self.update_task.is_none();
+                    let caption = if self.update_message.is_empty() {
+                        "Updates · Fio".into()
+                    } else {
+                        format!("Updates · Fio: {}", self.update_message)
+                    };
+                    if text(self.tool.hwnd) != caption {
+                        SetWindowTextW(self.tool.hwnd, wide(&caption).as_ptr());
+                    }
                     let split = (a - 8) / 2;
                     for (id, channel, xx, ww) in [
                         (UPDATE_TRACK_STABLE, Channel::Stable, x, split),
@@ -1109,16 +1118,15 @@ impl App {
                         );
                         put(id, xx, 142, ww, 35, idle);
                     }
-                    let online = crate::update::configured();
                     self.name(
                         UPDATE_CHECK_BUTTON,
-                        if online {
-                            "Check for updates"
+                        if self.private {
+                            "Disabled in private mode"
                         } else {
-                            "No signed update channel configured"
+                            "Check for updates"
                         },
                     );
-                    put(UPDATE_CHECK_BUTTON, x, 220, a, 37, online && idle);
+                    put(UPDATE_CHECK_BUTTON, x, 220, a, 37, !self.private && idle);
                     if let Some(offer) = &self.update_offer {
                         self.name(
                             UPDATE_DOWNLOAD,
@@ -1128,6 +1136,9 @@ impl App {
                                 "Download verified installer".into()
                             },
                         );
+                        put(UPDATE_DOWNLOAD, x, y, a, 34, idle);
+                    } else if self.update_page.is_some() {
+                        self.name(UPDATE_DOWNLOAD, "Open release on GitHub");
                         put(UPDATE_DOWNLOAD, x, y, a, 34, idle);
                     } else if self.update_downloaded {
                         put(UPDATE_FOLDER, x, y, a, 34, true);
@@ -1430,7 +1441,7 @@ impl App {
                     if crate::update::configured() {
                         "Release checks are manual. Nothing installs itself."
                     } else {
-                        "No signed update feed is configured. Install newer builds manually."
+                        "Check for updates here. Install newer versions from GitHub."
                     },
                 );
             }
@@ -1499,14 +1510,17 @@ impl App {
                 );
                 let line = if !self.update_message.is_empty() {
                     &self.update_message
-                } else if !crate::update::configured() {
-                    "This private build will not contact a release server."
-                } else if self.settings.update_channel != Channel::installed() {
-                    "Switch tracks without replacing the player you have open."
-                } else {
+                } else if self.private {
+                    "Fio won't check for updates in a private session."
+                } else if crate::update::configured() {
                     "Fio checks only when asked and never installs automatically."
+                } else {
+                    "Checks GitHub only when you ask. Downloads and installation happen separately."
                 };
-                let max = if self.update_offer.is_some() || self.update_downloaded {
+                let max = if self.update_offer.is_some()
+                    || self.update_page.is_some()
+                    || self.update_downloaded
+                {
                     (h - 330) / 19
                 } else {
                     (h - 281) / 19

@@ -241,6 +241,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         taskbar_created: RegisterWindowMessageW(w!("TaskbarButtonCreated")),
         update_task: None,
         update_offer: None,
+        update_page: None,
         update_message: String::new(),
         update_downloaded: false,
         journal: Journal::default(),
@@ -788,8 +789,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 if a.closing {
                     return;
                 }
+                use crate::update::{self, Check};
                 match result {
-                    UpdateReply::Checked(Ok(Some(offer))) => {
+                    UpdateReply::Checked(Ok(Check::Signed(Some(offer)))) => {
                         if offer.channel != a.settings.update_channel {
                             return;
                         }
@@ -806,9 +808,39 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                         };
                         a.update_offer = Some(offer);
                     }
-                    UpdateReply::Checked(Ok(None)) => {
+                    UpdateReply::Checked(Ok(Check::Public(update::public::Status::Available(
+                        page,
+                    )))) => {
+                        if page.channel != a.settings.update_channel {
+                            return;
+                        }
+                        a.update_message = if page.switch_track {
+                            format!(
+                                "{} {} is available. It is a separate track. Open GitHub to review it.",
+                                page.channel.label(),
+                                page.version
+                            )
+                        } else {
+                            format!(
+                                "Fio {} is available. Open GitHub for the notes and manual download.",
+                                page.version
+                            )
+                        };
+                        a.update_page = Some(page);
+                    }
+                    UpdateReply::Checked(Ok(Check::Public(
+                        update::public::Status::NotPublished,
+                    ))) => {
                         a.update_message = format!(
-                            "You're already on this track's latest {} build.",
+                            "No {} Windows build is published yet.",
+                            a.settings.update_channel.label()
+                        );
+                    }
+                    UpdateReply::Checked(Ok(
+                        Check::Signed(None) | Check::Public(update::public::Status::Current),
+                    )) => {
+                        a.update_message = format!(
+                            "No newer {} build on GitHub.",
                             a.settings.update_channel.label()
                         );
                     }

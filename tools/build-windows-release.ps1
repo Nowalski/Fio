@@ -26,8 +26,17 @@ $channel=$env:FIO_NIGHTLY_BUILD
 $feed=$env:FIO_GITHUB_RELEASE_REPO
 $key=$env:FIO_UPDATE_PUBLIC_KEY_HEX
 try {
-    if((Get-FileHash -LiteralPath 'runtime\win64\sources.json').Hash -ne $manifest.source_lock_sha256){
-        throw 'Runtime receipt does not match the frozen source lock.'
+    $lock='runtime\win64\sources.json'
+    if((Get-FileHash -LiteralPath $lock).Hash -ne $manifest.source_lock_sha256){
+        # Older matching runtimes may record a CRLF checkout. Require its exact
+        # hash and exact text after newline normalization, never looser JSON.
+        $original=Join-Path $runtime 'config\source-lock-as-built.json'
+        if(!(Test-Path -LiteralPath $original -PathType Leaf) -or
+           (Get-FileHash -LiteralPath $original).Hash -ne $manifest.source_lock_sha256 -or
+           [IO.File]::ReadAllText($original).Replace("`r`n","`n") -cne
+             [IO.File]::ReadAllText((Resolve-Path -LiteralPath $lock).Path).Replace("`r`n","`n")){
+            throw 'Runtime receipt does not match the frozen source lock.'
+        }
     }
     foreach($name in $manifest.files.Keys){
         if($name -cnotmatch '^[a-z0-9][a-z0-9+_.-]*\.dll$') {throw "Invalid DLL name $name"}

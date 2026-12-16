@@ -395,12 +395,7 @@ impl App {
                 normal(PREFERENCES, "Preferences\tCtrl+,"),
                 (
                     CHECK_UPDATES,
-                    if crate::update::configured() {
-                        "Check for updates…"
-                    } else {
-                        "Updates · private preview"
-                    }
-                    .into(),
+                    "Check for updates…".into(),
                     self.update_task.is_none(),
                     false,
                 ),
@@ -650,10 +645,27 @@ impl App {
                 CHECK_UPDATES => self.open_tool(Drawer::Updates),
                 UPDATE_TRACK_STABLE => self.select_update_channel(crate::update::Channel::Stable),
                 UPDATE_TRACK_NIGHTLY => self.select_update_channel(crate::update::Channel::Nightly),
-                UPDATE_CHECK_BUTTON if crate::update::configured() => self.update_job(None),
-                UPDATE_DOWNLOAD => {
+                UPDATE_CHECK_BUTTON => self.update_job(None),
+                UPDATE_DOWNLOAD if !self.private && self.update_task.is_none() => {
                     if let Some(offer) = self.update_offer.clone() {
                         self.update_job(Some(offer));
+                    } else if let Some(page) = self
+                        .update_page
+                        .as_ref()
+                        .filter(|p| p.channel == self.settings.update_channel)
+                    {
+                        let result = ShellExecuteW(
+                            self.hwnd,
+                            w!("open"),
+                            wide(page.url()).as_ptr(),
+                            null(),
+                            null(),
+                            SW_SHOWNORMAL,
+                        );
+                        if (result as isize) <= 32 {
+                            self.update_message = "Could not open your browser. Visit github.com/Nowalski/Fio/releases.".into();
+                            self.layout_tool();
+                        }
                     }
                 }
                 UPDATE_FOLDER if self.update_downloaded => self.action(EXPORT_FOLDER),

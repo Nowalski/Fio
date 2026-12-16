@@ -1,6 +1,6 @@
 # Generates an archive of the app and exact already obtained source inputs.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$RuntimeRoot,[string]$Version='0.1.1')
+param([Parameter(Mandatory=$true)][string]$RuntimeRoot,[string]$Version='0.1.2')
 $ErrorActionPreference='Stop'
 if($Version -notmatch '^\d+\.\d+\.\d+$'){throw 'Unexpected version'}
 $runtime=(Resolve-Path -LiteralPath $RuntimeRoot).Path
@@ -38,6 +38,10 @@ $config=Join-Path $runtime 'config'
 foreach($n in @('config.h','config_components.h','config.mak','config.log','container-packages.txt',
     'windows-compiler.txt','cross.ini','ffmpeg-pgp.txt','runtime-imports.json','THIRD-PARTY-LICENSES.txt')){
     Copy-Item -LiteralPath (Join-Path $config $n) -Destination (Join-Path $record.FullName $n)
+}
+$original=Join-Path $config 'source-lock-as-built.json'
+if(Test-Path -LiteralPath $original -PathType Leaf){
+    Copy-Item -LiteralPath $original -Destination (Join-Path $record.FullName 'source-lock-as-built.json')
 }
 foreach($meta in (Get-ChildItem -LiteralPath $config -File -Filter '*-options.json')){
     Copy-Item -LiteralPath $meta.FullName -Destination (Join-Path $record.FullName $meta.Name)
