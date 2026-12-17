@@ -106,5 +106,29 @@
     "file": "lcms2-2.18.tar.gz",
     "url": "https://codeload.github.com/mm2/Little-CMS/tar.gz/refs/tags/lcms2.18",
     "sha256": "4f52a4459a93ac02b88e49b04dc0679e52fc92d36d3b722e5a1a44dbe8118236"
+  },
+  {
+    "name": "jpegxl",
+    "file": "libjxl-0.13.0.tar.gz",
+    "url": "https://codeload.github.com/libjxl/libjxl/tar.gz/5a7da83447212fe4900fc29ce97430b881caa67e",
+    "sha256": "a914d80c4da5ad453e3c8232486298bec0442bf8a16ff855a2d3c7936125c0ea"
+  },
+  {
+    "name": "brotli",
+    "file": "brotli-db24a98.tar.gz",
+    "url": "https://codeload.github.com/google/brotli/tar.gz/db24a98aed38a16de78cc05ca15cdd8dc2a0d92d",
+    "sha256": "113b9685dfc14dd2f3360d077283266eec2fbdfb0fe3e5600f11be151da0d68e"
+  },
+  {
+    "name": "highway",
+    "file": "highway-457c891.tar.gz",
+    "url": "https://codeload.github.com/google/highway/tar.gz/457c891775a7397bdb0376bb1031e6e027af1c48",
+    "sha256": "5124b0501c98d9930dbb065bfa1a5bbbd59ce0f12facb7e1e33aaef01a5f1f1a"
+  },
+  {
+    "name": "skcms",
+    "file": "skcms-96d9171.tar.gz",
+    "url": "https://codeload.github.com/google/skcms/tar.gz/96d9171c94b937a1b5f0293de7309ac16311b722",
+    "sha256": "9bb4b5bba0b7c04f6c2bce9ff713d61e23c9a20c4945161ae16290498ad74627"
   }
 ]

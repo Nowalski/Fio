@@ -35,3 +35,18 @@ Building the Windows EXE needs the MSVC Rust toolchain and Windows SDK. Install 
 ## Runtime scope
 
 This build enables native Direct3D 11 and WASAPI, DirectWrite subtitles, dav1d 1.5.5, zlib and Schannel for direct HTTPS. FFmpeg is built with GPL version 3 enabled, `--disable-nonfree` and `--disable-libzvbi`. It does not add optical disc navigation or arbitrary web sites, and no nonfree codec pack or third-party DLL fetch happens in the application.
+
+JPEG XL still-image decoding adds a pinned libjxl 0.13.0 plus its exact Brotli,
+Highway and skcms upstream revisions. The offline build refuses network
+provisioning and keeps the rest of the Windows runtime flags, notably
+`--disable-nonfree` and `--disable-libzvbi`. The full-file animation demuxer
+and FFmpeg's JPEG XL encoders are disabled deliberately. Check the exact
+runtime receipt and corresponding source asset rather than inferring
+support from accepted file extensions. The collector writes the sanitized
+effective Windows CMake profile and compiler identity to
+`config/jpegxl-config.json`, and binds its SHA-256 to the linked-runtime
+receipt. Both package builders reject missing or changed records when the
+JPEG XL decoder is enabled. Repair an older staged runtime by collecting
+again from its exact offline build volume into a fresh staging directory.
+The corresponding-source archive carries this record, not CMake's
+path-bearing internal cache.

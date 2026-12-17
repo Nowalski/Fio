@@ -1,0 +1,86 @@
+{
+  "notice_files": [
+    "COPYING",
+    "COPYING_CCBYSA3",
+    "COPYING_LGPL"
+  ],
+  "schema": "fio-adwaita-transport-source-v1",
+  "source_commit": "e21c99b08ffa895e5b3a1d15366b5edf504aa52f",
+  "source_sha256": "ba561cf3c96305a47179fa5605856ad695c9238ea07f7093aebd9ba80c4e323b",
+  "status": "source-symbol-inventory-no-PNG-artifacts",
+  "symbols": {
+    "audio-volume-high-symbolic": {
+      "sha256": "8947877f8c3f7bf56ad9afec94f04dff0ef211eedaa87da1a964765f55c7c657",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/status/audio-volume-high-symbolic.svg"
+    },
+    "audio-volume-low-symbolic": {
+      "sha256": "634d046b349eb9b296aa0e1f15177808c445c75475b8a10eada9977c42d3fc88",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/status/audio-volume-low-symbolic.svg"
+    },
+    "audio-volume-muted-symbolic": {
+      "sha256": "1bdd8feed993a909ba1120f51726cb9a89879251b8bbb49fedf4bf2899ad4a1a",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/status/audio-volume-muted-symbolic.svg"
+    },
+    "audio-volume-overamplified-symbolic": {
+      "sha256": "18e3bd6bf69c37bfd91b08f4187d72605e15ab1149c7d752689ce7015972cb6e",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/status/audio-volume-overamplified-symbolic.svg"
+    },
+    "bookmark-new-symbolic": {
+      "sha256": "46bd63ebd0f80efbef17f3c909541dbefd554ad901c09fdaeebc2e5f93f74f0e",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/actions/bookmark-new-symbolic.svg"
+    },
+    "media-playback-pause-symbolic": {
+      "sha256": "ff0cf56493870695b4df5b966a68f9d96cb06e0463cb8c970a18bad7354b0037",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/actions/media-playback-pause-symbolic.svg"
+    },
+    "media-playback-start-symbolic": {
+      "sha256": "8d666d1e178f927ee2081b736f6d2652e3b4da035ad1a7309d4e720184358346",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/actions/media-playback-start-symbolic.svg"
+    },
+    "media-playlist-repeat-symbolic": {
+      "sha256": "3701db9e1aef8c966d5bedca2265029fa1e758748eb730017c38421a65f569e2",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/status/media-playlist-repeat-symbolic.svg"
+    },
+    "media-seek-backward-symbolic": {
+      "sha256": "87263e2b17e21094cd28d20b9d21bd16b84f3c47d4bc92289e29e3e2cefea203",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/actions/media-seek-backward-symbolic.svg"
+    },
+    "media-seek-forward-symbolic": {
+      "sha256": "49044aa05b6b73023e0e46bc708f9d87adb5e0198b7677f37f4123f286b1bd40",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/actions/media-seek-forward-symbolic.svg"
+    },
+    "media-skip-backward-symbolic": {
+      "sha256": "23909142ccec9287fb1508d4ff59d9dbcf3cc08be896cd166965638eab2ad8f9",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/actions/media-skip-backward-symbolic.svg"
+    },
+    "media-skip-forward-symbolic": {
+      "sha256": "ababb26d994eb8be939979dba60b9dae72176a687907c386c29ba1c978ae13d2",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/actions/media-skip-forward-symbolic.svg"
+    },
+    "media-view-subtitles-symbolic": {
+      "sha256": "b5b1a19e4c560df262b192f32d44b174427463868be54d6de0ed6dea37127b64",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/actions/media-view-subtitles-symbolic.svg"
+    },
+    "network-server-symbolic": {
+      "sha256": "c83bd8407f2a386ec1062b7ac08f7ed842550686c4f295a8a8b06cd88aef0c46",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/places/network-server-symbolic.svg"
+    },
+    "open-menu-symbolic": {
+      "sha256": "577df7dc6c9bd58c70316b34c3a14ad7ad6de1ba86a7905d409d611ccd081835",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/actions/open-menu-symbolic.svg"
+    },
+    "view-fullscreen-symbolic": {
+      "sha256": "a632edf115e2a682ac35ef02aab03561c8ac885af5522d4858246086defe7bf2",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/actions/view-fullscreen-symbolic.svg"
+    },
+    "view-list-symbolic": {
+      "sha256": "1dd38e3a29a6964fd118a47b8b34f2562ecfd19da205b34b2662b80c5a372a8b",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/actions/view-list-symbolic.svg"
+    },
+    "view-restore-symbolic": {
+      "sha256": "5939be1f621d8147c1c4d79c4f74b67f3d7855c79be10d75ab199e2ea5fb0df1",
+      "source": "adwaita-icon-theme-51.0/Adwaita/symbolic/actions/view-restore-symbolic.svg"
+    }
+  },
+  "upstream": "https://download.gnome.org/sources/adwaita-icon-theme/51/adwaita-icon-theme-51.0.tar.xz"
+}

@@ -20,7 +20,7 @@ impl ReleasePage {
 }
 
 pub enum Status {
-    Available(ReleasePage),
+    Available(Box<ReleasePage>),
     Current,
     NotPublished,
 }
@@ -123,13 +123,13 @@ fn discover_public(
         digest: asset.digest.clone(),
         bytes: asset.size,
     };
-    Ok(Status::Available(ReleasePage {
+    Ok(Status::Available(Box::new(ReleasePage {
         version,
         channel,
         switch_track,
         url,
         candidate,
-    }))
+    })))
 }
 
 pub fn check(channel: Channel) -> Result<Status, &'static str> {

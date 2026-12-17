@@ -1,325 +1,1024 @@
-//! First Linux desktop lane: a resizable X11/XWayland window with the same
-//! local admission and libmpv client API as Windows. No distro-global changes.
+//! Desktop player for GTK platforms. Input, GL ownership and all application
+//! state stay on this thread. Media discovery and image decoding are isolated.
+mod ffi;
+mod model;
+mod render;
+mod ui;
+
 use crate::{
-    media,
-    mpv::{Api, Player},
+    caption_style::Color,
+    media::{self, Source},
+    mpv::{Api, EndFile, Player, StartFile},
 };
+use model::{Info, clock, file_title};
+use render::{REDRAW, Surface};
 use std::{
-    ffi::{CString, c_char, c_int, c_long, c_uint, c_ulong, c_void},
+    env, fs,
     path::{Path, PathBuf},
-    ptr::null,
-    thread,
+    ptr::null_mut,
+    sync::{atomic::Ordering, mpsc},
     time::{Duration, Instant},
 };
-type Display = c_void;
-type Xid = c_ulong;
-const TOP: i32 = 36;
-const BOTTOM: i32 = 30;
+use ui::{Action, Ui};
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Key {
-    kind: c_int,
-    serial: Xid,
-    send: c_int,
-    display: *mut Display,
-    window: Xid,
-    root: Xid,
-    subwindow: Xid,
-    time: Xid,
-    x: c_int,
-    y: c_int,
-    rx: c_int,
-    ry: c_int,
-    state: c_uint,
-    code: c_uint,
-    screen: c_int,
+const SPEED: &[&str] = &["0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0"];
+const ASPECT: &[&str] = &["-1", "16:9", "4:3", "2.39:1", "1:1", "9:16"];
+struct Scan {
+    append: bool,
+    files: Vec<PathBuf>,
+    skipped: usize,
 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Resize {
-    kind: c_int,
-    serial: Xid,
-    send: c_int,
-    display: *mut Display,
-    event: Xid,
-    window: Xid,
-    x: c_int,
-    y: c_int,
-    width: c_int,
-    height: c_int,
-    border: c_int,
-    above: Xid,
-    override_redirect: c_int,
+struct Desktop {
+    // Declaration order matters: unhook the render callbacks and release the
+    // context before the player and GTK widgets that provide its GL context.
+    surface: Surface,
+    player: Player,
+    ui: Ui,
+    private: bool,
+    queue: Vec<PathBuf>,
+    current: Option<usize>,
+    source: Option<Source>,
+    pending: Option<mpsc::Receiver<Scan>>,
+    target: Option<i64>,
+    playback: Option<i64>,
+    loaded: bool,
+    tracks: Info,
+    position: f64,
+    duration: f64,
+    live: bool,
+    ended: bool,
+    mark_file: Option<PathBuf>,
+    marks: Vec<u64>,
+    intro: Option<f64>,
+    render_error: bool,
+    repeat: bool,
+    fullscreen: bool,
+    paused: bool,
+    muted: bool,
+    volume: f64,
+    size: f64,
+    subpos: f64,
+    caption_color: Color,
+    toast_until: Option<Instant>,
+    last_motion: Instant,
+    last_clock: Instant,
 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Client {
-    kind: c_int,
-    serial: Xid,
-    send: c_int,
-    display: *mut Display,
-    window: Xid,
-    message: Xid,
-    format: c_int,
-    data: [c_long; 5],
-}
-#[repr(C)]
-union Event {
-    kind: c_int,
-    key: Key,
-    resize: Resize,
-    client: Client,
-    pad: [c_long; 24],
-}
-#[link(name = "X11")]
-unsafe extern "C" {
-    fn XOpenDisplay(name: *const c_char) -> *mut Display;
-    fn XDefaultRootWindow(display: *mut Display) -> Xid;
-    fn XCloseDisplay(display: *mut Display) -> c_int;
-    fn XCreateSimpleWindow(
-        display: *mut Display,
-        parent: Xid,
-        x: c_int,
-        y: c_int,
-        width: c_uint,
-        height: c_uint,
-        border: c_uint,
-        edge: Xid,
-        bg: Xid,
-    ) -> Xid;
-    fn XStoreName(display: *mut Display, win: Xid, name: *const c_char) -> c_int;
-    fn XInternAtom(display: *mut Display, name: *const c_char, only_if_exists: c_int) -> Xid;
-    fn XSetWMProtocols(display: *mut Display, win: Xid, atom: *mut Xid, count: c_int) -> c_int;
-    fn XSelectInput(display: *mut Display, win: Xid, events: c_long) -> c_int;
-    fn XMapWindow(display: *mut Display, win: Xid) -> c_int;
-    fn XDestroyWindow(display: *mut Display, win: Xid) -> c_int;
-    fn XResizeWindow(display: *mut Display, win: Xid, width: c_uint, height: c_uint) -> c_int;
-    fn XSync(display: *mut Display, discard: c_int) -> c_int;
-    fn XPending(display: *mut Display) -> c_int;
-    fn XNextEvent(display: *mut Display, event: *mut Event) -> c_int;
-    fn XLookupKeysym(key: *mut Key, index: c_int) -> Xid;
-    fn XDefaultGC(display: *mut Display, screen: c_int) -> *mut c_void;
-    fn XDefaultScreen(display: *mut Display) -> c_int;
-    fn XSetForeground(display: *mut Display, gc: *mut c_void, foreground: Xid) -> c_int;
-    fn XDrawString(
-        display: *mut Display,
-        win: Xid,
-        gc: *mut c_void,
-        x: c_int,
-        y: c_int,
-        chars: *const c_char,
-        len: c_int,
-    ) -> c_int;
-    fn XGetImage(
-        display: *mut Display,
-        win: Xid,
-        x: c_int,
-        y: c_int,
-        width: c_uint,
-        height: c_uint,
-        planes: Xid,
-        format: c_int,
-    ) -> *mut c_void;
-    fn XGetPixel(image: *mut c_void, x: c_int, y: c_int) -> Xid;
-    fn XDestroyImage(image: *mut c_void) -> c_int;
-}
-
-struct Window {
-    display: *mut Display,
-    parent: Xid,
-    video: Xid,
-    close: Xid,
-    height: i32,
-}
-impl Window {
-    fn new(name: &str) -> Result<Self, String> {
-        let title = CString::new(name).map_err(|_| "Invalid window title")?;
-        // SAFETY: all Xlib handles stay on this thread, with the display
-        // outliving children and GC use. libmpv owns a separate X connection.
-        unsafe {
-            let display = XOpenDisplay(null());
-            if display.is_null() {
-                return Err("Fio Linux preview needs an X11 or XWayland display.".into());
-            }
-            let root = XDefaultRootWindow(display);
-            let parent = XCreateSimpleWindow(display, root, 30, 30, 960, 606, 0, 0, 0x121a25);
-            let video = XCreateSimpleWindow(display, parent, 0, TOP, 960, 540, 0, 0, 0x06080c);
-            let mut close = XInternAtom(display, c"WM_DELETE_WINDOW".as_ptr(), 0);
-            XStoreName(display, parent, title.as_ptr());
-            XSetWMProtocols(display, parent, &mut close, 1);
-            XSelectInput(display, parent, 1 | (1 << 15) | (1 << 17));
-            XMapWindow(display, video);
-            XMapWindow(display, parent);
-            XSync(display, 0);
-            Ok(Self {
-                display,
-                parent,
-                video,
-                close,
-                height: 606,
-            })
-        }
+fn api() -> Result<std::sync::Arc<Api>, String> {
+    let api = Api::load()?;
+    let v = unsafe { (api.mpv_client_api_version)() };
+    if v >> 16 != 2 || v & 0xffff < 3 {
+        return Err("Fio requires libmpv 0.38 or newer (client API 2.3+).".into());
     }
-    fn labels(&self) {
-        unsafe {
-            let gc = XDefaultGC(self.display, XDefaultScreen(self.display));
-            XSetForeground(self.display, gc, 0x83eed5);
-            let top = b"FIO   /   LINUX X11 PREVIEW";
-            let foot = b"Space Play/Pause   Left/Right Seek   ,/. Frame step   Esc Close";
-            XDrawString(
-                self.display,
-                self.parent,
-                gc,
-                14,
-                24,
-                top.as_ptr().cast(),
-                top.len() as c_int,
-            );
-            XDrawString(
-                self.display,
-                self.parent,
-                gc,
-                14,
-                self.height - 10,
-                foot.as_ptr().cast(),
-                foot.len() as c_int,
-            );
-        }
-    }
-    fn displayed_marker(&self) -> Option<u32> {
-        // Fixture geometry: 640x360 marker picture fills the fixed 960x540
-        // child in the synthetic --probe run. Sample actual X11 pixels.
-        unsafe {
-            XSync(self.display, 0);
-            let image = XGetImage(self.display, self.video, 0, 0, 960, 540, Xid::MAX, 2);
-            if image.is_null() {
-                return None;
-            }
-            let mut id = 0;
-            for i in 0..10 {
-                let px = XGetPixel(image, (68 + i * 55) * 3 / 2, 327 * 3 / 2);
-                if px & 0xff >= 128 {
-                    id |= 1 << i;
-                }
-            }
-            XDestroyImage(image);
-            Some(id)
-        }
-    }
-}
-impl Drop for Window {
-    fn drop(&mut self) {
-        unsafe {
-            XDestroyWindow(self.display, self.parent);
-            XCloseDisplay(self.display);
-        }
-    }
-}
-
-fn wait(player: &Player, what: &str, good: impl Fn() -> bool) -> Result<(), String> {
-    let by = Instant::now() + Duration::from_secs(7);
-    while Instant::now() < by {
-        if good() {
-            return Ok(());
-        }
-        let event = unsafe { &*(player.api.mpv_wait_event)(player.raw, 0.025) };
-        if event.id == 1 {
-            break;
-        }
-    }
-    Err(format!("Linux preview did not reach {what}."))
-}
-fn probe(window: &Window, player: &Player) -> Result<(), String> {
-    wait(player, "initial video", || {
-        player.number("duration").unwrap_or_default() > 5.
-    })?;
-    player.command(&["seek", "3.040", "absolute+exact"])?;
-    wait(player, "frame 76", || {
-        (player.number("time-pos").unwrap_or_default() - 3.040).abs() < 0.0001
-            && window.displayed_marker() == Some(76)
-    })?;
-    player.command(&["frame-step"])?;
-    wait(player, "frame 77", || {
-        (player.number("time-pos").unwrap_or_default() - 3.080).abs() < 0.0001
-            && window.displayed_marker() == Some(77)
-    })?;
-    println!(
-        r#"{{"platform":"linux-x11","decoded_and_presented":[76,77],"seconds":[3.04,3.08],"mpv":"{}","vo":"{}"}}"#,
-        player.get("mpv-version"),
-        player.get("current-vo")
-    );
-    Ok(())
+    Ok(api)
 }
 pub fn run() -> Result<(), String> {
-    let mut args = std::env::args_os().skip(1);
-    let first = args
-        .next()
-        .ok_or("Usage: FioPlayer [--probe] FILE (local media only)")?;
-    let test = first == "--probe";
-    let file = if test {
-        args.next().ok_or("--probe needs the CFR marker fixture")?
-    } else {
-        first
-    };
-    let path = media::normalize(Path::new(&PathBuf::from(file)))
-        .filter(|v| media::explicit_file(v))
-        .ok_or("Choose an existing local media file.")?;
-    let mut window = Window::new("Fio Player — Linux X11 Preview")?;
-    let player = Player::new(Api::load()?, window.video as usize, false, test, false, 75.)?;
-    player.open_at(&path, None, test)?;
-    window.labels();
-    if test {
-        return probe(&window, &player);
-    }
-    loop {
-        unsafe {
-            while XPending(window.display) > 0 {
-                let mut event = Event { pad: [0; 24] };
-                XNextEvent(window.display, &mut event);
-                match event.kind {
-                    2 => match XLookupKeysym(&mut event.key, 0) {
-                        0xff1b | 0x71 => return Ok(()),
-                        0x20 => player.command(&["cycle", "pause"])?,
-                        0xff51 => player.command(&["seek", "-5", "relative+exact"])?,
-                        0xff53 => player.command(&["seek", "5", "relative+exact"])?,
-                        0x2c => player.command(&["frame-back-step"])?,
-                        0x2e => player.command(&["frame-step"])?,
-                        _ => {}
-                    },
-                    12 => window.labels(),
-                    17 => return Ok(()),
-                    22 => {
-                        let event = event.resize;
-                        if event.window == window.parent
-                            && event.width > 0
-                            && event.height > TOP + BOTTOM
-                        {
-                            window.height = event.height;
-                            XResizeWindow(
-                                window.display,
-                                window.video,
-                                event.width as u32,
-                                (event.height - TOP - BOTTOM) as u32,
-                            );
-                            window.labels();
-                        }
-                    }
-                    33 if event.client.data[0] as Xid == window.close => return Ok(()),
-                    _ => {}
-                }
-            }
-            let e = &*(player.api.mpv_wait_event)(player.raw, 0.);
-            if e.id == 1 {
+    let mut args = env::args_os().skip(1).peekable();
+    let mut paths = vec![];
+    let mut private = false;
+    let mut muted = false;
+    let mut pause = false;
+    // A GL context can initialize and draw subtitles but still fail to
+    // present the video. This happened on both Mesa and Apple Silicon CI.
+    // Default to the same software renderer on both GTK platforms until
+    // each accelerated path passes the same picture gate.
+    let mut software = true;
+    let mut smoke = false;
+    while let Some(arg) = args.next() {
+        if arg == "--" {
+            paths.extend(args.map(PathBuf::from));
+            break;
+        }
+        match arg.to_str() {
+            Some("--version") => {
+                println!("Fio {}", env!("FIO_BUILD_VERSION"));
                 return Ok(());
             }
-            if e.id == 7
-                && !e.data.is_null()
-                && (*(e.data.cast::<crate::mpv::EndFile>())).reason == 4
-            {
-                return Err("Fio could not play this file on Linux.".into());
+            Some("--help" | "-h") => {
+                println!(
+                    "Usage: fio-player [--private] [--pause] [--mute] [--software] [--] [FILE or FOLDER …]"
+                );
+                return Ok(());
+            }
+            Some("--probe") => {
+                let path = args.next().ok_or("--probe needs the CFR marker fixture")?;
+                let file = media::normalize(Path::new(&path)).ok_or("Invalid fixture")?;
+                let player = Player::new(api()?, 0, true, true, false, 75.)?;
+                return render::probe(&player, &file);
+            }
+            Some("--smoke") => {
+                smoke = true;
+                private = true;
+                muted = true;
+            }
+            Some("--private") => private = true,
+            Some("--mute") => muted = true,
+            Some("--pause") => pause = true,
+            Some("--software") => software = true,
+            Some("--experimental-opengl") => software = false,
+            Some(f) if f.starts_with("--") => {
+                return Err("Unknown option. Use --help for supported options.".into());
+            }
+            _ => paths.push(PathBuf::from(arg)),
+        }
+    }
+    if smoke && (paths.len() != 1 || pause) {
+        return Err("Use --smoke with one moving video and no --pause.".into());
+    }
+    let ui = Ui::new()?;
+    let player = Player::new(api()?, 0, true, muted, !software, 75.)?;
+    player.set("volume-max", "150")?;
+    player.observe(1, "track-list")?;
+    player.observe(2, "chapter-list")?;
+    let mut surface = Surface::new(&player, ui.w("gl"), ui.w("cpu"), software)?;
+    if smoke {
+        surface.test_color();
+    }
+    let start = Instant::now();
+    let mut app = Desktop {
+        surface,
+        player,
+        ui,
+        private,
+        queue: vec![],
+        current: None,
+        source: None,
+        pending: None,
+        target: None,
+        playback: None,
+        loaded: false,
+        tracks: Info::default(),
+        position: 0.,
+        duration: 0.,
+        live: false,
+        ended: false,
+        mark_file: None,
+        marks: vec![],
+        intro: None,
+        render_error: false,
+        repeat: false,
+        fullscreen: false,
+        paused: true,
+        muted,
+        volume: 75.,
+        size: 100.,
+        subpos: 100.,
+        caption_color: model::caption_color(private),
+        toast_until: None,
+        last_motion: start,
+        last_clock: start,
+    };
+    app.ui.label(
+        "version",
+        &format!(
+            "Fio {}  ·  {}  ·  {}",
+            env!("FIO_BUILD_VERSION"),
+            app.player.get("mpv-version"),
+            if app.surface.gl() {
+                "OpenGL"
+            } else {
+                "Software"
+            }
+        ),
+    );
+    app.audio_ui();
+    app.ui.choices(
+        "caption_color",
+        &Color::ALL.map(Color::label),
+        Color::ALL.iter().position(|v| *v == app.caption_color),
+    );
+    app.player.set("sub-color", &app.caption_color.option())?;
+    app.sub_ui();
+    app.empty();
+    if !paths.is_empty() {
+        app.scan(paths, false);
+    }
+    let mut pause_first = pause;
+    let mut first_draw = None;
+    loop {
+        // Never block waiting for media. GLib also wakes for a frame callback.
+        unsafe {
+            for _ in 0..96 {
+                if ffi::gtk_events_pending() == 0 {
+                    break;
+                }
+                ffi::gtk_main_iteration_do(0);
             }
         }
-        thread::sleep(Duration::from_millis(15));
+        while let Some(a) = ui::next() {
+            match app.handle(a) {
+                Ok(true) => return Ok(()),
+                Ok(false) => (),
+                Err(e) => app.toast(&e),
+            }
+        }
+        if let Some(rx) = &app.pending {
+            match rx.try_recv() {
+                Ok(scan) => {
+                    app.pending = None;
+                    if let Err(e) = app.load_scan(scan, pause_first) {
+                        app.toast(&e);
+                    }
+                    pause_first = false;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    app.pending = None;
+                    app.toast("Could not read this selection.");
+                }
+                _ => (),
+            }
+        }
+        if app.events()? {
+            break;
+        }
+        if REDRAW.swap(false, Ordering::AcqRel) {
+            app.surface.refresh();
+        }
+        if smoke {
+            if app.loaded && app.tracks.video && app.position > 0.08 {
+                let first = *first_draw.get_or_insert(app.surface.draws());
+                if app.surface.draws() > first + 1
+                    && app.position > 0.3
+                    && app.surface.color_pixels() > 12
+                    && app.surface.changed_samples() >= 2
+                    && app.surface.mapped()
+                    && !app.surface.failed()
+                {
+                    println!(
+                        "{}",
+                        serde_json::json!({"platform":std::env::consts::OS,"render":if app.surface.gl(){"opengl"}else{"software"},"frames_after_load":app.surface.draws()-first,"color_pixels":app.surface.color_pixels(),"changed_samples":app.surface.changed_samples(),"mapped":app.surface.mapped(),"position":app.position,"mpv":app.player.get("mpv-version"),"audio_active":app.player.number("audio-params/samplerate").is_some_and(|v|v>0.),"captions_active":app.player.number("sid").is_some_and(|v|v>0.),"audio_output":app.player.get("current-ao"),"chapter_count":app.tracks.chapters.len()})
+                    );
+                    return Ok(());
+                }
+            }
+            if start.elapsed() > Duration::from_secs(15) {
+                eprintln!(
+                    "Render gate: {}",
+                    serde_json::json!({
+                        "platform": std::env::consts::OS, "requested": if software { "software" } else { "opengl" },
+                        "render": if app.surface.gl() { "opengl" } else { "software" },
+                        "mapped": app.surface.mapped(), "draws": app.surface.draws(),
+                        "color_pixels": app.surface.color_pixels(), "changed_samples": app.surface.changed_samples(),
+                        "failed": app.surface.failed(), "position": app.position, "loaded": app.loaded,
+                        "video": app.tracks.video, "mpv": app.player.get("mpv-version"),
+                    })
+                );
+                return Err("The color marker video did not display and advance.".into());
+            }
+        }
+        if app.surface.failed() && !app.render_error {
+            app.render_error = true;
+            app.toast("Rendering failed. Restart Fio with --software.");
+        }
+        if app.last_clock.elapsed() >= Duration::from_millis(90) {
+            app.last_clock = Instant::now();
+            app.tick();
+        }
+        if !REDRAW.load(Ordering::Acquire) {
+            unsafe {
+                ffi::gtk_main_iteration_do(1);
+            }
+        }
+    }
+    Ok(())
+}
+impl Desktop {
+    fn empty(&mut self) {
+        self.loaded = false;
+        self.live = false;
+        self.duration = 0.;
+        self.position = 0.;
+        self.ui.show("splash", true);
+        self.ui.show("start_actions", true);
+        self.ui.show("hint", true);
+        self.ui.show("skip", false);
+        self.ui.show("seek", true);
+        self.ui.show("rejoin", false);
+        self.ui.label("kicker", "F I O    /    P L A Y E R");
+        self.ui.label("headline", "Watch closely.");
+        self.ui.label("byline", "Drop media here or choose a file.");
+        self.ui.label("position", "00:00");
+        self.ui.label("duration", "00:00");
+        self.ui.value("seek", 0.);
+        self.ui
+            .label("badge", if self.private { "Private" } else { "" });
+        self.ui.show("badge", self.private);
+        self.ui.marks(std::iter::empty());
+        self.ui.title("Player");
+        self.ui.icon("play", "media-playback-start", 21);
+        self.availability();
+        self.queue_ui();
+    }
+    fn toast(&mut self, message: &str) {
+        self.ui.label("toast", message);
+        self.ui.show("toast", true);
+        self.toast_until = Some(Instant::now() + Duration::from_secs(3));
+    }
+    fn scan(&mut self, paths: Vec<PathBuf>, append: bool) {
+        if paths.is_empty() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        self.pending = Some(rx);
+        std::thread::spawn(move || {
+            let (files, skipped) = model::files(paths);
+            let _ = tx.send(Scan {
+                append,
+                files,
+                skipped,
+            });
+            unsafe { ffi::g_main_context_wakeup(null_mut()) }
+        });
+    }
+    fn load_scan(&mut self, scan: Scan, pause: bool) -> Result<(), String> {
+        if scan.files.is_empty() {
+            return Err("No playable local media in this selection.".into());
+        }
+        if scan.append && self.source.is_some() {
+            self.queue.extend(scan.files);
+            self.queue.truncate(20_000);
+            self.queue_ui();
+            self.availability();
+            self.toast("Added to queue.");
+        } else {
+            self.queue = scan.files;
+            self.open_index(0, pause)?;
+        }
+        if scan.skipped > 0 {
+            self.toast(&format!("Skipped {} unavailable entries.", scan.skipped));
+        }
+        Ok(())
+    }
+    fn open_index(&mut self, i: usize, pause: bool) -> Result<(), String> {
+        let Some(path) = self.queue.get(i).cloned() else {
+            return Ok(());
+        };
+        self.open(Source::File(path), Some(i), pause)
+    }
+    fn open(&mut self, source: Source, index: Option<usize>, pause: bool) -> Result<(), String> {
+        self.ui.dismiss();
+        self.pending = None;
+        self.target = None;
+        self.playback = None;
+        self.source = None;
+        self.current = index;
+        self.tracks = Info::default();
+        self.mark_file = None;
+        self.marks.clear();
+        self.ended = false;
+        self.intro = None;
+        self.paused = true;
+        self.ui.show("toast", false);
+        self.empty();
+        let result = match &source {
+            Source::File(path) => self.player.open_at(path, None, pause),
+            Source::Stream(url) => self.player.open_stream(url, pause),
+        };
+        if let Err(e) = result {
+            let _ = self.player.command(&["stop"]);
+            return Err(e);
+        }
+        // Linux libmpv may not return an ID from loadfile. The new playlist
+        // is synchronously replaced, even though decoding is asynchronous.
+        self.target = self
+            .player
+            .read_node("playlist", |n| n.array().first()?.item("id")?.integer())
+            .flatten();
+        if self.target.is_none() {
+            let _ = self.player.command(&["stop"]);
+            return Err("Could not confirm playback source.".into());
+        }
+        self.ui.title(&match &source {
+            Source::File(path) => file_title(path),
+            Source::Stream(_) => "Network stream".to_owned(),
+        });
+        self.source = Some(source);
+        self.ui.label("headline", "Opening…");
+        self.ui.label("byline", "Preparing playback.");
+        self.ui.show("hint", false);
+        self.ui.show("start_actions", false);
+        Ok(())
+    }
+    fn events(&mut self) -> Result<bool, String> {
+        let mut refresh = false;
+        for _ in 0..128 {
+            let e = unsafe { &*(self.player.api.mpv_wait_event)(self.player.raw, 0.) };
+            match e.id {
+                0 => break,
+                1 => return Ok(true),
+                6 if !e.data.is_null() => {
+                    self.playback = Some(unsafe { (*e.data.cast::<StartFile>()).entry });
+                }
+                7 if !e.data.is_null() => {
+                    let end = unsafe { &*e.data.cast::<EndFile>() };
+                    if Some(end.entry) == self.target && end.reason == 4 {
+                        self.target = None;
+                        self.source = None;
+                        self.empty();
+                        self.toast("Could not play this source. Choose another file or stream.");
+                    }
+                }
+                8 if self.target.is_some() && self.target == self.playback => {
+                    self.loaded = true;
+                    refresh = true;
+                    self.ended = false;
+                    self.mark_file = match &self.source {
+                        Some(Source::File(p)) => model::marks_path(p, self.private),
+                        _ => None,
+                    };
+                    self.marks = self
+                        .mark_file
+                        .as_deref()
+                        .map(model::read_marks)
+                        .transpose()
+                        .unwrap_or_else(|_| {
+                            self.mark_file = None;
+                            None
+                        })
+                        .unwrap_or_default();
+                    self.ui.choose("aspect", 0);
+                    self.ui.choose("speed", 2);
+                    let _ = self.player.set("video-aspect-override", "-1");
+                    let _ = self.player.set("video-rotate", "0");
+                    let _ = self.player.set("speed", "1");
+                    self.apply_subs()?;
+                    self.player
+                        .set("loop-file", if self.repeat { "inf" } else { "no" })?;
+                    self.ui.show("splash", false);
+                    self.tick();
+                    REDRAW.store(true, Ordering::Release);
+                }
+                22 | 25 if self.loaded && self.target == self.playback => {
+                    if e.id == 25 {
+                        refresh = true;
+                    } else {
+                        REDRAW.store(true, Ordering::Release);
+                    }
+                }
+                _ => (),
+            }
+        }
+        if refresh && self.loaded {
+            self.metadata();
+        }
+        Ok(false)
+    }
+    fn metadata(&mut self) {
+        self.tracks = model::info(&self.player);
+        let t = &self.tracks;
+        if !t.video && !t.audio.is_empty() {
+            self.ui.show("splash", true);
+            self.ui.label("kicker", "N O W    P L A Y I N G");
+            let title = match &self.source {
+                Some(Source::File(p)) => file_title(p),
+                _ => "Network stream".into(),
+            };
+            self.ui.label("headline", &title);
+            let artist = model::label(&self.player.get("metadata/by-key/artist"));
+            self.ui
+                .label("byline", if artist.is_empty() { "Audio" } else { &artist });
+        } else {
+            self.ui.show("splash", false);
+        }
+        let audio = t.audio.iter().map(|n| n.label.clone()).collect::<Vec<_>>();
+        self.ui.choices(
+            "audio",
+            if audio.is_empty() {
+                vec!["No audio".to_owned()]
+            } else {
+                audio
+            }
+            .as_slice(),
+            Some(t.audio.iter().position(|n| n.selected).unwrap_or(0)),
+        );
+        let subtitles = std::iter::once("Off".to_owned())
+            .chain(t.subs.iter().map(|n| n.label.clone()))
+            .collect::<Vec<_>>();
+        self.ui.choices(
+            "subs",
+            &subtitles,
+            Some(t.subs.iter().position(|n| n.selected).map_or(0, |i| i + 1)),
+        );
+        let mut chapters = t
+            .chapters
+            .iter()
+            .map(|(s, name)| format!("{}   {name}", clock(*s)))
+            .collect::<Vec<_>>();
+        if chapters.is_empty() {
+            chapters.push("No chapters in this file".into());
+        }
+        self.ui.choices("chapters", &chapters, Some(0));
+        self.update_marks();
+        self.availability();
+    }
+    fn update_marks(&self) {
+        let mut labels = self
+            .marks
+            .iter()
+            .map(|v| format!("{}.{:03}", clock(*v as f64 / 1000.), *v % 1000))
+            .collect::<Vec<_>>();
+        if labels.is_empty() {
+            labels.push("No saved bookmarks".into());
+        }
+        self.ui.choices("bookmarks", &labels, Some(0));
+        self.ui.label(
+            "scope",
+            if self.private {
+                "Private mode · bookmarks are off."
+            } else if self.mark_file.is_none() {
+                "Bookmarks require a local media file."
+            } else {
+                "Saved for this cut on this device."
+            },
+        );
+        self.ui
+            .enable("add_mark", self.mark_file.is_some() && self.can_seek());
+        for id in ["bookmarks", "del_mark", "jump_mark"] {
+            self.ui
+                .enable(id, !self.marks.is_empty() && self.can_seek());
+        }
+        self.ui.marks(
+            self.tracks
+                .chapters
+                .iter()
+                .map(|n| n.0)
+                .chain(self.marks.iter().map(|v| *v as f64 / 1000.)),
+        );
+    }
+    fn queue_ui(&self) {
+        let mut list = self
+            .queue
+            .iter()
+            .enumerate()
+            .map(|(i, p)| format!("{}    {}", i + 1, file_title(p)))
+            .collect::<Vec<_>>();
+        if list.is_empty() {
+            list.push("Open files to begin".into());
+        }
+        self.ui
+            .choices("items", &list, Some(self.current.unwrap_or(0)));
+        self.ui
+            .label("queue_count", &format!("{} local items", self.queue.len()));
+        for id in ["items", "save"] {
+            self.ui.enable(id, !self.queue.is_empty());
+        }
+    }
+    fn can_seek(&self) -> bool {
+        self.loaded && !self.live && self.duration > 0.
+    }
+    fn availability(&self) {
+        for id in ["back", "forward", "seek", "repeat"] {
+            self.ui.enable(id, self.can_seek());
+        }
+        self.ui.enable("play", self.loaded);
+        self.ui.enable("prev", self.current.is_some_and(|i| i > 0));
+        self.ui.enable(
+            "next",
+            self.current
+                .map_or(!self.queue.is_empty(), |i| i + 1 < self.queue.len()),
+        );
+        self.ui.enable("marks", self.can_seek());
+        for key in ["chapters", "jump_chapter"] {
+            self.ui
+                .enable(key, !self.tracks.chapters.is_empty() && self.can_seek());
+        }
+        self.ui.enable("captions", self.loaded);
+        self.ui.enable("audio", !self.tracks.audio.is_empty());
+        self.ui.enable("subs", !self.tracks.subs.is_empty());
+        for id in ["turn", "aspect", "reset", "screenshot"] {
+            self.ui.enable(id, self.loaded && self.tracks.video);
+        }
+        self.ui.enable("speed", self.loaded && !self.live);
+    }
+    fn tick(&mut self) {
+        if self.toast_until.is_some_and(|t| t < Instant::now()) {
+            self.toast_until = None;
+            self.ui.show("toast", false);
+        }
+        if self.fullscreen
+            && self.loaded
+            && !self.paused
+            && self.tracks.video
+            && !self.ui.busy()
+            && self.last_motion.elapsed() > Duration::from_secs(3)
+        {
+            self.ui.show("top", false);
+            self.ui.show("bottom", false);
+        }
+        if !self.loaded {
+            return;
+        }
+        let was_ready = self.can_seek();
+        let newlive = matches!(self.source, Some(Source::Stream(_)))
+            && (!self.player.flag("seekable") || self.player.flag("partially-seekable"));
+        let duration = if newlive {
+            0.
+        } else {
+            self.player.number("duration").unwrap_or_default().max(0.)
+        };
+        let new_position = self.player.number("time-pos").unwrap_or_default().max(0.);
+        if self.live != newlive || self.duration != duration {
+            self.live = newlive;
+            self.duration = duration;
+            self.ui.bounds("seek", 0., duration.max(1.), 1., 5.);
+            self.ui.label(
+                "duration",
+                if self.live {
+                    "Live".to_string()
+                } else {
+                    clock(duration)
+                }
+                .as_str(),
+            );
+            self.ui.show("seek", !newlive);
+            self.ui.show("rejoin", newlive);
+            self.availability();
+            self.update_marks();
+        }
+        self.position = new_position;
+        self.ui.label("position", &clock(self.position));
+        if self.can_seek() {
+            self.ui.value("seek", self.position);
+        }
+        if !was_ready && self.can_seek() {
+            self.availability();
+        }
+        let paused = self.player.flag("pause");
+        if self.paused != paused {
+            self.paused = paused;
+            self.ui.icon(
+                "play",
+                if paused {
+                    "media-playback-start"
+                } else {
+                    "media-playback-pause"
+                },
+                21,
+            );
+            if paused {
+                self.motion();
+            }
+        }
+        let loading = self.player.flag("paused-for-cache");
+        let badge = if loading {
+            "Buffering"
+        } else if self.private {
+            "Private"
+        } else if self.paused {
+            "Paused"
+        } else {
+            ""
+        };
+        self.ui.show("badge", !badge.is_empty());
+        self.ui.label("badge", badge);
+        let chapter = self
+            .tracks
+            .chapters
+            .partition_point(|n| n.0 <= self.position);
+        if chapter > 0 && self.ui.selection("chapters") != Some(chapter - 1) {
+            self.ui.choose("chapters", chapter - 1);
+        }
+        self.intro = if self.can_seek() {
+            model::intro(
+                &self.tracks.chapters,
+                self.position,
+                self.duration,
+                self.tracks.chapter_boundaries_reliable,
+            )
+        } else {
+            None
+        };
+        self.ui.show("skip", self.intro.is_some());
+        let eof = self.player.flag("eof-reached") && !self.player.flag("seeking");
+        if eof
+            && !self.ended
+            && !self.repeat
+            && self.current.is_some_and(|i| i + 1 < self.queue.len())
+            && let Err(e) = self.open_index(self.current.unwrap_or(0) + 1, false)
+        {
+            self.toast(&e);
+        }
+        self.ended = eof;
+    }
+    fn audio_ui(&self) {
+        self.ui.value("volume", self.volume);
+        self.ui.label("percent", &format!("{:.0}%", self.volume));
+        self.ui.icon(
+            "mute",
+            if self.muted || self.volume == 0. {
+                "audio-volume-muted"
+            } else if self.volume > 100. {
+                "audio-volume-overamplified"
+            } else if self.volume < 40. {
+                "audio-volume-low"
+            } else {
+                "audio-volume-high"
+            },
+            18,
+        );
+    }
+    fn color_subs(&mut self, color: Color) -> Result<(), String> {
+        if self.caption_color != color {
+            self.player.set("sub-color", &color.option())?;
+            self.caption_color = color;
+            if model::save_caption_color(self.private, color).is_err() {
+                self.toast("Color changed for this session. Could not save the preference.");
+            }
+        }
+        if let Some(i) = Color::ALL.iter().position(|v| *v == color) {
+            self.ui.choose("caption_color", i);
+        }
+        Ok(())
+    }
+    fn sub_ui(&self) {
+        self.ui.value("size", self.size);
+        self.ui.label("size_text", &format!("{:.0}%", self.size));
+        self.ui.value("subpos", self.subpos);
+        self.ui.label("pos_text", &format!("{:.0}%", self.subpos));
+    }
+    fn apply_subs(&self) -> Result<(), String> {
+        self.player
+            .set("sub-scale", &(self.size / 100.).to_string())?;
+        self.player.set("sub-pos", &self.subpos.to_string())?;
+        self.sub_ui();
+        Ok(())
+    }
+    fn motion(&mut self) {
+        self.last_motion = Instant::now();
+        self.ui.show("top", true);
+        self.ui.show("bottom", true);
+    }
+    fn fullscreen(&mut self) {
+        self.fullscreen = !self.fullscreen;
+        self.ui.fullscreen(self.fullscreen);
+        self.ui.icon(
+            "full",
+            if self.fullscreen {
+                "view-restore"
+            } else {
+                "view-fullscreen"
+            },
+            18,
+        );
+        self.motion();
+    }
+    fn seek(&self, at: f64) -> Result<(), String> {
+        if self.can_seek() {
+            self.player.command(&[
+                "seek",
+                &at.clamp(0., self.duration).to_string(),
+                "absolute+exact",
+            ])?;
+        }
+        Ok(())
+    }
+    fn volume(&mut self, v: f64) -> Result<(), String> {
+        let v = v.round().clamp(0., 150.);
+        self.player.set("volume", &v.to_string())?;
+        self.volume = v;
+        self.audio_ui();
+        Ok(())
+    }
+    fn mark(&mut self, add: bool) -> Result<(), String> {
+        if !self.can_seek() {
+            return Ok(());
+        }
+        let Some(path) = &self.mark_file else {
+            return Err("Bookmarks need local media outside Private mode.".into());
+        };
+        let at = if add {
+            (self.player.number("time-pos").unwrap_or(self.position) * 1000.).round() as u64
+        } else {
+            let Some(&t) = self
+                .ui
+                .selection("bookmarks")
+                .and_then(|i| self.marks.get(i))
+            else {
+                return Ok(());
+            };
+            t
+        };
+        self.marks = model::edit_marks(path, at, add)
+            .map_err(|_| "Could not save bookmarks. Existing marks are unchanged.")?;
+        self.update_marks();
+        if add && let Ok(i) = self.marks.binary_search(&at) {
+            self.ui.choose("bookmarks", i);
+        }
+        self.toast(if add {
+            "Bookmark saved."
+        } else {
+            "Bookmark removed."
+        });
+        Ok(())
+    }
+    fn files(&mut self, op: &str, paths: Vec<PathBuf>) -> Result<(), String> {
+        let Some(path) = paths.first() else {
+            return Ok(());
+        };
+        match op {
+            "add_sub" => {
+                if !media::is_local_caption(path) {
+                    return Err("Choose a local subtitle file.".into());
+                }
+                self.player.command(&[
+                    "sub-add",
+                    path.to_str().ok_or("Invalid subtitle filename.")?,
+                    "select",
+                ])?;
+                self.toast("Subtitles added.");
+            }
+            "save" => {
+                if !media::extension(path, media::QUEUES) {
+                    return Err("Save with the .fioqueue extension.".into());
+                }
+                let data = media::encode_queue(&self.queue).map_err(|e| e.to_string())?;
+                fs::write(path, data).map_err(|_| "Could not save the queue.")?;
+                self.toast("Queue saved.");
+            }
+            "screenshot" => {
+                if !media::extension(path, &["png"]) || !path.is_absolute() {
+                    return Err("Save with the .png extension.".into());
+                }
+                self.player.command(&[
+                    "screenshot-to-file",
+                    path.to_str().ok_or("Invalid filename.")?,
+                    "subtitles",
+                ])?;
+                self.toast("Frame saved.");
+            }
+            _ => self.scan(paths, op == "append"),
+        }
+        Ok(())
+    }
+    fn handle(&mut self, action: Action) -> Result<bool, String> {
+        if self.fullscreen {
+            self.motion();
+        }
+        match action {
+            Action::Close | Action::Click("quit") => return Ok(true),
+            Action::Move => self.motion(),
+            Action::Vol(v) => self.volume(self.volume + f64::from(v))?,
+            Action::Files(op, paths) => self.files(op, paths)?,
+            Action::Slide(name, v) => match name {
+                "volume" => self.volume(v)?,
+                "seek" => self.seek(v)?,
+                "size" => {
+                    self.size = v.round().clamp(50., 220.);
+                    self.apply_subs()?;
+                }
+                "subpos" => {
+                    self.subpos = v.round().clamp(10., 100.);
+                    self.apply_subs()?;
+                }
+                _ => (),
+            },
+            Action::Select(name, i) => match name {
+                "caption_color" => {
+                    if let Some(&color) = Color::ALL.get(i) {
+                        self.color_subs(color)?;
+                    }
+                }
+                "items" => self.open_index(i, false)?,
+                "chapters" => {
+                    if let Some((t, _)) = self.tracks.chapters.get(i) {
+                        self.seek(*t)?;
+                        self.ui.dismiss();
+                    }
+                }
+                "bookmarks" => {
+                    if let Some(t) = self.marks.get(i) {
+                        self.seek(*t as f64 / 1000.)?;
+                    }
+                }
+                "aspect" => {
+                    if let Some(v) = ASPECT.get(i) {
+                        self.player.set("video-aspect-override", v)?;
+                    }
+                }
+                "speed" => {
+                    if let Some(v) = SPEED.get(i) {
+                        self.player.set("speed", v)?;
+                    }
+                }
+                "audio" => {
+                    if let Some(track) = self.tracks.audio.get(i) {
+                        self.player.set("aid", &track.id.to_string())?;
+                    }
+                }
+                "subs" => {
+                    if i == 0 {
+                        self.player.set("sid", "no")?;
+                    } else if let Some(track) = self.tracks.subs.get(i - 1) {
+                        self.player.set("sid", &track.id.to_string())?;
+                    }
+                }
+                _ => (),
+            },
+            Action::Click(op) => match op {
+                "escape" if self.fullscreen => self.fullscreen(),
+                "full" => self.fullscreen(),
+                "start_open" => self.ui.file_dialog("open"),
+                "open" | "folder" | "append" | "save" | "screenshot" | "add_sub" => {
+                    self.ui.file_dialog(op)
+                }
+                "start_stream" | "stream" => {
+                    self.ui.show("stream_error", false);
+                    self.ui.pop("stream");
+                }
+                "connect" => match media::StreamUrl::parse(&self.ui.address()) {
+                    Ok(url) => {
+                        self.ui.clear_address();
+                        self.open(Source::Stream(url), None, false)?;
+                    }
+                    Err(e) => {
+                        self.ui.label("stream_error", e);
+                        self.ui.show("stream_error", true);
+                    }
+                },
+                "rejoin" if self.live => {
+                    if let Some(Source::Stream(s)) = &self.source {
+                        self.open(Source::Stream(s.clone()), None, self.paused)?;
+                    }
+                }
+                "more" | "queue" | "help" => self.ui.pop(op),
+                "marks" if self.can_seek() => self.ui.pop(op),
+                "captions" if self.loaded => self.ui.pop(op),
+                "prev" if self.current.is_some_and(|i| i > 0) => {
+                    self.open_index(self.current.unwrap_or(1) - 1, false)?
+                }
+                "next" => self.open_index(self.current.map_or(0, |i| i + 1), false)?,
+                "play" if self.loaded => {
+                    if self.ended {
+                        self.seek(0.)?;
+                        self.player.set("pause", "no")?;
+                    } else {
+                        self.player.command(&["cycle", "pause"])?;
+                    }
+                }
+                "play" => self.ui.file_dialog("open"),
+                "repeat" if self.can_seek() => {
+                    self.player
+                        .set("loop-file", if self.repeat { "no" } else { "inf" })?;
+                    self.repeat = !self.repeat;
+                    self.ui.repeat(self.repeat);
+                }
+                "mute" => {
+                    self.player
+                        .set("mute", if self.muted { "no" } else { "yes" })?;
+                    self.muted = !self.muted;
+                    self.audio_ui();
+                }
+                "back" => self.seek(self.position - 5.)?,
+                "forward" => self.seek(self.position + 5.)?,
+                "home" => self.seek(0.)?,
+                "frame_back" if self.can_seek() => self.player.command(&["frame-back-step"])?,
+                "frame_forward" if self.can_seek() => self.player.command(&["frame-step"])?,
+                "skip" => {
+                    if let Some(end) = self.intro {
+                        self.seek(end)?;
+                        self.ui.show("skip", false);
+                    }
+                }
+                "turn" => {
+                    let turn =
+                        (self.player.number("video-rotate").unwrap_or_default() as i32 + 90) % 360;
+                    self.player.set("video-rotate", &turn.to_string())?;
+                }
+                "reset" => {
+                    self.player.set("video-aspect-override", "-1")?;
+                    self.player.set("video-rotate", "0")?;
+                    self.ui.choose("aspect", 0);
+                }
+                "reset_sub" => {
+                    self.size = 100.;
+                    self.subpos = 100.;
+                    self.apply_subs()?;
+                    self.color_subs(Color::White)?;
+                }
+                "jump_chapter" => {
+                    if let Some((t, _)) = self
+                        .ui
+                        .selection("chapters")
+                        .and_then(|i| self.tracks.chapters.get(i))
+                    {
+                        self.seek(*t)?;
+                        self.ui.dismiss();
+                    }
+                }
+                "jump_mark" => {
+                    if let Some(t) = self
+                        .ui
+                        .selection("bookmarks")
+                        .and_then(|i| self.marks.get(i))
+                    {
+                        self.seek(*t as f64 / 1000.)?;
+                        self.ui.dismiss();
+                    }
+                }
+                "add_mark" => self.mark(true)?,
+                "del_mark" => self.mark(false)?,
+                _ => (),
+            },
+        }
+        Ok(false)
     }
 }

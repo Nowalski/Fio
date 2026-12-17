@@ -1,9 +1,27 @@
 # Contributing to Fio
 
-Start in [the README](README.md) for Windows build setup and local test commands. Format Rust, run unit tests and Clippy, and note which runtime you used to exercise desktop changes. A small synthetic fixture, clear expected result and actual result help more than a large recording.
+Small, well-tested improvements are welcome. Follow [AGENTS.md](AGENTS.md), whether or not you use a coding agent.
 
-For display changes, state whether you exercised regular, compact, or fullscreen layouts. For playback changes, verify a visible frame or an independent rendered result rather than relying only on an engine's reported clock. Include a compatibility caveat instead of claiming support for a format or platform you did not test.
+1. Describe the expected and actual behavior, your Fio and runtime versions, and the OS and architecture. A small synthetic example beats a large recording. Keep changes focused and add a regression check.
+2. Exercise the real entry point. For UI work, note normal, compact or fullscreen coverage and verify focus/keyboard use. For playback, independently check the decoded or displayed picture and timestamp. For the site, check mobile/desktop, project-relative links, keyboard and reduced motion.
+3. Run:
 
-Fio does not need private clips, full file paths, settings files, or signed stream links to investigate a bug. Redact these from logs and screenshots before attaching them to a public issue.
+~~~sh
+cargo fmt --all --check
+cargo test --all-targets --locked
+cargo clippy --all-targets --locked -- -D warnings
+~~~
 
-The website is plain static HTML, CSS and JavaScript in `site/`. It uses relative asset URLs for the GitHub Pages project path. Review desktop and phone widths, keyboard navigation, and reduced motion before changing it.
+Report skipped or unavailable checks. Unit tests on a hosted runner do not verify actual playback on all devices.
+
+## Rights and privacy
+
+Only submit material you created or can redistribute with Fio. Include exact upstream source/revision, compatible terms and attribution for code, dependencies, art and media. Do not copy closed code, unlicensed screenshots, clips, icons, fonts or music. Prefer project-owned or synthetic fixtures. Keep corresponding source and notices for compiled dependencies. Exclude real footage, secrets, full private paths, settings and signed network URLs from public logs and screenshots.
+
+## Performance
+
+For changes to startup, decode, rendering, seeking or recurring UI work, follow [the performance gate](bench/PERFORMANCE_GATE.md). Compare the same machine, media, active renderer/decoder, quality and settings. Measure first decoded picture, not when the window appears, and preserve failed trials. An unavailable benchmark is not a green check.
+
+## Manual review before merge
+
+Every pull request, including bot, dependency and AI-assisted contributions, needs a real Fio maintainer to review the final diff, tests and any license/provenance evidence. Outside contributors cannot review their own PR on the maintainer’s behalf. Changes after review need another look. Green checks do not approve a PR and auto-merge is not permitted. The maintainer reviews installers, update verification, binary dependencies, release workflows and licenses as separate concerns.

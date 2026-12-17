@@ -43,6 +43,7 @@ struct Request {
     key: Key,
     token: u64,
     file: PathBuf,
+    identity: core::Identity,
 }
 
 struct Frame {
@@ -142,9 +143,30 @@ impl Drop for Worker {
     }
 }
 
+fn next_wake(
+    ready: &mpsc::Receiver<()>,
+    warm: bool,
+    idle: Duration,
+    on_idle: impl FnOnce(),
+) -> bool {
+    if !warm {
+        return ready.recv().is_ok();
+    }
+    match ready.recv_timeout(idle) {
+        Ok(()) => true,
+        Err(mpsc::RecvTimeoutError::Disconnected) => false,
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            // Release the decoder and its buffers, but keep receiving. Otherwise
+            // a send during timeout teardown can succeed without a consumer.
+            on_idle();
+            ready.recv().is_ok()
+        }
+    }
+}
+
 fn worker(owner: usize, mail: &Mail, ready: mpsc::Receiver<()>) {
     let mut decoder = None;
-    while let Ok(()) = ready.recv_timeout(IDLE) {
+    while next_wake(&ready, decoder.is_some(), IDLE, || decoder = None) {
         if mail.reset.swap(false, Ordering::AcqRel) {
             decoder = None;
         }
@@ -191,7 +213,7 @@ struct Decoder {
 // Check the selected leaf and all parents once per opened preview source.
 // Refuse mapped network drives and stop at an ancestor junction/reparse
 // point rather than silently opening another path or recalling cloud data.
-fn local_file(path: &Path) -> bool {
+pub(super) fn local_file(path: &Path) -> bool {
     if !crate::media::path_in_scope(path) {
         return false;
     }
@@ -235,7 +257,9 @@ fn load(
     let same = decoder
         .as_ref()
         .is_some_and(|d| d.generation == Some(request.key.source_generation));
-    if !same && !local_file(&request.file) {
+    if (!same && !local_file(&request.file))
+        || core::Identity::of(&request.file) != Some(request.identity)
+    {
         crate::startup::mark("timeline_preview_scope_fallback");
         return Err(Failed::SourceOutOfScope);
     }
@@ -301,6 +325,9 @@ fn load(
     still_wanted()?;
     let (w, h, bytes) = p.preview_picture()?;
     still_wanted()?;
+    if core::Identity::of(&request.file) != Some(request.identity) {
+        return Err(Failed::SourceOutOfScope);
+    }
     d.generation = Some(request.key.source_generation);
     Ok(Frame { stamp, w, h, bytes })
 }
@@ -414,7 +441,7 @@ impl Preview {
         }
     }
 
-    fn request(&mut self, owner: HWND, file: PathBuf) {
+    fn request(&mut self, owner: HWND, file: PathBuf, identity: core::Identity) {
         let Some(target) = self.pending else { return };
         if self.issued == Some(self.token) {
             return;
@@ -428,6 +455,7 @@ impl Preview {
                 key: target.key,
                 token: self.token,
                 file: file.clone(),
+                identity,
             }) {
                 self.issued = Some(self.token);
                 return;
@@ -442,6 +470,7 @@ impl Preview {
 impl App {
     fn preview_available(&self) -> bool {
         self.settings.timeline_previews
+            && self.source_identity.is_some()
             && self.loaded
             && !self.loading
             && !self.closing
@@ -466,7 +495,7 @@ impl App {
             && unsafe { IsIconic(self.hwnd) == 0 }
     }
     pub(super) fn preview_hover(&mut self, x: i32, t: f64) {
-        if !self.preview_available() || !t.is_finite() {
+        if !self.preview_available() || !t.is_finite() || self.warned_position(t).is_some() {
             self.preview_cancel(false);
             return;
         }
@@ -511,8 +540,11 @@ impl App {
             self.preview_cancel(false);
             return;
         }
-        if let Some(file) = self.queue.playing().map(Path::to_owned) {
-            self.preview.request(self.hwnd, file);
+        if let (Some(file), Some(identity)) = (
+            self.queue.playing().map(Path::to_owned),
+            self.source_identity,
+        ) {
+            self.preview.request(self.hwnd, file, identity);
         }
     }
     pub(super) fn preview_reply(&mut self) {
@@ -672,4 +704,20 @@ unsafe fn display(dc: HDC, dpi: i32, frame: &Frame) {
     );
     p.mono([8, 139, 114, 20], &stamp(frame.stamp, true), 12, TEXT, LEFT);
     p.mono([124, 139, 113, 20], "SOURCE PREVIEW", 10, MUTED, RIGHT);
+}
+
+#[cfg(test)]
+mod idle_tests {
+    use super::*;
+    #[test]
+    fn request_arriving_during_idle_cleanup_still_wakes_worker() {
+        let (tx, rx) = mpsc::sync_channel(1);
+        assert!(next_wake(&rx, true, Duration::ZERO, || {
+            tx.try_send(()).unwrap();
+        }));
+        drop(tx);
+        assert!(!next_wake(&rx, false, Duration::ZERO, || panic!(
+            "cold worker has no decoder"
+        )));
+    }
 }

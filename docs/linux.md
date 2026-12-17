@@ -1,0 +1,94 @@
+# Fio on Linux
+
+This native GTK 3 desktop build targets **Debian 13 amd64**, using the system's
+libmpv 0.38+ (client API 2.3 or later), GTK, Cairo, OpenGL and sound stack.
+Fio does not ship a private codec pack on Linux. The graphical session can use
+X11 or Wayland. The Linux package uses software decoding and
+a Cairo display surface by default. Available formats depend on the installed
+libmpv. Hardware decoding is not a supported feature of this build.
+`--experimental-opengl` is for renderer developers only; certain Mesa contexts
+produce black or corrupted frames even when captions and playback advance.
+Restart without that flag or use `--software` for ordinary playback.
+Do not confuse `fio-player` with the unrelated `fio` disk benchmark.
+
+## Install an official package
+
+Check the SHA-256 against the same release, then use the distribution package
+manager with the exact filename. For example, after replacing VERSION:
+
+```sh
+sha256sum -c fio-player_VERSION_amd64.deb.sha256
+sudo apt install ./fio-player_VERSION_amd64.deb
+fio-player
+```
+
+Use **Fio Player** in the application launcher or **Open With** in a file
+manager. Default apps are not changed. To update, install a newer package;
+to remove it use `sudo apt remove fio-player`. This is not an APT repository.
+Ubuntu 24.04’s stock libmpv 0.37 is too old. No support for arbitrary distro
+versions or CPUs is implied.
+
+## Everyday playback
+
+- Open files, a folder, a local M3U/PLS playlist, or a saved Fio queue. Drop
+  local files onto the window, or start with `fio-player -- movie.mkv`.
+- **Ctrl+O** opens files, **Ctrl+U** a direct HTTP(S) stream, **Q** the queue.
+  No automatic URL loading from dropped text, playlists or command-line input.
+  HLS, DASH and DRM are outside the supported set.
+- **Space** pauses, **Left/Right** seek, **Shift+Left/Right** change items,
+  **comma/period** step frames, **F** toggles fullscreen, **Esc** exits
+  fullscreen, **Up/Down** adjust volume, **M** mutes. The volume control
+  is per-player and starts at 75%; it can exceed 100%, which can clip.
+- **S** opens audio and subtitle selection, external captions, subtitle size and
+  position. Bitmap or authored styles may ignore these adjustments.
+- **C** shows chapters and bookmarks. **B** stores a bookmark for the exact
+  local cut. **Skip intro** appears for explicitly named opening chapters with
+  a bounded end, not from guesses about pictures or soundtrack repetition.
+- The playback menu includes aspect, rotation, speed and save-frame controls.
+  **F1** shows shortcut help; **Ctrl+Q** closes Fio.
+
+There is no Windows MSI self-updater, Windows taskbar integration or Frame Lab
+comparison in this Linux build. It does not promise content warnings, automatic
+scene classification, HDR output accuracy or frame-perfect review parity.
+
+## Privacy
+
+Fio's Linux bookmark store contains timestamps keyed by local file identity and
+modification details, not the file's path or a stream URL. Changed cuts do not
+reuse old positions. Files live in `$XDG_STATE_HOME/fio-player/bookmarks`
+(default `~/.local/state/fio-player/bookmarks`). `--private` disables reading or
+writing these bookmarks. Explicit queue and image exports still create files;
+queue files contain absolute paths. GTK, the desktop and playback components may
+manage their own caches and file chooser state.
+
+## Build and verify
+
+Use an official Rust 1.90+ toolchain that supplies
+its standard-library notices under `share/doc/rust/COPYRIGHT-library.html`,
+Python 3.11+, and Debian 13 development packages:
+
+```sh
+sudo apt install build-essential binutils libgtk-3-dev libgl-dev libegl-dev libmpv2 librsvg2-common desktop-file-utils ffmpeg
+cargo test --locked --bin FioPlayer
+cargo clippy --locked --bin FioPlayer -- -D warnings
+python3 tools/desktop-fixture.py /tmp/fio-marker.mp4
+cargo run --locked --bin FioPlayer -- --probe /tmp/fio-marker.mp4
+cargo run --locked --bin FioPlayer -- --smoke /tmp/fio-marker.mp4
+python3 tools/build-linux-release.py
+```
+
+The first marker check observes pixels using the software renderer offscreen;
+the second needs a real GTK session, checks progress and render callbacks, and requires
+colored pixels in the active video layer. Use the provided fixture, not a
+monochrome clip; headings, position counters and subtitles alone cannot pass.
+These are different checks. Exercise the extracted or installed package too.
+The packager defaults to `~preview1`; `--stable` is for the approved clean
+source tree with the matching version. It does not publish, install, or fetch a
+private runtime. Release the exact Fio source, locked Rust dependencies,
+licenses, and build scripts alongside the package. The package also carries the
+compiler-identified Rust standard-library notices; the packager refuses an
+absent notice or a different standard library. Distro libraries are supplied
+by corresponding distribution repositories.
+
+The application is GPL-3.0-or-later. See LICENSE, the package copyright file,
+and the corresponding source for third-party material.

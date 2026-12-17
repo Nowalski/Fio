@@ -563,18 +563,19 @@ fn discover(
     select(feed, &release, m, installed)
 }
 pub enum Check {
-    Signed(Option<Offer>),
+    Signed(Option<Box<Offer>>),
     Public(public::Status),
 }
 pub fn check(channel: Channel) -> Result<Check, &'static str> {
     if configured() {
-        discover(&config()?, channel, env!("FIO_BUILD_VERSION"), now(), bytes).map(Check::Signed)
+        discover(&config()?, channel, env!("FIO_BUILD_VERSION"), now(), bytes)
+            .map(|offer| Check::Signed(offer.map(Box::new)))
     } else {
         let outcome = public::check(channel)?;
         if let public::Status::Available(page) = &outcome
             && let Some(offer) = attestation::check(&page.candidate)
         {
-            return Ok(Check::Signed(Some(offer)));
+            return Ok(Check::Signed(Some(Box::new(offer))));
         }
         Ok(Check::Public(outcome))
     }

@@ -1,0 +1,605 @@
+//! GTK binding glue. Input callbacks only post user intentions; modal windows
+//! and combo notifications cannot re-enter the player or race a file switch.
+use super::ffi::*;
+use std::{
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    ffi::{CStr, CString, OsString},
+    os::unix::ffi::OsStringExt,
+    path::PathBuf,
+    ptr::{null, null_mut},
+};
+
+#[derive(Debug)]
+pub enum Action {
+    Click(&'static str),
+    Select(&'static str, usize),
+    Slide(&'static str, f64),
+    Files(&'static str, Vec<PathBuf>),
+    Move,
+    Vol(i32),
+    Close,
+}
+thread_local! {
+    static EVENTS:RefCell<VecDeque<Action>>=const{RefCell::new(VecDeque::new())};
+    static QUIET:Cell<bool>=const{Cell::new(false)};
+    static POP:Cell<Ptr>=const{Cell::new(null_mut())};
+    static NATIVE:Cell<Ptr>=const{Cell::new(null_mut())};
+}
+fn emit(a: Action) {
+    EVENTS.with_borrow_mut(|q| {
+        if q.len() < 256 || matches!(a, Action::Close) {
+            q.push_back(a)
+        }
+    });
+}
+pub fn next() -> Option<Action> {
+    EVENTS.with_borrow_mut(|q| q.pop_front())
+}
+fn c(s: &str) -> CString {
+    CString::new(s).unwrap_or_default()
+}
+unsafe fn str_copy(p: Str) -> String {
+    if p.is_null() {
+        String::new()
+    } else {
+        unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+    }
+}
+unsafe fn error(e: *mut Error) -> String {
+    if e.is_null() {
+        return "Could not create desktop controls.".into();
+    }
+    unsafe {
+        let text = str_copy((*e).message);
+        g_error_free(e);
+        text
+    }
+}
+const CLICKS: &[&str] = &[
+    "open",
+    "start_open",
+    "stream",
+    "start_stream",
+    "queue",
+    "more",
+    "prev",
+    "back",
+    "play",
+    "forward",
+    "next",
+    "repeat",
+    "mute",
+    "marks",
+    "captions",
+    "full",
+    "rejoin",
+    "skip",
+    "folder",
+    "append",
+    "save",
+    "connect",
+    "turn",
+    "reset",
+    "screenshot",
+    "help",
+    "jump_chapter",
+    "jump_mark",
+    "add_mark",
+    "del_mark",
+    "add_sub",
+    "reset_sub",
+];
+const COMBOS: &[&str] = &[
+    "items",
+    "aspect",
+    "speed",
+    "chapters",
+    "bookmarks",
+    "audio",
+    "subs",
+    "caption_color",
+];
+const RANGES: &[&str] = &["seek", "volume", "size", "subpos"];
+const FILES: &[&str] = &["open", "folder", "append", "save", "screenshot", "add_sub"];
+unsafe extern "C" fn clicked(_: Ptr, d: Ptr) {
+    emit(Action::Click(CLICKS[d as usize]));
+}
+unsafe extern "C" fn connect(_: Ptr, _: Ptr) {
+    emit(Action::Click("connect"));
+}
+unsafe extern "C" fn changed(w: Ptr, d: Ptr) {
+    if !QUIET.get() {
+        let index = unsafe { gtk_combo_box_get_active(w) };
+        if index >= 0 {
+            emit(Action::Select(COMBOS[d as usize], index as usize));
+        }
+    }
+}
+unsafe extern "C" fn slide(_: Ptr, _: i32, v: f64, d: Ptr) -> i32 {
+    if v.is_finite() {
+        emit(Action::Slide(RANGES[d as usize], v));
+    }
+    0
+}
+unsafe extern "C" fn close(_: Ptr, _: Ptr, _: Ptr) -> i32 {
+    emit(Action::Close);
+    1
+}
+unsafe extern "C" fn timer(_: Ptr) -> i32 {
+    1
+}
+unsafe extern "C" fn dismissed(w: Ptr, _: Ptr) {
+    if POP.get() == w {
+        POP.set(null_mut());
+    }
+}
+unsafe extern "C" fn mouse(_: Ptr, e: Ptr, _: Ptr) -> i32 {
+    let mut b = 0;
+    unsafe {
+        gdk_event_get_button(e, &mut b);
+    }
+    if b == 3 {
+        emit(Action::Click("more"));
+        return 1;
+    }
+    if b == 1 && unsafe { gdk_event_get_event_type(e) } == 5 {
+        emit(Action::Click("full"));
+        return 1;
+    }
+    0
+}
+unsafe extern "C" fn motion(_: Ptr, _: Ptr, _: Ptr) -> i32 {
+    emit(Action::Move);
+    0
+}
+unsafe extern "C" fn scroll(_: Ptr, e: Ptr, _: Ptr) -> i32 {
+    let mut d = 0;
+    let (mut x, mut y) = (0., 0.);
+    let delta = unsafe {
+        if gdk_event_get_scroll_direction(e, &mut d) != 0 {
+            match d {
+                0 => 5,
+                1 => -5,
+                _ => 0,
+            }
+        } else if gdk_event_get_scroll_deltas(e, &mut x, &mut y) != 0 && y.abs() > 0.05 {
+            if y > 0. { -2 } else { 2 }
+        } else {
+            0
+        }
+    };
+    if delta != 0 {
+        emit(Action::Vol(delta));
+        return 1;
+    }
+    0
+}
+unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
+    if !NATIVE.get().is_null() {
+        return 0;
+    }
+    let mut k = 0;
+    let mut mods = 0;
+    unsafe {
+        gdk_event_get_keyval(e, &mut k);
+        gdk_event_get_state(e, &mut mods);
+    }
+    if !POP.get().is_null() {
+        return 0;
+    }
+    let shift = mods & 1 != 0;
+    let ctrl = mods & 4 != 0
+        || (cfg!(target_os = "macos") && mods & ((1 << 4) | (1 << 26) | (1 << 28)) != 0);
+    let lower = if (65..=90).contains(&k) { k + 32 } else { k };
+    let op = match lower {
+        111 if ctrl => "open",
+        117 if ctrl => "stream",
+        113 if ctrl => "quit",
+        0xff1b => "escape",
+        0xffbe => "help",
+        0xffc8 => "full",
+        _ if ctrl || mods & 8 != 0 => return 0,
+        0x20 | 0x1008ff14 | 0x1008ff31 => "play",
+        0xff51 if shift => "prev",
+        0xff53 if shift => "next",
+        0xff51 => "back",
+        0xff53 => "forward",
+        0xff50 => "home",
+        0xff52 => {
+            emit(Action::Vol(5));
+            return 1;
+        }
+        0xff54 => {
+            emit(Action::Vol(-5));
+            return 1;
+        }
+        44 => "frame_back",
+        46 => "frame_forward",
+        109 => "mute",
+        102 => "full",
+        113 => "queue",
+        98 => "add_mark",
+        99 => "marks",
+        115 => "captions",
+        114 => "repeat",
+        0x1008ff16 => "prev",
+        0x1008ff17 => "next",
+        _ => return 0,
+    };
+    emit(Action::Click(op));
+    1
+}
+unsafe extern "C" fn dropped(_: Ptr, _: Ptr, _: i32, _: i32, s: Ptr, _: u32, _: u32, _: Ptr) {
+    unsafe {
+        let uris = gtk_selection_data_get_uris(s);
+        if uris.is_null() {
+            return;
+        }
+        let mut files = vec![];
+        for i in 0..20_000 {
+            let item = *uris.add(i);
+            if item.is_null() {
+                break;
+            }
+            if let Ok(u) = url::Url::parse(&str_copy(item))
+                && u.scheme() == "file"
+                && u.host_str().is_none()
+                && let Ok(p) = u.to_file_path()
+            {
+                files.push(p);
+            }
+        }
+        g_strfreev(uris);
+        if !files.is_empty() {
+            emit(Action::Files("open", files));
+        }
+    }
+}
+unsafe extern "C" fn response(w: Ptr, code: i32, d: Ptr) {
+    unsafe {
+        if code == -3 {
+            let mut files = vec![];
+            let list = gtk_file_chooser_get_filenames(w);
+            let mut ptr = list;
+            while !ptr.is_null() {
+                let path = (*ptr).data;
+                if !path.is_null() {
+                    let bytes = CStr::from_ptr(path.cast()).to_bytes().to_owned();
+                    files.push(PathBuf::from(OsString::from_vec(bytes)));
+                    g_free(path);
+                }
+                ptr = (*ptr).next;
+            }
+            g_slist_free(list);
+            emit(Action::Files(FILES[d as usize], files));
+        }
+        NATIVE.set(null_mut());
+        gtk_native_dialog_destroy(w);
+        g_object_unref(w);
+    }
+}
+fn signal(w: Ptr, name: &CStr, cb: *const (), data: usize) {
+    unsafe {
+        g_signal_connect_data(w, name.as_ptr(), cb, data as Ptr, null_mut(), 0);
+    }
+}
+pub struct Ui {
+    builder: Ptr,
+    timer: u32,
+}
+impl Drop for Ui {
+    fn drop(&mut self) {
+        unsafe {
+            let dialog = NATIVE.replace(null_mut());
+            if !dialog.is_null() {
+                gtk_native_dialog_destroy(dialog);
+                g_object_unref(dialog);
+            }
+            self.dismiss();
+            if self.timer != 0 {
+                g_source_remove(self.timer);
+            }
+            gtk_widget_destroy(self.w("window"));
+            g_object_unref(self.builder);
+        }
+    }
+}
+impl Ui {
+    pub fn new() -> Result<Self, String> {
+        unsafe {
+            gtk_disable_setlocale();
+            g_set_prgname(c"fio-player".as_ptr());
+            g_set_application_name(c"Fio Player".as_ptr());
+            if gtk_init_check(null_mut(), null_mut()) == 0 {
+                return Err("Open Fio in a graphical desktop session.".into());
+            }
+            let settings = gtk_settings_get_default();
+            if !settings.is_null() {
+                g_object_set(
+                    settings,
+                    c"gtk-application-prefer-dark-theme".as_ptr(),
+                    1i32,
+                    c"gtk-recent-files-enabled".as_ptr(),
+                    0i32,
+                    null::<i8>(),
+                );
+            }
+            let provider = gtk_css_provider_new();
+            let css = include_str!("player.css");
+            let mut err = null_mut();
+            let loaded = gtk_css_provider_load_from_data(
+                provider,
+                css.as_ptr().cast(),
+                css.len() as isize,
+                &mut err,
+            );
+            if loaded != 0 {
+                gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), provider, 600);
+            }
+            g_object_unref(provider);
+            if loaded == 0 {
+                // A theme incompatibility should never make the player unusable.
+                eprintln!("Fio: couldn't apply the desktop theme: {}", error(err));
+                err = null_mut();
+            }
+            let builder = gtk_builder_new();
+            let layout = include_str!("player.ui");
+            #[cfg(target_os = "macos")]
+            let layout = layout.replace("Ctrl+", "⌘");
+            if gtk_builder_add_from_string(
+                builder,
+                layout.as_ptr().cast(),
+                layout.len() as isize,
+                &mut err,
+            ) == 0
+            {
+                g_object_unref(builder);
+                return Err(error(err));
+            }
+            let ui = Self {
+                builder,
+                timer: g_timeout_add(120, timer, null_mut()),
+            };
+            let win = ui.w("window");
+            gtk_window_set_icon_name(win, c"io.github.Nowalski.Fio".as_ptr());
+            for (i, name) in CLICKS.iter().enumerate() {
+                signal(ui.w(name), c"clicked", clicked as *const (), i);
+            }
+            for (i, name) in COMBOS.iter().enumerate() {
+                let w = ui.w(name);
+                signal(w, c"changed", changed as *const (), i);
+                let cells = gtk_cell_layout_get_cells(w);
+                if !cells.is_null() {
+                    g_object_set(
+                        (*cells).data,
+                        c"ellipsize".as_ptr(),
+                        3i32,
+                        c"max-width-chars".as_ptr(),
+                        32i32,
+                        null::<i8>(),
+                    );
+                    g_list_free(cells);
+                }
+            }
+            for (i, name) in RANGES.iter().enumerate() {
+                signal(ui.w(name), c"change-value", slide as *const (), i);
+            }
+            for name in ["queue", "more", "stream", "marks", "captions", "help"] {
+                let pop = ui.w(&format!("{name}_popup"));
+                gtk_popover_set_relative_to(pop, ui.w(if name == "help" { "more" } else { name }));
+                signal(pop, c"closed", dismissed as *const (), 0);
+            }
+            signal(ui.w("address"), c"activate", connect as *const (), 0);
+            signal(win, c"delete-event", close as *const (), 0);
+            signal(win, c"key-press-event", key as *const (), 0);
+            gtk_widget_add_events(win, (1 << 2) | (1 << 8) | (1 << 21) | (1 << 23));
+            signal(win, c"motion-notify-event", motion as *const (), 0);
+            signal(win, c"button-press-event", mouse as *const (), 0);
+            signal(win, c"scroll-event", scroll as *const (), 0);
+            gtk_drag_dest_set(win, 7, null_mut(), 0, 2);
+            gtk_drag_dest_add_uri_targets(win);
+            signal(win, c"drag-data-received", dropped as *const (), 0);
+            ui.bounds("volume", 0., 150., 1., 5.);
+            ui.bounds("size", 50., 220., 5., 10.);
+            ui.bounds("subpos", 10., 100., 1., 5.);
+            ui.bounds("seek", 0., 1., 0.1, 0.5);
+            gtk_scale_add_mark(ui.w("volume"), 100., 3, null());
+            ui.choices(
+                "aspect",
+                &["Original", "16:9", "4:3", "2.39:1", "1:1", "9:16"],
+                Some(0),
+            );
+            ui.choices(
+                "speed",
+                &[
+                    "0.5×",
+                    "0.75×",
+                    "Normal · 1×",
+                    "1.25×",
+                    "1.5×",
+                    "1.75×",
+                    "2×",
+                ],
+                Some(2),
+            );
+            gtk_widget_show(win);
+            Ok(ui)
+        }
+    }
+    pub fn w(&self, id: &str) -> Ptr {
+        let item = unsafe { gtk_builder_get_object(self.builder, c(id).as_ptr()) };
+        assert!(!item.is_null(), "missing GTK control: {id}");
+        item
+    }
+    pub fn show(&self, id: &str, v: bool) {
+        unsafe {
+            gtk_widget_set_visible(self.w(id), v as i32);
+        }
+    }
+    pub fn enable(&self, id: &str, v: bool) {
+        unsafe {
+            gtk_widget_set_sensitive(self.w(id), v as i32);
+        }
+    }
+    pub fn label(&self, id: &str, text: &str) {
+        unsafe {
+            let w = self.w(id);
+            let val = c(text);
+            if CStr::from_ptr(gtk_label_get_text(w)) != val.as_c_str() {
+                gtk_label_set_text(w, val.as_ptr());
+            }
+        }
+    }
+    pub fn title(&self, text: &str) {
+        self.label("title", text);
+        unsafe {
+            gtk_window_set_title(self.w("window"), c(&format!("{text} · Fio")).as_ptr());
+        }
+    }
+    pub fn icon(&self, id: &str, icon: &str, size: i32) {
+        let w = self.w(&format!("{id}_icon"));
+        unsafe {
+            gtk_image_set_from_icon_name(w, c(&format!("{icon}-symbolic")).as_ptr(), 1);
+            gtk_image_set_pixel_size(w, size);
+        }
+    }
+    pub fn value(&self, id: &str, value: f64) {
+        unsafe {
+            gtk_range_set_value(self.w(id), value);
+        }
+    }
+    pub fn bounds(&self, id: &str, lo: f64, hi: f64, step: f64, page: f64) {
+        unsafe {
+            let w = self.w(id);
+            gtk_range_set_range(w, lo, hi);
+            gtk_range_set_increments(w, step, page);
+        }
+    }
+    pub fn marks(&self, at: impl Iterator<Item = f64>) {
+        unsafe {
+            let w = self.w("seek");
+            gtk_scale_clear_marks(w);
+            for s in at.take(100) {
+                gtk_scale_add_mark(w, s, 2, null());
+            }
+        }
+    }
+    pub fn choices(&self, id: &str, items: &[impl AsRef<str>], active: Option<usize>) {
+        let w = self.w(id);
+        QUIET.set(true);
+        unsafe {
+            gtk_combo_box_text_remove_all(w);
+            for s in items {
+                gtk_combo_box_text_append_text(w, c(s.as_ref()).as_ptr());
+            }
+            gtk_combo_box_set_active(w, active.map_or(-1, |i| i as i32));
+        }
+        QUIET.set(false);
+    }
+    pub fn choose(&self, id: &str, i: usize) {
+        QUIET.set(true);
+        unsafe {
+            gtk_combo_box_set_active(self.w(id), i as i32);
+        }
+        QUIET.set(false);
+    }
+    pub fn selection(&self, id: &str) -> Option<usize> {
+        unsafe { gtk_combo_box_get_active(self.w(id)).try_into().ok() }
+    }
+    pub fn pop(&self, id: &str) {
+        let target = self.w(&format!("{id}_popup"));
+        self.dismiss();
+        POP.set(target);
+        unsafe {
+            gtk_popover_popup(target);
+            if id == "stream" {
+                gtk_widget_grab_focus(self.w("address"));
+            }
+        }
+    }
+    pub fn dismiss(&self) {
+        let p = POP.replace(null_mut());
+        if !p.is_null() {
+            unsafe {
+                gtk_popover_popdown(p);
+            }
+        }
+    }
+    pub fn busy(&self) -> bool {
+        !POP.get().is_null() || !NATIVE.get().is_null()
+    }
+    pub fn address(&self) -> String {
+        unsafe { str_copy(gtk_entry_get_text(self.w("address"))) }
+    }
+    pub fn clear_address(&self) {
+        unsafe {
+            gtk_entry_set_text(self.w("address"), c"".as_ptr());
+        }
+    }
+    pub fn fullscreen(&self, on: bool) {
+        unsafe {
+            let w = self.w("window");
+            if on {
+                gtk_window_fullscreen(w)
+            } else {
+                gtk_window_unfullscreen(w)
+            }
+        }
+    }
+    pub fn repeat(&self, on: bool) {
+        unsafe {
+            gtk_widget_set_name(
+                self.w("repeat"),
+                if on { c"repeat-on" } else { c"repeat-off" }.as_ptr(),
+            );
+            gtk_widget_set_tooltip_text(
+                self.w("repeat"),
+                if on {
+                    c"Repeat on · R to turn off"
+                } else {
+                    c"Repeat off · R to turn on"
+                }
+                .as_ptr(),
+            );
+        }
+    }
+    pub fn file_dialog(&self, op: &str) {
+        if !NATIVE.get().is_null() {
+            return;
+        }
+        self.dismiss();
+        let Some(i) = FILES.iter().position(|&n| n == op) else {
+            return;
+        };
+        let (title, action, default) = match op {
+            "folder" => (c"Open folder", 2, None),
+            "append" => (c"Add to queue", 0, None),
+            "save" => (c"Save queue", 1, Some(c"Fio.fioqueue")),
+            "screenshot" => (c"Save current frame", 1, Some(c"Frame.png")),
+            "add_sub" => (c"Open subtitle file", 0, None),
+            _ => (c"Open media", 0, None),
+        };
+        unsafe {
+            let chooser = gtk_file_chooser_native_new(
+                title.as_ptr(),
+                self.w("window"),
+                action,
+                if action == 1 { c"Save" } else { c"Open" }.as_ptr(),
+                c"Cancel".as_ptr(),
+            );
+            if chooser.is_null() {
+                return;
+            }
+            if let Some(s) = default {
+                gtk_file_chooser_set_do_overwrite_confirmation(chooser, 1);
+                gtk_file_chooser_set_current_name(chooser, s.as_ptr());
+            }
+            gtk_file_chooser_set_select_multiple(chooser, matches!(op, "open" | "append") as i32);
+            gtk_native_dialog_set_modal(chooser, 1);
+            signal(chooser, c"response", response as *const (), i);
+            NATIVE.set(chooser);
+            gtk_native_dialog_show(chooser);
+        }
+    }
+}

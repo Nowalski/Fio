@@ -15,6 +15,7 @@ pub enum Pick {
     Audio,
     Comparison,
     Queue,
+    SceneMarkers,
 }
 pub fn pick(parent: usize, mode: Pick) -> windows::core::Result<Vec<PathBuf>> {
     unsafe {
@@ -67,6 +68,11 @@ pub fn pick(parent: usize, mode: Pick) -> windows::core::Result<Vec<PathBuf>> {
                 w!(
                     "*.aac;*.ac3;*.aif;*.aiff;*.eac3;*.caf;*.dts;*.flac;*.m4a;*.mka;*.mp2;*.mp3;*.oga;*.ogg;*.opus;*.wav;*.wma;*.wv"
                 ),
+            ),
+            Pick::SceneMarkers => (
+                w!("Import local scene markers"),
+                w!("Fio scene markers"),
+                w!("*.fio-scenes.json;*.json"),
             ),
             Pick::Queue => (w!("Load a Fio queue"), w!("Fio queue"), w!("*.fioqueue")),
             Pick::Comparison => (

@@ -99,7 +99,11 @@ cmake_run() {
       -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib "$@"
     cmake --build "$BUILD/$key" --parallel "$JOBS"
     cmake --install "$BUILD/$key"
-    cp "$BUILD/$key/CMakeCache.txt" "$META/$key-config.txt"
+    # JPEG XL provenance is produced from the same offline build by collect.py.
+    # Leave the path-bearing raw cache in the disposable work volume.
+    if [[ "$key" != jpegxl ]]; then
+        cp "$BUILD/$key/CMakeCache.txt" "$META/$key-config.txt"
+    fi
 }
 cached() {
     local key="$1"; shift
@@ -122,6 +126,28 @@ build_zlib() {
     [[ -e "$PREFIX/lib/libz.dll.a" ]] ||
       ln -s libzlib.dll.a "$PREFIX/lib/libz.dll.a"
 }
+build_jpegxl() {
+    # Submodule commits are the ones recorded by libjxl 0.13.0; no source
+    # provisioning and no host libraries even if the toolchain changes.
+    for dep in brotli highway skcms; do
+        local dest="$SRC/jpegxl/third_party/$dep"
+        if [[ -L "$dest" ]]; then
+            [[ "$(readlink "$dest")" == "$SRC/$dep" ]]
+        else
+            # Archive exports include empty gitlink placeholders. Refuse
+            # to change anything except the known empty directory.
+            if [[ -d "$dest" ]]; then rmdir "$dest"; fi
+            ln -sT "$SRC/$dep" "$dest"
+        fi
+    done
+    cmake_run jpegxl -DBUILD_SHARED_LIBS=ON -DBUILD_TESTING=OFF -DPROVISION_DEPENDENCIES=OFF \
+      -DJPEGXL_ENABLE_TOOLS=OFF -DJPEGXL_ENABLE_DEVTOOLS=OFF -DJPEGXL_ENABLE_FUZZERS=OFF \
+      -DJPEGXL_ENABLE_DOXYGEN=OFF -DJPEGXL_ENABLE_MANPAGES=OFF -DJPEGXL_ENABLE_BENCHMARK=OFF \
+      -DJPEGXL_ENABLE_EXAMPLES=OFF -DJPEGXL_ENABLE_JNI=OFF -DJPEGXL_ENABLE_SJPEG=OFF \
+      -DJPEGXL_ENABLE_OPENEXR=OFF -DJPEGXL_ENABLE_VIEWERS=OFF -DJPEGXL_ENABLE_PLUGINS=OFF \
+      -DJPEGXL_ENABLE_TCMALLOC=OFF -DJPEGXL_ENABLE_SKCMS=ON -DJPEGXL_ENABLE_TRANSCODE_JPEG=OFF
+    pkgconf --exists 'libjxl = 0.13.0' 'libjxl_threads = 0.13.0'
+}
 build_ffmpeg() {
     mkdir -p "$BUILD/ffmpeg"
     pushd "$BUILD/ffmpeg"
@@ -130,11 +156,19 @@ build_ffmpeg() {
       --pkg-config=pkgconf --extra-cflags="$CFLAGS $CPPFLAGS" --extra-ldflags="$LDFLAGS" \
       --disable-autodetect --disable-nonfree --disable-libzvbi --enable-gpl --enable-version3 \
       --disable-static --enable-shared --disable-doc --disable-programs --disable-debug \
-      --enable-d3d11va --enable-dxva2 --enable-schannel --enable-libdav1d --enable-zlib
+      --enable-d3d11va --enable-dxva2 --enable-schannel --enable-libdav1d --enable-zlib \
+      --enable-libjxl --disable-encoder=libjxl,libjxl_anim \
+      --disable-decoder=libjxl_anim --disable-demuxer=jpegxl_anim
     grep -E '^#define CONFIG_(LIBZVBI|LIBZVBI_TELETEXT_DECODER|NONFREE) 1$' config.h config_components.h &&
         { echo 'Unapproved component enabled' >&2; exit 1; }
     grep -q '^#define CONFIG_SCHANNEL 1$' config.h
     grep -q '^#define CONFIG_D3D11VA 1$' config.h
+    grep -q '^#define CONFIG_LIBJXL 1$' config.h
+    grep -q '^#define CONFIG_LIBJXL_DECODER 1$' config_components.h
+    if grep -Eq '^#define CONFIG_(LIBJXL(_ANIM)?_ENCODER|LIBJXL_ANIM_DECODER|JPEGXL_ANIM_DEMUXER) 1$' config_components.h; then
+        echo 'Only the reviewed still-image JPEG XL decode path may be enabled.' >&2
+        return 1
+    fi
     make -j "$JOBS"
     make install
     cp config.h config_components.h ffbuild/config.log ffbuild/config.mak "$META/"
@@ -144,6 +178,7 @@ case "${1:-all}" in
   deps|all)
     cached zlib build_zlib
     cached dav1d meson_run dav1d -Denable_tools=false -Denable_tests=false
+    cached jpegxl build_jpegxl
     cached ffmpeg build_ffmpeg
     ;;
   shader) ;;

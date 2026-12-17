@@ -25,11 +25,16 @@ impl App {
             && self.job.is_none()
             && self.queue_neighbor(1).is_some()
     }
-    fn stream_retry(&self) -> bool {
-        self.stream.is_some() && self.fail.is_some() && !self.dead && !self.loading
+    pub(super) fn welcome_retry(&self) -> bool {
+        self.fail.is_some()
+            && !self.loaded
+            && !self.dead
+            && !self.loading
+            && self.job.is_none()
+            && (self.stream.is_some() || (self.queue.playing().is_some() && !self.welcome_next()))
     }
     fn welcome_center(&self, top: i32, height: i32) -> i32 {
-        let extra_row = self.welcome_recent() || self.welcome_next() || self.stream_retry();
+        let extra_row = self.welcome_recent() || self.welcome_next() || self.welcome_retry();
         top + height / 2 - if height > 370 { 10 } else { 0 } - if extra_row { 36 } else { 0 }
     }
     fn welcome_buttons(
@@ -48,8 +53,18 @@ impl App {
         let resume = self.welcome_resume();
         let next = self.welcome_next();
         let recent = self.welcome_recent();
-        let retry = self.stream_retry();
+        let retry = self.welcome_retry();
         let wide_action = resume.is_some() || next || retry;
+        if retry {
+            self.name(
+                RETRY_MEDIA,
+                if self.stream.is_some() {
+                    "Retry stream"
+                } else {
+                    "Retry file"
+                },
+            );
+        }
         if let Some(r) = resume {
             self.name(
                 CONTINUE,
@@ -59,7 +74,7 @@ impl App {
         if wide_action {
             place(
                 if retry {
-                    RETRY_STREAM
+                    RETRY_MEDIA
                 } else if next {
                     SKIP_FILE
                 } else {
@@ -84,7 +99,7 @@ impl App {
         }
         let demo_y = y + if resume.is_some() {
             117
-        } else if recent || next {
+        } else if recent || next || retry {
             93
         } else {
             54
@@ -228,6 +243,8 @@ impl App {
             self.h = dp(r.bottom, dpi);
             if self.mini {
                 self.layout_mini();
+                self.layout_scene_cue();
+                self.sync_decode_view();
                 return;
             }
             let (w, h) = (self.w, self.h);
@@ -412,7 +429,8 @@ impl App {
                 .map(|a| a.0)
                 .chain([SEARCH, LIST, TIME, ENTRY, NOTES, URL_FIELD])
             {
-                if !tool::is_control(id) && !seen[id] {
+                if !tool::is_control(id) && !matches!(id, SCENE_SKIP | SCENE_CONTINUE) && !seen[id]
+                {
                     ShowWindow(self.ctrl(id), SW_HIDE);
                 }
             }
@@ -421,6 +439,8 @@ impl App {
             }
             self.sync_labels();
             self.layout_hud_plate();
+            self.layout_scene_cue();
+            self.sync_decode_view();
             self.repaint();
         }
     }

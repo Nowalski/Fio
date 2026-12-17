@@ -16,7 +16,7 @@ pub(super) struct Button<'a> {
 impl Button<'_> {
     fn base(&self) -> u32 {
         match self.id {
-            START | FOLDER | DEMO | CONTINUE | RECENT_HOME | SKIP_FILE | RETRY_STREAM => BLACK,
+            START | FOLDER | DEMO | CONTINUE | RECENT_HOME | SKIP_FILE | RETRY_MEDIA => BLACK,
             CLOSE => 0x181f2b,
             ADD..=DETAILS
             | COPY
@@ -104,6 +104,7 @@ impl Button<'_> {
                 | UPDATE_DOWNLOAD
                 | PAIR_PLAY
                 | QUEUE_PLAY_NEXT
+                | SCENE_SAVE_MARKER
         );
         let secondary = matches!(
             id,
@@ -126,7 +127,7 @@ impl Button<'_> {
                     | SKIP_FILE
                     | OPEN_SAVED
                     | SAVE_SAVED
-                    | RETRY_STREAM
+                    | RETRY_MEDIA
                     | UPDATE_CHECK_BUTTON
                     | UPDATE_FOLDER
                     | UPDATE_TRACK_STABLE
@@ -136,6 +137,11 @@ impl Button<'_> {
                     | PICTURE_RESET
                     | PAIR_VIEW | SOUND_RESET | SOUND_MUTE | FRAME_FROM_PICTURE..=FRAME_SQUARE
                     | QUEUE_SHUFFLE | QUEUE_REPEAT | QUEUE_PLAY_SELECTED | REJOIN_LIVE
+                    | SCENE_SKIP | SCENE_CONTINUE | CAPTION_COLOR_CHOICE | CAPTIONS_RESET
+                    | SCENE_NEW | SCENE_TYPE | SCENE_START_NOW | SCENE_END_NOW
+                    | SCENE_REMOVE_MARKER | SCENE_IMPORT_BUTTON | SCENE_EXPORT_BUTTON | SCOPE_QUAD..=SCOPE_HIST
+                    | DECODE_GPU | DECODE_CPU | DECODE_OVERLAY | HDR_MEASURE
+                    | SCENE_REVERT_DRAFT | SCENE_PREVIEW_START | SCENE_TARGET_NOW | SCENE_PREVIEW_TARGET
         );
         let (bg, fg) = if disabled {
             (if secondary || primary { 0x1a222e } else { base }, 0x69798f)
@@ -521,6 +527,54 @@ impl Button<'_> {
             TEXT
         };
         if caption.is_empty() {
+            return;
+        }
+        if self.id == SCENE_SKIP {
+            if let Some((what, _)) = caption.rsplit_once("  ·  Skip scene") {
+                let label = what.strip_prefix("Warning: ").unwrap_or(what);
+                let right = if w >= 218 { 100 } else { 42 };
+                p.mono([12, 4, w - right - 17, 17], "CONTENT NOTE", 10, CORAL, LEFT);
+                p.label([12, 20, w - right - 17, 23], label, 13, 600, fg, LEFT);
+                p.fill(w - right, 11, 1, h - 22, LINE);
+                p.label(
+                    [w - right + 7, 0, right - 15, h],
+                    if w >= 218 { "Skip scene ›" } else { "Skip" },
+                    13,
+                    600,
+                    CORAL,
+                    CENTER,
+                );
+            } else if let Some((destination, label)) = caption
+                .strip_prefix("Jump to ")
+                .and_then(|v| v.split_once("  ·  "))
+            {
+                let call = format!("Jump to {destination}");
+                if w >= 240 {
+                    let right = 117;
+                    p.mono(
+                        [12, 4, w - right - 17, 17],
+                        "SCENE MARKER",
+                        10,
+                        ACCENT,
+                        LEFT,
+                    );
+                    p.label([12, 20, w - right - 17, 23], label, 13, 600, fg, LEFT);
+                    p.fill(w - right, 11, 1, h - 22, LINE);
+                    p.label(
+                        [w - right + 6, 0, right - 12, h],
+                        &call,
+                        13,
+                        650,
+                        ACCENT,
+                        CENTER,
+                    );
+                } else {
+                    p.label([8, 0, w - 16, h], &call, 13, 650, ACCENT, CENTER);
+                }
+            } else if let Some((title, at)) = caption.split_once("     ") {
+                p.label([13, 0, w - 72, h], title, 15, 600, ACCENT, LEFT);
+                p.mono([w - 63, 0, 50, h], at, 12, MUTED, RIGHT);
+            }
             return;
         }
         if self.id == CLOCK {

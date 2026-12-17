@@ -213,7 +213,9 @@ pub struct Identity {
 }
 impl Identity {
     pub fn of(path: &Path) -> Option<Self> {
-        let m = path.metadata().ok()?;
+        Self::from_metadata(&path.metadata().ok()?)
+    }
+    pub fn from_metadata(m: &std::fs::Metadata) -> Option<Self> {
         let changed_ns = m
             .modified()
             .ok()?
@@ -226,6 +228,35 @@ impl Identity {
         })
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Captions {
+    pub size: u16,
+    pub primary: u8,
+    pub secondary: u8,
+    pub color: crate::caption_style::Color,
+}
+impl Default for Captions {
+    fn default() -> Self {
+        Self {
+            size: 100,
+            primary: 100,
+            secondary: 0,
+            color: crate::caption_style::Color::White,
+        }
+    }
+}
+impl Captions {
+    pub fn bounded(self) -> Self {
+        Self {
+            size: self.size.clamp(65, 175),
+            primary: self.primary.min(100),
+            secondary: self.secondary.min(100),
+            color: self.color,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -238,6 +269,7 @@ pub struct Settings {
     pub compact_audio: bool,
     pub dark_menus: bool,
     pub timeline_previews: bool,
+    pub captions: Captions,
     #[serde(deserialize_with = "crate::update::deserialize_channel")]
     pub update_channel: crate::update::Channel,
     history_epoch: u64,
@@ -259,6 +291,7 @@ struct Preferences {
     compact_audio: bool,
     dark_menus: bool,
     timeline_previews: bool,
+    captions: Captions,
     update_channel: crate::update::Channel,
 }
 impl Default for Settings {
@@ -273,6 +306,7 @@ impl Default for Settings {
             compact_audio: true,
             dark_menus: true,
             timeline_previews: true,
+            captions: Captions::default(),
             update_channel: crate::update::Channel::Stable,
             history_epoch: 0,
             baseline: None,
@@ -281,6 +315,19 @@ impl Default for Settings {
         }
     }
 }
+// Only merge object fields. In particular, history arrays must be replaced
+// whole so a cleared or pruned entry can never reappear from the old JSON.
+fn merge_settings_document(old: &mut serde_json::Value, current: serde_json::Value) {
+    match (old, current) {
+        (serde_json::Value::Object(old), serde_json::Value::Object(current)) => {
+            for (key, value) in current {
+                merge_settings_document(old.entry(key).or_insert(serde_json::Value::Null), value);
+            }
+        }
+        (old, current) => *old = current,
+    }
+}
+
 impl Settings {
     pub fn file() -> Option<PathBuf> {
         std::env::var_os("LOCALAPPDATA")
@@ -296,6 +343,7 @@ impl Settings {
             compact_audio: self.compact_audio,
             dark_menus: self.dark_menus,
             timeline_previews: self.timeline_previews,
+            captions: self.captions,
             update_channel: self.update_channel,
         }
     }
@@ -314,6 +362,7 @@ impl Settings {
             .and_then(|p| Self::from_file(p).ok())
             .unwrap_or_default();
         s.volume = s.volume.clamp(0., 100.);
+        s.captions = s.captions.bounded();
         if !s.history {
             s.recent.clear();
         }
@@ -354,10 +403,18 @@ impl Settings {
                 Err(e) => return Err(e.into()),
             }
         }
-        let mut disk = match Self::from_file(p) {
-            Ok(disk) => disk,
-            Err(e) if e.kind() == io::ErrorKind::InvalidData && self.clear_on_save => {
-                Self::default()
+        let load = fs::read(p).and_then(|bytes| {
+            let json = serde_json::from_slice::<serde_json::Value>(&bytes)?;
+            let settings: Self = serde_json::from_value(json.clone())?;
+            Ok((settings, json))
+        });
+        let (mut disk, mut original) = match load {
+            Ok(pair) => pair,
+            Err(e)
+                if e.kind() == io::ErrorKind::NotFound
+                    || (e.kind() == io::ErrorKind::InvalidData && self.clear_on_save) =>
+            {
+                (Self::default(), serde_json::Value::Null)
             }
             Err(e) => return Err(e),
         };
@@ -380,6 +437,18 @@ impl Settings {
             timeline_previews,
             update_channel
         );
+        if self.captions.size != baseline.captions.size {
+            disk.captions.size = self.captions.size;
+        }
+        if self.captions.primary != baseline.captions.primary {
+            disk.captions.primary = self.captions.primary;
+        }
+        if self.captions.secondary != baseline.captions.secondary {
+            disk.captions.secondary = self.captions.secondary;
+        }
+        if self.captions.color != baseline.captions.color {
+            disk.captions.color = self.captions.color;
+        }
         if self.clear_on_save {
             disk.history_epoch = disk
                 .history_epoch
@@ -400,8 +469,9 @@ impl Settings {
         disk.recent.retain(|r| crate::media::path_in_scope(&r.path));
         disk.recent.truncate(50);
         let temp = p.with_extension(format!("{}.tmp", std::process::id()));
-        let save =
-            fs::write(&temp, serde_json::to_vec_pretty(&disk)?).and_then(|()| fs::rename(&temp, p));
+        merge_settings_document(&mut original, serde_json::to_value(&disk)?);
+        let save = fs::write(&temp, serde_json::to_vec_pretty(&original)?)
+            .and_then(|()| fs::rename(&temp, p));
         if save.is_err() {
             let _ = fs::remove_file(&temp);
         }
@@ -437,8 +507,47 @@ impl Settings {
                 && safe_resume(r.pos, r.length).is_some()
         })
     }
+    #[cfg(any(test, not(windows)))]
     pub fn remember(&mut self, path: &Path, pos: f64, length: f64) {
+        self.remember_snapshot(path, pos, length, Identity::of(path));
+    }
+    #[cfg(windows)]
+    pub fn remember_loaded(
+        &mut self,
+        path: &Path,
+        pos: f64,
+        length: f64,
+        identity: Option<Identity>,
+    ) {
+        // The playback worker captured this identity when it opened the
+        // file. Do not stat the source again on the UI thread: a missing
+        // drive or stalled provider can block Close or switching files.
+        // Resume still verifies the current file against the saved identity.
+        if self.history && identity.is_some() && crate::media::path_in_scope(path) {
+            self.remember_snapshot(path, pos, length, identity);
+        }
+    }
+    fn remember_snapshot(
+        &mut self,
+        path: &Path,
+        pos: f64,
+        length: f64,
+        identity: Option<Identity>,
+    ) {
         if self.history {
+            // A file can be admitted before its first timing snapshot arrives.
+            // Keep an existing resume for this exact file if closing/switching
+            // during that gap; a real zero position with known length still resets.
+            if (!length.is_finite() || length <= 0. || !pos.is_finite() || pos < 0.)
+                && identity.is_some()
+                && self.recent.iter().any(|old| {
+                    old.path == path
+                        && old.identity == identity
+                        && safe_resume(old.pos, old.length).is_some()
+                })
+            {
+                return;
+            }
             let length = if length.is_finite() {
                 length.max(0.)
             } else {
@@ -448,7 +557,7 @@ impl Settings {
                 path: path.to_path_buf(),
                 pos: safe_resume(pos, length).unwrap_or_default(),
                 length,
-                identity: Identity::of(path),
+                identity,
             };
             self.recent.retain(|r| r.path != path);
             self.recent.insert(0, item.clone());
@@ -533,6 +642,25 @@ mod tests {
         assert_eq!(safe_resume(20., 24.), None);
     }
     #[test]
+    fn unknown_timing_never_erases_a_saved_resume_but_known_start_or_end_does() {
+        let file = Path::new("Episode 1.mp4");
+        let id = Some(Identity {
+            bytes: 400,
+            changed_ns: 31,
+        });
+        let mut s = Settings::default();
+        s.remember_snapshot(file, 51., 60., id);
+        for (pos, dur) in [(0., 0.), (55., f64::NAN), (f64::NAN, 60.), (-1., 60.)] {
+            s.remember_snapshot(file, pos, dur, id);
+            assert_eq!(s.recent[0].pos, 51.);
+        }
+        s.remember_snapshot(file, 56., 60., id);
+        assert_eq!(s.recent[0].pos, 0.);
+        s.remember_snapshot(file, 51., 60., id);
+        s.remember_snapshot(file, 0., 60., id);
+        assert_eq!(s.recent[0].pos, 0.);
+    }
+    #[test]
     fn recent_bounded() {
         let mut s = Settings::default();
         for i in 0..101 {
@@ -542,6 +670,24 @@ mod tests {
         s.remember(Path::new("100"), 0., 124.);
         assert_eq!(s.recent.len(), 50);
         assert_eq!(s.recent[0].pos, 0.);
+    }
+    #[test]
+    fn settings_round_trip_preserves_unrecognized_object_fields_but_replaces_history() {
+        let mut legacy = serde_json::json!({
+            "volume": 42, "captions": {"size": 91, "future_position": 18},
+            "experimental": {"skin": "future"}, "recent":[{"unrecognized":"do not retain"}]
+        });
+        merge_settings_document(
+            &mut legacy,
+            serde_json::json!({
+                "volume": 43, "captions": {"size": 100}, "recent":[]
+            }),
+        );
+        assert_eq!(legacy["volume"], 43);
+        assert_eq!(legacy["captions"]["size"], 100);
+        assert_eq!(legacy["captions"]["future_position"], 18);
+        assert_eq!(legacy["experimental"]["skin"], "future");
+        assert_eq!(legacy["recent"], serde_json::json!([]));
     }
     #[test]
     fn older_preferences_keep_values_and_get_new_defaults() {
@@ -604,8 +750,20 @@ mod tests {
         assert_eq!(s.initial_resume(&file), None);
         assert!(s.continue_item().is_none());
         s.remember(&file, 12., 40.);
+        #[cfg(windows)]
+        let original = Identity::of(&file);
         std::fs::write(&file, b"replaced with a new audio file").unwrap();
         assert_eq!(s.initial_resume(&file), None);
+        #[cfg(windows)]
+        {
+            // Closing the old stream must not save its position under the new bytes.
+            s.remember_loaded(&file, 23., 60., original);
+            assert_eq!(s.recent[0].identity, original);
+            assert_eq!(s.recent[0].pos, 23.);
+            assert_eq!(s.initial_resume(&file), None);
+            s.remember_loaded(&file, 9., 60., Identity::of(&file));
+            assert_eq!(s.initial_resume(&file), Some(9.));
+        }
         std::fs::remove_file(file).unwrap();
     }
     #[test]

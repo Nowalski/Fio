@@ -38,6 +38,10 @@ ITEMS = [
     ("harfbuzz", "harfbuzz-14.2.0.tar.xz", "https://github.com/harfbuzz/harfbuzz/releases/download/14.2.0/harfbuzz-14.2.0.tar.xz"),
     ("ass", "libass-0.17.5.tar.gz", code("libass/libass", "refs/tags/0.17.5")),
     ("lcms", "lcms2-2.18.tar.gz", code("mm2/Little-CMS", "refs/tags/lcms2.18")),
+    ("jpegxl", "libjxl-0.13.0.tar.gz", code("libjxl/libjxl", "5a7da83447212fe4900fc29ce97430b881caa67e")),
+    ("brotli", "brotli-db24a98.tar.gz", code("google/brotli", "db24a98aed38a16de78cc05ca15cdd8dc2a0d92d")),
+    ("highway", "highway-457c891.tar.gz", code("google/highway", "457c891775a7397bdb0376bb1031e6e027af1c48")),
+    ("skcms", "skcms-96d9171.tar.gz", code("google/skcms", "96d9171c94b937a1b5f0293de7309ac16311b722")),
 ]
 CAP = 100_000_000
 def digest(path):

@@ -1,0 +1,95 @@
+name: PR validation
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x64 unit tests and lint
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0
+      AWS_LC_SYS_PREBUILT_NASM: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify tools and prepare locked Rust dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'nasm-win64.zip'
+          $out = Join-Path $env:RUNNER_TEMP 'nasm-tool'
+          $url = 'https://www.nasm.us/pub/nasm/releasebuilds/3.02/win64/nasm-3.02-win64.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          if ((Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant() -cne '161d0bfaff53c2f9e9f3e69fd0672323ebabafd1268976a5cec11be92a19aee7') {
+            throw 'NASM checksum mismatch.'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath $out
+          $nasm = Join-Path $out 'nasm-3.02\nasm.exe'
+          & $nasm -v
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value (Split-Path $nasm)
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo fetch --locked --target x86_64-pc-windows-msvc
+          exit $LASTEXITCODE
+      - name: Format, strict lint and test
+        shell: pwsh
+        run: |
+          cargo fmt --all --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo clippy --all-targets --locked --offline -- -D warnings
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --all-targets --locked --offline
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s bench -p test_performance_gate.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s runtime/win64 -p test_jpegxl_record.py
+          exit $LASTEXITCODE
+
+  linux:
+    name: Debian 13 amd64 software decoded-frame proof
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify deterministic output without timing the runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 --tag fio-pr-checks:local - <<'DOCKERFILE'
+          FROM rust:1.91.1-trixie@sha256:74ea50141061f341fe0cbea6892c79a668cd2951a31b0ccc68babe45401cd5ee
+          RUN apt-get update && apt-get install -y --no-install-recommends \
+              libgtk-3-dev libgl-dev libegl-dev libmpv2 ffmpeg python3 pkg-config \
+              && rm -rf /var/lib/apt/lists/* \
+              && rustup component add clippy
+          DOCKERFILE
+          scratch="$(mktemp -d)"
+          opts=(--rm --init --cap-drop ALL --security-opt no-new-privileges
+                --user "$(id -u):$(id -g)"
+                --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly"
+                --mount "type=bind,src=$scratch,dst=/work"
+                -e HOME=/work -e CARGO_HOME=/work/cargo -e CARGO_TARGET_DIR=/work/target
+                --workdir /source)
+          # Fetch locked sources first; no outbound connection during build,
+          # fixture creation, or execution of the pull request's code.
+          docker run "${opts[@]}" fio-pr-checks:local cargo fetch --locked --target x86_64-unknown-linux-gnu
+          docker run "${opts[@]}" --network none fio-pr-checks:local \
+            bash -euo pipefail -c '
+              cargo clippy --all-targets --locked --offline -- -D warnings
+              cargo test --all-targets --locked --offline
+              cargo build --locked --offline --bin FioPlayer
+              python3 -B tools/desktop-fixture.py /work/marked.mp4
+              /work/target/debug/FioPlayer --probe /work/marked.mp4 > /work/proof.json
+              python3 -B -c "import json; p=json.load(open(\"/work/proof.json\")); assert p[\"platform\"] == \"linux\" and p[\"render\"] == \"software-offscreen\" and p[\"decoded_frames\"] == [76,77] and p[\"seconds\"] == [3.04,3.08], p"
+            '

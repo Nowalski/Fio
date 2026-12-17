@@ -13,8 +13,13 @@ impl App {
     }
 
     pub(super) fn request_close(&mut self) {
-        if self.closing {
+        if self.closing || !self.scene_can_replace_draft() {
             return;
+        }
+        // An explicit close supersedes any still-pending comparison.
+        if self.lab_drop.reviewing() {
+            self.lab_drop.cancel_review();
+            self.layout_tool();
         }
         if self.review_counts() == (0, 0) {
             self.complete_requested_exit();
@@ -36,6 +41,9 @@ impl App {
                 .as_ref()
                 .is_some_and(|i| i.channel() == self.settings.update_channel)
         {
+            return;
+        }
+        if !self.scene_can_replace_draft() {
             return;
         }
         self.pending_update_install = true;
@@ -75,6 +83,9 @@ impl App {
         match action {
             REVIEW_KEEP => self.close_tool(true),
             REVIEW_DISCARD => {
+                if self.resume_lab_drop() {
+                    return;
+                }
                 self.return_from_review_exit = None;
                 self.complete_requested_exit();
             }
@@ -86,6 +97,9 @@ impl App {
                     .and_then(|data| workspace::save("Session notes", "json", &data));
                 match result {
                     Ok(_) => {
+                        if self.resume_lab_drop() {
+                            return;
+                        }
                         self.return_from_review_exit = None;
                         self.complete_requested_exit();
                     }

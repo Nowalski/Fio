@@ -29,7 +29,7 @@ Windows 11 x64 · 0.1.5 · GPL-3.0-or-later
 
 [Windows installer](https://github.com/Nowalski/Fio/releases/download/v0.1.5/Fio-0.1.5-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.5/Fio-0.1.5-win64-Portable.zip) · [Checksums and corresponding source](https://github.com/Nowalski/Fio/releases/tag/v0.1.5)
 
-The downloads are unsigned, so Windows may show a reputation warning. In an installed copy of Fio 0.1.5, **More → Check for updates** can download an independently authenticated release. **Install and close Fio** then opens the normal Windows Installer. Nothing runs automatically. Install 0.1.4 or later manually if you're on 0.1.3 or earlier. [How update verification works](docs/windows-updates.md). The full desktop app is tested on **Windows 11 x64**. Linux has an experimental X11 playback lane, not the Windows feature set. No macOS build is offered.
+The downloads are unsigned, so Windows may show a reputation warning. In an installed copy of Fio 0.1.5, **More → Check for updates** can download an independently authenticated release. **Install and close Fio** then opens the normal Windows Installer. Nothing runs automatically. Install 0.1.4 or later manually if you're on 0.1.3 or earlier. [How update verification works](docs/windows-updates.md). The full desktop app is tested on **Windows 11 x64**. Debian 13 x64 preview playback has been tested on X11 and Wayland; it does not include every Windows feature. No macOS download is offered yet.
 
 ## Build on Windows
 
@@ -57,6 +57,6 @@ Cargo downloads locked Rust build dependencies on the first build. The script do
 
 ## Contribute
 
-Describe what you expected and what happened, your operating system, Fio version and runtime version. If possible, share a small public or synthetic test fixture. Don’t include private footage, full paths, or signed stream URLs.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Use owned or properly licensed fixtures, run the relevant checks, and include paired performance evidence for hot-path changes. Every PR needs a human maintainer review before merge.
 
 Run `cargo fmt --all --check`, `cargo test --all-targets --locked` and `cargo clippy --all-targets --locked -- -D warnings` before opening a pull request. [Captions, networks, exports and more](QUICKSTART.md) · [Changelog](CHANGELOG.md) · [License](LICENSE)

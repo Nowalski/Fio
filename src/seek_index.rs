@@ -97,7 +97,10 @@ fn edit_start(track: &[Atom<'_>]) -> Option<i64> {
     }
 }
 impl Index {
-    pub fn load(path: &Path) -> Option<Self> {
+    pub fn load(path: &Path, cancelled: impl Fn() -> bool) -> Option<Self> {
+        if cancelled() {
+            return None;
+        }
         if !crate::media::extension(path, &["mp4", "m4v", "mov", "3gp", "3g2", "qt", "f4v"]) {
             return None;
         }
@@ -106,6 +109,9 @@ impl Index {
         let mut pos = 0;
         let mut moov = None;
         for _ in 0..MAX_BOXES {
+            if cancelled() {
+                return None;
+            }
             let left = total.checked_sub(pos)?;
             if left == 0 {
                 break;
@@ -124,15 +130,28 @@ impl Index {
                 }
                 f.seek(SeekFrom::Start(pos.checked_add(start)?)).ok()?;
                 let mut bytes = vec![0; usize::try_from(size - start).ok()?];
-                f.read_exact(&mut bytes).ok()?;
+                for chunk in bytes.chunks_mut(256 * 1024) {
+                    if cancelled() {
+                        return None;
+                    }
+                    f.read_exact(chunk).ok()?;
+                }
                 moov = Some(bytes);
             }
             pos = pos.checked_add(size)?;
         }
         (pos == total).then_some(())?;
-        Self::from_moov(&moov?)
+        Self::from_moov_cancellable(&moov?, &cancelled)
     }
+    #[cfg(test)]
     fn from_moov(input: &[u8]) -> Option<Self> {
+        Self::from_moov_cancellable(input, &|| false)
+    }
+
+    fn from_moov_cancellable(input: &[u8], cancelled: &impl Fn() -> bool) -> Option<Self> {
+        if cancelled() {
+            return None;
+        }
         let movie = children(input)?;
         if movie.iter().any(|b| b.kind == *b"mvex") {
             return None;
@@ -178,6 +197,9 @@ impl Index {
                 return None;
             }
             for _ in 0..frames {
+                if presentation.len() % 4096 == 0 && cancelled() {
+                    return None;
+                }
                 presentation.push(ts);
                 ts = ts.checked_add(step)?;
             }
@@ -223,6 +245,9 @@ impl Index {
         presentation.retain(|p| *p >= start);
         for p in &mut presentation {
             *p = p.checked_sub(start)?;
+        }
+        if cancelled() {
+            return None;
         }
         presentation.sort_unstable();
         // Validated time origin and a strictly monotonic presentation timeline.
@@ -328,6 +353,7 @@ mod tests {
             b"trak",
             &[wrap(b"edts", &wrap(b"elst", &edits)), wrap(b"mdia", &mdia)].concat(),
         );
+        assert!(Index::from_moov_cancellable(&track, &|| true).is_none());
         let index = Index::from_moov(&track).unwrap();
         assert_eq!(index.presentation, [0, 70, 120, 190]);
         assert_eq!(index.at(0.119), Some(0.070));

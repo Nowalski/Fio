@@ -1,5 +1,6 @@
 //! The UI sends intents. The playback owner runs mpv's event loop off the UI thread.
 use crate::{
+    audio_output::{Format as AudioFormat, Reconnect, ReconnectResult},
     mpv::{Api, EndFile, Player, StartFile},
     render::{Feedback, Presenter},
     seek_index::Index,
@@ -10,10 +11,104 @@ use std::{
     path::PathBuf,
     ptr,
     sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
+type IndexJob = (u64, PathBuf, Arc<AtomicBool>);
+
+#[derive(Default)]
+struct IndexJobs {
+    running: bool,
+    next: Option<IndexJob>,
+}
+
+#[derive(Default)]
+struct IndexLane {
+    jobs: Arc<Mutex<IndexJobs>>,
+    cancel: Option<Arc<AtomicBool>>,
+}
+
+impl IndexLane {
+    fn cancel(&mut self) {
+        if let Some(flag) = self.cancel.take() {
+            flag.store(true, Ordering::Release);
+        }
+        self.jobs.lock().unwrap().next = None;
+    }
+
+    fn submit(&mut self, tag: u64, path: PathBuf, reply: Sender<Command>) {
+        self.cancel();
+        let flag = Arc::new(AtomicBool::new(false));
+        self.cancel = Some(Arc::clone(&flag));
+        let owned = Arc::clone(&self.jobs);
+        let mut jobs = owned.lock().unwrap();
+        jobs.next = Some((tag, path, flag));
+        if jobs.running {
+            return;
+        }
+        jobs.running = true;
+        drop(jobs);
+        let slot = Arc::clone(&owned);
+        if thread::Builder::new()
+            .name("fio-seek-index".into())
+            .spawn(move || {
+                loop {
+                    let (tag, path, flag) = {
+                        let mut jobs = slot.lock().unwrap();
+                        let Some(job) = jobs.next.take() else {
+                            jobs.running = false;
+                            return;
+                        };
+                        job
+                    };
+                    let found = Index::load(&path, || flag.load(Ordering::Acquire));
+                    if !flag.load(Ordering::Acquire)
+                        && reply.send(Command::IndexReady(tag, found)).is_err()
+                    {
+                        return;
+                    }
+                }
+            })
+            .is_err()
+        {
+            let mut jobs = owned.lock().unwrap();
+            jobs.running = false;
+            jobs.next = None;
+        }
+    }
+}
+impl Drop for IndexLane {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+#[cfg(test)]
+mod index_lane_tests {
+    use super::*;
+    #[test]
+    fn replacement_coalesces_to_latest_and_drop_cancels() {
+        let (tx, _rx) = mpsc::channel();
+        let mut lane = IndexLane::default();
+        // Keep a simulated worker occupied so both submissions share one slot.
+        lane.jobs.lock().unwrap().running = true;
+        lane.submit(7, "a.mp4".into(), tx.clone());
+        let old = lane.cancel.as_ref().unwrap().clone();
+        lane.submit(8, "b.mp4".into(), tx);
+        let new = lane.cancel.as_ref().unwrap().clone();
+        assert!(old.load(Ordering::Acquire));
+        assert!(!new.load(Ordering::Acquire));
+        let jobs = lane.jobs.clone();
+        assert_eq!(jobs.lock().unwrap().next.as_ref().unwrap().0, 8);
+        drop(lane);
+        assert!(new.load(Ordering::Acquire));
+        assert!(jobs.lock().unwrap().next.is_none());
+    }
+}
 pub const WAKE: u32 = WM_APP + 4;
 #[derive(Clone, Debug, Serialize, Default)]
 pub struct Track {
@@ -40,6 +135,7 @@ pub struct Info {
     pub subs: Vec<Track>,
     pub audio_tracks: Vec<Track>,
     pub chapters: Vec<(f64, String)>,
+    pub chapter_boundaries_reliable: bool,
     pub ffmpeg: String,
     pub mpv: String,
     pub source_demux: String,
@@ -51,6 +147,8 @@ pub struct Info {
     pub album: String,
     pub audio_hz: i64,
     pub audio_channels: i64,
+    pub audio_layout: String,
+    pub output_audio: AudioFormat,
 }
 impl Info {
     pub fn motion_video(&self) -> bool {
@@ -136,6 +234,7 @@ fn clean_label(s: &str, limit: usize) -> String {
         .collect()
 }
 fn inspect(p: &Player) -> Info {
+    let audio = AudioFormat::read(p, "audio-params");
     let mut info = Info {
         width: p.number("width").unwrap_or_default() as i64,
         height: p.number("height").unwrap_or_default() as i64,
@@ -152,8 +251,10 @@ fn inspect(p: &Player) -> Info {
         ffmpeg: p.get("ffmpeg-version"),
         mpv: p.get("mpv-version"),
         source_demux: p.get("current-demuxer"),
-        audio_hz: p.number("audio-params/samplerate").unwrap_or_default() as i64,
-        audio_channels: p.number("audio-params/channel-count").unwrap_or_default() as i64,
+        audio_hz: audio.hz,
+        audio_channels: audio.channels,
+        audio_layout: audio.layout,
+        output_audio: AudioFormat::read(p, "audio-out-params"),
         ..Default::default()
     };
     let second = p.get("secondary-sid").parse::<i64>().ok();
@@ -225,9 +326,18 @@ fn inspect(p: &Player) -> Info {
         info.artist = clean_label(&p.get("metadata/by-key/artist"), 255);
         info.album = clean_label(&p.get("metadata/by-key/album"), 255);
     }
+    let mut chapters_complete = true;
     p.read_node("chapter-list", |list| {
+        chapters_complete = list.array().len() <= 512;
         for (i, row) in list.array().iter().take(512).enumerate() {
-            let at = row.item("time").and_then(|v| v.real()).unwrap_or_default();
+            let Some(at) = row
+                .item("time")
+                .and_then(|v| v.real())
+                .filter(|v| v.is_finite() && *v >= 0.)
+            else {
+                chapters_complete = false;
+                continue;
+            };
             let name = clean_label(
                 row.item("title")
                     .and_then(|v| v.as_str())
@@ -244,8 +354,23 @@ fn inspect(p: &Player) -> Info {
             ));
         }
     });
+    info.chapter_boundaries_reliable =
+        crate::chapter_meta::prepare(&mut info.chapters, chapters_complete);
     info
 }
+impl crate::playback_stats::PlaybackStatsSource for Player {
+    fn number(&self, key: &str) -> Option<f64> {
+        self.number(key)
+    }
+    fn integer(&self, key: &str) -> Option<i64> {
+        self.read_node(key, |v| v.integer()).flatten()
+    }
+    fn string(&self, key: &str) -> Option<String> {
+        let value = self.get(key);
+        (!value.is_empty()).then_some(value)
+    }
+}
+
 pub enum Command {
     Open(u64, crate::media::Source, bool, Option<f64>),
     Stop,
@@ -254,7 +379,11 @@ pub enum Command {
     Resize(u32, u32),
     Control(Vec<String>),
     AdjustAudioDelay(Option<f64>),
+    ReconnectAudio(u64),
+    WatchDecode(bool),
+    DecodeMode(u64, bool),
     Picture(crate::picture::Recipe),
+    Sample(u64, crate::scopes::Request),
     Shot(PathBuf, bool),
     Quit,
     Wake,
@@ -263,13 +392,16 @@ pub enum Command {
 #[derive(Debug)]
 pub enum Notice {
     Ready(String),
-    Loaded(u64, crate::media::Source),
+    Loaded(u64, crate::media::Source, Option<crate::core::Identity>),
     OpenFailed(u64, String),
     Info(Box<Info>),
     State(State),
     Restart(State),
     Shot(PathBuf),
     PictureRejected(&'static str),
+    LiveDecode(u64, crate::playback_stats::Sample),
+    DecodeMode(u64, bool, bool),
+    AudioReconnected(u64, ReconnectResult),
     Problem(String),
     Closed,
 }
@@ -340,32 +472,8 @@ impl Engine {
                 } else {
                     ui(Notice::Ready("Native • gpu-next".into()));
                 }
-                for (i, k) in [
-                    "pause",
-                    "mute",
-                    "volume",
-                    "speed",
-                    "eof-reached",
-                    "sub-delay",
-                    "video-zoom",
-                    "aid",
-                    "sid",
-                    "hwdec-current",
-                    "duration",
-                    "chapter",
-                    "track-list/count",
-                    "video-target-params/gamma",
-                    "secondary-sid",
-                    "secondary-sub-delay",
-                    "audio-delay",
-                    "video-rotate",
-                    "deinterlace",
-                    "track-list",
-                ]
-                .iter()
-                .enumerate()
-                {
-                    let _ = p.observe(i as u64 + 1, k);
+                for (i, observation) in OBSERVERS.iter().enumerate() {
+                    let _ = p.observe(i as u64 + 1, observation.0);
                 }
                 // The callback only signals. Deregister before dropping its stable storage.
                 unsafe {
@@ -406,6 +514,58 @@ unsafe extern "C" fn wakeup(ctx: *mut c_void) {
     let _ = sender.send(Command::Wake);
 }
 
+// Metadata invalidations trigger a substantial inspect() (track and chapter
+// copies among other properties). Duration belongs to State, not Info;
+// current chapter is derived from position and the already loaded table.
+const OBSERVERS: &[(&str, bool)] = &[
+    ("pause", false),
+    ("mute", false),
+    ("volume", false),
+    ("speed", false),
+    ("eof-reached", false),
+    ("sub-delay", false),
+    ("video-zoom", false),
+    ("aid", true),
+    ("sid", true),
+    ("hwdec-current", true),
+    ("duration", false),
+    ("track-list/count", true),
+    ("video-target-params/gamma", true),
+    ("secondary-sid", true),
+    ("secondary-sub-delay", false),
+    ("audio-delay", false),
+    ("video-rotate", false),
+    ("deinterlace", false),
+    ("track-list", true),
+];
+fn changes_info(userdata: u64) -> bool {
+    usize::try_from(userdata)
+        .ok()
+        .and_then(|id| id.checked_sub(1))
+        .and_then(|i| OBSERVERS.get(i))
+        .is_some_and(|o| o.1)
+}
+
+fn supersedes(previous: &Command, next: &Command) -> bool {
+    match (previous, next) {
+        (Command::Seek(_), Command::Seek(_))
+        | (Command::Resize(..), Command::Resize(..))
+        | (Command::Picture(_), Command::Picture(_))
+        | (Command::Wake, Command::Wake) => true,
+        (Command::DecodeMode(a, _), Command::DecodeMode(b, _))
+        | (Command::ReconnectAudio(a), Command::ReconnectAudio(b)) => a == b,
+        _ => false,
+    }
+}
+
+fn matching_decode_preference(configured: &str, prefer_gpu: bool) -> bool {
+    if prefer_gpu {
+        matches!(configured, "auto-safe" | "auto" | "yes")
+    } else {
+        configured == "no"
+    }
+}
+
 enum SeekPending {
     Indexed {
         requested: f64,
@@ -433,6 +593,8 @@ fn drive(
 ) -> Result<(), String> {
     let mut playing = false;
     let mut current: Option<crate::media::Source> = None;
+    let mut source_identity = None;
+    let mut ever_opened = false;
     let mut open_tag = 0;
     let mut expected_entry = None::<i64>;
     let mut playing_entry = None::<i64>;
@@ -443,12 +605,17 @@ fn drive(
     let mut picture = crate::picture::Recipe::default();
     let mut review_target: Option<SeekPending> = None;
     let mut index = None;
+    let mut index_lane = IndexLane::default();
     let mut epoch = 0_u64;
     let mut fast = 0;
     let mut fallback = 0;
     let mut seek_offset = 0.;
     let mut cached_state = None::<State>;
+    let mut watch_decode = false;
+    let mut reconnect = None::<Reconnect>;
+    let mut samples = crate::playback_stats::PlaybackStats::default();
     let indexed_enabled = std::env::var_os("FIO_REFERENCE_SEEKS").is_none();
+    let mut todo = Vec::with_capacity(8);
     loop {
         let timeout = if let Some(at) = primed_at {
             Duration::from_millis(180).saturating_sub(at.elapsed())
@@ -457,20 +624,22 @@ fn drive(
         } else {
             Duration::from_secs(600)
         };
+        let timeout = if watch_decode && loaded {
+            timeout.min(crate::playback_stats::SAMPLE_INTERVAL)
+        } else {
+            timeout
+        };
+        let timeout = reconnect.as_ref().map_or(timeout, |retry| {
+            timeout.min(retry.until.saturating_duration_since(Instant::now()))
+        });
         let op = match commands.recv_timeout(timeout) {
             Ok(c) => c,
             Err(RecvTimeoutError::Timeout) => Command::Wake,
             Err(_) => return Ok(()),
         };
-        let mut todo: Vec<_> = vec![op];
+        todo.push(op);
         for cmd in commands.try_iter().take(255) {
-            if matches!(
-                (todo.last(), &cmd),
-                (Some(Command::Seek(_)), Command::Seek(_))
-                    | (Some(Command::Resize(..)), Command::Resize(..))
-                    | (Some(Command::Picture(_)), Command::Picture(_))
-                    | (Some(Command::Wake), Command::Wake)
-            ) {
+            if todo.last().is_some_and(|last| supersedes(last, &cmd)) {
                 todo.pop();
             }
             todo.push(cmd);
@@ -479,11 +648,14 @@ fn drive(
         let mut info = false;
         let mut restarted = false;
         let mut static_state_changed = false;
-        for op in todo {
+        for op in todo.drain(..) {
             let status = match op {
                 Command::Quit => return Ok(()),
                 Command::Stop => {
+                    reconnect = None;
+                    samples.reset();
                     current = None;
+                    source_identity = None;
                     expected_entry = None;
                     playing_entry = None;
                     cached_state = None;
@@ -493,10 +665,13 @@ fn drive(
                     playing = false;
                     review_target = None;
                     index = None;
+                    index_lane.cancel();
                     epoch = epoch.wrapping_add(1);
                     p.command(&["stop"])
                 }
                 Command::Open(tag, source, pause, resume) => {
+                    reconnect = None;
+                    samples.reset();
                     crate::startup::mark("engine_open_begin");
                     if picture != crate::picture::Recipe::default() {
                         let _ = crate::picture::apply(p, picture, Default::default(), true);
@@ -505,7 +680,7 @@ fn drive(
                     // On the first file there is no playback state to reset.
                     // This bypasses ten synchronous libmpv calls on process startup.
                     update_backoff(p, &mut seek_offset, 0.)?;
-                    if current.is_some() {
+                    if ever_opened {
                         for (k, v) in [
                             ("ab-loop-a", "no"),
                             ("ab-loop-b", "no"),
@@ -528,22 +703,30 @@ fn drive(
                     review_target = None;
                     playing = false;
                     current = Some(source.clone());
+                    source_identity = None;
+                    ever_opened = true;
                     open_tag = tag;
                     cached_state = None;
                     expected_entry = None;
                     playing_entry = None;
                     index = None;
+                    index_lane.cancel();
                     epoch = epoch.wrapping_add(1);
                     fast = 0;
                     fallback = 0;
                     crate::startup::mark("engine_loadfile_call");
                     let opened = match &source {
-                        crate::media::Source::File(path) => p.open_at(path, resume, pause),
-                        crate::media::Source::Stream(stream) => p.open_stream(stream, pause),
+                        crate::media::Source::File(path) => p.open_identified(path, resume, pause),
+                        crate::media::Source::Stream(stream) => {
+                            p.open_stream(stream, pause).map(|entry| (entry, None))
+                        }
                     };
                     crate::startup::mark("engine_loadfile_return");
                     match opened {
-                        Ok(entry) => expected_entry = Some(entry),
+                        Ok((entry, identity)) => {
+                            expected_entry = Some(entry);
+                            source_identity = identity;
+                        }
                         Err(e) => {
                             // Failed replacement must not leave old media running.
                             let _ = p.command(&["stop"]);
@@ -560,11 +743,7 @@ fn drive(
                             &["mp4", "m4v", "mov", "3gp", "3g2", "qt", "f4v"],
                         )
                     {
-                        let reply = tx.clone();
-                        let tag = epoch;
-                        thread::spawn(move || {
-                            let _ = reply.send(Command::IndexReady(tag, Index::load(&path)));
-                        });
+                        index_lane.submit(epoch, path, tx.clone());
                     }
                     Ok(())
                 }
@@ -581,6 +760,10 @@ fn drive(
                     Ok(())
                 }
                 Command::Seek(t) => {
+                    if let Some(pending) = reconnect.as_mut() {
+                        pending.user_moved();
+                    }
+                    samples.mark_discontinuity();
                     let requested = t.max(0.);
                     let chosen = index
                         .as_ref()
@@ -603,7 +786,34 @@ fn drive(
                     });
                     result
                 }
+                Command::WatchDecode(visible) => {
+                    watch_decode = visible;
+                    samples.mark_discontinuity();
+                    Ok(())
+                }
+                Command::DecodeMode(tag, prefer_hardware) => {
+                    if tag == open_tag
+                        && loaded
+                        && !priming
+                        && matches!(current, Some(crate::media::Source::File(_)))
+                    {
+                        let same = matching_decode_preference(&p.get("hwdec"), prefer_hardware);
+                        let accepted = same
+                            || p.set("hwdec", if prefer_hardware { "auto-safe" } else { "no" })
+                                .is_ok();
+                        if accepted && !same {
+                            samples.mark_discontinuity();
+                        }
+                        ui(Notice::DecodeMode(tag, prefer_hardware, accepted));
+                    }
+                    Ok(())
+                }
                 Command::Control(args) => {
+                    if let Some(pending) = reconnect.as_mut()
+                        && crate::audio_output::moves_transport(&args)
+                    {
+                        pending.user_moved();
+                    }
                     let result = p.command(&args.iter().map(|x| x.as_str()).collect::<Vec<_>>());
                     if result.is_ok()
                         && args.first().is_some_and(|v| {
@@ -635,6 +845,20 @@ fn drive(
                     }
                     Ok(())
                 }
+                Command::ReconnectAudio(tag) => {
+                    if tag == open_tag && reconnect.is_none() {
+                        if loaded && !priming {
+                            let local = matches!(current, Some(crate::media::Source::File(_)));
+                            match Reconnect::start(p, local) {
+                                Ok(pending) => reconnect = Some(pending),
+                                Err(result) => ui(Notice::AudioReconnected(tag, result)),
+                            }
+                        } else {
+                            ui(Notice::AudioReconnected(tag, ReconnectResult::Unavailable));
+                        }
+                    }
+                    Ok(())
+                }
                 Command::AdjustAudioDelay(delta) => {
                     // Read the playback owner's latest value, not a UI snapshot
                     // that can lag previously queued writes during repeated input.
@@ -647,6 +871,17 @@ fn drive(
                     dirty |= result.is_ok();
                     static_state_changed |= result.is_ok();
                     result
+                }
+                Command::Sample(tag, reply) => {
+                    let ready = open_tag == tag
+                        && loaded
+                        && !priming
+                        && review_target.is_none()
+                        && presenter.is_none()
+                        && matches!(current, Some(crate::media::Source::File(_)));
+                    // Only the in-memory snapshot touches the playback owner.
+                    reply.submit(ready.then_some(p));
+                    Ok(())
                 }
                 Command::Shot(dest, gpu) => {
                     if let Some(r) = presenter.filter(|_| gpu) {
@@ -690,15 +925,13 @@ fn drive(
                 7 if !ev.data.is_null() => {
                     let end = unsafe { &*ev.data.cast::<EndFile>() };
                     if Some(end.entry) == expected_entry && matches!(end.reason, 4 | 5) {
-                        let err = p.api.check(end.error).err().unwrap_or_else(|| {
-                            "This media could not be opened as a single file.".into()
-                        });
                         ui(Notice::OpenFailed(
                             open_tag,
-                            format!("Could not play this file: {err}"),
+                            file_failure_hint(end.error).into(),
                         ));
                         playing = false;
                         loaded = false;
+                        reconnect = None;
                         priming = false;
                         primed_at = None;
                         expected_entry = None;
@@ -715,6 +948,11 @@ fn drive(
                     dirty = true;
                 }
                 17 | 18 => {
+                    if ev.id == 18
+                        && let Some(pending) = reconnect.as_mut()
+                    {
+                        pending.reconfigured = true;
+                    }
                     crate::startup::mark(if ev.id == 17 {
                         "mpv_video_reconfig"
                     } else {
@@ -725,13 +963,16 @@ fn drive(
                 }
                 21 if loaded && expected_entry.is_some() && playing_entry == expected_entry => {
                     crate::startup::mark("mpv_first_restart");
+                    if let Some(pending) = reconnect.as_mut() {
+                        pending.restarted = true;
+                    }
                     restarted = true;
                     dirty = true;
                 }
                 22 => {
                     dirty = true;
                     static_state_changed = true;
-                    if matches!(ev.userdata, 8..=15 | 20) {
+                    if changes_info(ev.userdata) {
                         info = true;
                     }
                 }
@@ -756,10 +997,16 @@ fn drive(
             priming = false;
             primed_at = None;
             if let Some(source) = current.as_ref() {
-                ui(Notice::Loaded(open_tag, source.clone()));
+                ui(Notice::Loaded(open_tag, source.clone(), source_identity));
             }
             info = true;
             dirty = true;
+        }
+        if let Some(pending) = reconnect.as_ref()
+            && let Some(result) = pending.result(p, info || restarted)
+        {
+            reconnect = None;
+            ui(Notice::AudioReconnected(open_tag, result));
         }
         if loaded && info {
             crate::startup::mark("engine_inspect_begin");
@@ -772,6 +1019,15 @@ fn drive(
                 picture = Default::default();
             }
             ui(Notice::Info(Box::new(facts)));
+        }
+        if watch_decode
+            && loaded
+            && !priming
+            && !cached_state.as_ref().is_some_and(|s| s.seeking || s.eof)
+            && samples.sample_for(open_tag, Instant::now(), p)
+            && let Some(sample) = samples.latest()
+        {
+            ui(Notice::LiveDecode(open_tag, sample.clone()));
         }
         if dirty || restarted {
             let mut state = if static_state_changed || restarted || info {
@@ -803,6 +1059,11 @@ fn drive(
             if restarted && loaded {
                 if !state.seeking {
                     match review_target.take() {
+                        // Play immediately after an exact seek (e.g. looping)
+                        // stops paused-frame verification, not the whole index.
+                        Some(SeekPending::Indexed { .. }) if !state.paused => {
+                            update_backoff(p, &mut seek_offset, 0.)?;
+                        }
                         Some(SeekPending::Indexed {
                             requested,
                             chosen,
@@ -864,5 +1125,84 @@ fn drive(
                 ui(Notice::State(state));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod decode_cost_tests {
+    use super::*;
+
+    #[test]
+    fn decoder_changes_coalesce_only_for_the_same_source() {
+        assert!(supersedes(
+            &Command::DecodeMode(7, true),
+            &Command::DecodeMode(7, false)
+        ));
+        assert!(!supersedes(
+            &Command::DecodeMode(7, true),
+            &Command::DecodeMode(8, false)
+        ));
+        assert!(!supersedes(
+            &Command::DecodeMode(7, true),
+            &Command::Seek(1.)
+        ));
+        assert!(matching_decode_preference("auto-safe", true));
+        assert!(matching_decode_preference("auto", true));
+        assert!(matching_decode_preference("no", false));
+        // "Software is active" is not the same as "force CPU is configured".
+        assert!(!matching_decode_preference("no", true));
+        assert!(!matching_decode_preference("d3d11va", true));
+        assert!(!matching_decode_preference("", false));
+    }
+
+    #[test]
+    fn chapter_motion_does_not_copy_static_metadata() {
+        let id = |s| {
+            OBSERVERS
+                .iter()
+                .position(|item| item.0 == s)
+                .map(|i| i as u64 + 1)
+        };
+        assert!(id("chapter").is_none());
+        assert!(!changes_info(id("duration").unwrap()));
+        for name in [
+            "hwdec-current",
+            "track-list/count",
+            "video-target-params/gamma",
+            "track-list",
+            "aid",
+            "sid",
+            "secondary-sid",
+        ] {
+            assert!(changes_info(id(name).unwrap()), "{name}");
+        }
+        assert!(!changes_info(0));
+        assert!(!changes_info(u64::MAX));
+    }
+}
+
+// mpv 0.42 client.h error families. They are not granular enough to
+// diagnose corruption or an exact codec without independent evidence.
+fn file_failure_hint(error: i32) -> &'static str {
+    match error {
+        -14 => "Audio output unavailable. Check the device and reopen the file.",
+        -15 => "Video output unavailable. Reopen the file or try software decoding.",
+        -16 => "No playable tracks found. Try another copy or format.",
+        -17 => "Format unrecognized. Check that the file downloaded completely.",
+        -18 => "Playback is unsupported. Try a copy in another format.",
+        _ => "File could not be read. Check access or try a complete copy.",
+    }
+}
+
+#[cfg(test)]
+mod file_failure_tests {
+    use super::file_failure_hint;
+    #[test]
+    fn playback_hints_distinguish_known_errors_without_polish_guesses() {
+        assert!(file_failure_hint(-17).contains("downloaded completely"));
+        assert!(file_failure_hint(-16).contains("No playable tracks"));
+        assert!(file_failure_hint(-14).contains("Check the device"));
+        assert!(file_failure_hint(-18).contains("another format"));
+        assert!(!file_failure_hint(-13).contains("codec"));
     }
 }

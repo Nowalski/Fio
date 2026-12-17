@@ -240,6 +240,15 @@ impl Queue {
         }
         Some(j)
     }
+    pub fn remove_failed(&mut self, i: usize) -> bool {
+        if self.current != Some(i) || i >= self.files.len() {
+            return false;
+        }
+        self.current = None;
+        // There's no active position to anchor a shuffled pass anymore.
+        self.shuffle = None;
+        self.remove(i)
+    }
     pub fn remove(&mut self, i: usize) -> bool {
         if Some(i) == self.current || i >= self.files.len() {
             return false;
@@ -501,15 +510,17 @@ pub fn diagnostics(i: &Info, s: &State, hardware: bool) -> Value {
             "primaries":i.primaries,"transfer":i.transfer,"demux":i.source_demux,
             "audio_tracks":i.audio_tracks.len(),"subtitle_tracks":i.subs.len(),"chapters":i.chapters.len(),
             "still_image":i.still, "album_art":i.cover, "audio_hz":i.audio_hz,"audio_channels":i.audio_channels,
+            "audio_layout":i.audio_layout,
             "audio_delay":s.audio_delay,"rotation":s.rotation,"deinterlace":s.deinterlace,
             "audio_id":i.audio_tracks.iter().find(|t|t.selected).map(|t|t.id),
             "subtitle_id":i.subs.iter().find(|t|t.selected).map(|t|t.id),
             "secondary_id":i.subs.iter().find(|t|t.secondary).map(|t|t.id),
             "subtitle_delay":s.delay,"secondary_delay":s.secondary_delay},
-        "engine":{"mpv":i.mpv,"ffmpeg":i.ffmpeg,"video_output":i.vo,"reported_target":i.output_trc,
-            "automatic_hwdec":hardware,"decoder":i.hw,"pixel_format":i.pixfmt,"audio_output":i.audio_out},
+        "engine":{"mpv":i.mpv,"ffmpeg":i.ffmpeg,"video_output":i.vo,"reported_target":i.output_trc,"reported_target_basis":"renderer-reported transfer, not measured display output",
+            "automatic_hwdec":hardware,"decoder":i.hw,"pixel_format":i.pixfmt,"audio_output":i.audio_out,
+            "audio_output_format":i.output_audio},
         "playback":{"drops":s.dropped,"avsync_seconds":s.avsync,"speed":s.speed,"volume_percent":s.volume,"muted":s.muted,
-            "position_seconds":s.position,"duration_seconds":s.duration,
+            "position_seconds":s.position,"duration_seconds":s.duration,"paused":s.paused,
             "network_timing":s.network,
             "indexed_seeks":s.indexed_seeks,"index_fallbacks":s.index_fallbacks}})
 }
@@ -549,7 +560,7 @@ pub fn doctor(i: &Info, s: &State, hardware: bool) -> Vec<(String, String)> {
         ("Decoder".into(), decoder.into()),
         ("Pixel format".into(), present(&i.pixfmt)),
         ("Input".into(), format!("{}  {}", i.primaries, i.transfer)),
-        ("Output target".into(), output),
+        ("Renderer target".into(), output),
         ("Video output".into(), present(&i.vo)),
         ("Audio".into(), format!("{}  {}", i.audio, i.audio_out)),
         (
@@ -568,6 +579,29 @@ pub fn doctor(i: &Info, s: &State, hardware: bool) -> Vec<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn doctor_separates_sdr_source_from_reported_pq_target() {
+        let info = Info {
+            primaries: "bt.709".into(),
+            transfer: "bt.1886".into(),
+            output_trc: "pq".into(),
+            vo: "gpu-next".into(),
+            ..Info::default()
+        };
+        let rows = doctor(&info, &State::default(), true);
+        assert!(rows.contains(&("Input".into(), "bt.709  bt.1886".into())));
+        assert!(rows.contains(&("Renderer target".into(), "pq".into())));
+    }
+    #[test]
+    fn discard_failed_current_keeps_remaining_order_and_does_not_select_a_file() {
+        let mut q = queue();
+        q.toggle_shuffle(1);
+        assert!(!q.remove(1));
+        assert!(q.remove_failed(1));
+        assert_eq!(q.files, [PathBuf::from("a.mov"), PathBuf::from("c.mov")]);
+        assert_eq!(q.current, None);
+        assert!(!q.shuffled());
+    }
     fn queue() -> Queue {
         let mut q = Queue::default();
         q.reset(

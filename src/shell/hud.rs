@@ -175,9 +175,14 @@ impl App {
         if !self.hud_open() {
             return;
         }
-        // Only arm while visible. Captured seeks, real native menus and
-        // keyboard navigation keep the controls present. A mouse click won't.
-        if self.drag.is_some() || popup::tracking() || self.hud.keyboard {
+        // Pin keyboard navigation only as long as focus rests on a dock
+        // control. Moving into an owned tool does not deactivate this app,
+        // so WM_ACTIVATEAPP alone cannot release the fullscreen dock.
+        let focus = unsafe { GetFocus() };
+        let keyboard_controls =
+            self.hud.keyboard && !focus.is_null() && IDS.iter().any(|id| self.ctrl(*id) == focus);
+        self.hud.keyboard = keyboard_controls;
+        if self.drag.is_some() || popup::tracking() || keyboard_controls {
             self.hud.until = Some(Instant::now() + HOLD);
             return;
         }

@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory=$true)][string]$RuntimeRoot,
     [switch]$Offline,
     [switch]$SkipInstaller,
-    [string]$DemoRoot
+    [string]$DemoRoot,
+    [string]$OutputRoot = "dist"
 )
 $ErrorActionPreference='Stop'
 $runtime=(Resolve-Path -LiteralPath $RuntimeRoot).Path
@@ -13,11 +14,16 @@ $dllDir=Join-Path $runtime 'runtime'
 $receipt=Join-Path $runtime 'config\runtime-imports.json'
 $notices=Join-Path $runtime 'config\THIRD-PARTY-LICENSES.txt'
 $manifest=Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json -AsHashtable
+. (Join-Path $PSScriptRoot 'validate-runtime-jpegxl.ps1')
+. (Join-Path $PSScriptRoot 'windows-payload.ps1')
+. (Join-Path $PSScriptRoot 'rust-toolchain-notices.ps1')
+$null=Get-FioJpegXlBuildRecord -Config (Join-Path $runtime 'config') -Manifest $manifest
 if($manifest.schema -ne 'fio-controlled-win64-runtime-v1') { throw 'Expected the audited Fio Windows runtime receipt.' }
 if(!$manifest.files.Contains('libmpv-2.dll') -or !(Test-Path -LiteralPath $notices -PathType Leaf)){throw 'Missing runtime or notices.'}
 $forbidden='59d68b9670699b30d2c3d47bd29b1856dbde92ade136fa57711413a5c3e07b10'
 if($manifest.files['libmpv-2.dll'].sha256 -eq $forbidden){throw 'This legacy developer DLL cannot be used in a release.'}
 $root=Split-Path $PSScriptRoot -Parent
+$lockedVersion = & (Join-Path $PSScriptRoot 'release-version.ps1')
 Push-Location -LiteralPath $root
 $flags=$env:RUSTFLAGS
 $encoded=$env:CARGO_ENCODED_RUSTFLAGS
@@ -58,9 +64,9 @@ try {
     if($LASTEXITCODE){throw 'Build failed.'}
     $exe=(Resolve-Path -LiteralPath 'target\release\FioPlayer.exe').Path
     $version=(Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
-    if($version -cnotmatch '^\d+\.\d+\.\d+$'){throw 'A stable SemVer executable is required'}
+    if($version -cne $lockedVersion){throw 'Executable and locked Cargo versions differ.'}
     $name="Fio-$version-win64"
-    $dist=New-Item -ItemType Directory -Path 'dist' -Force
+    $dist=New-Item -ItemType Directory -Path $OutputRoot -Force
     $dest=Join-Path $dist.FullName $name
     $archive=Join-Path $dist.FullName "$name-Portable.zip"
     $installer=Join-Path $dist.FullName "Fio-$version-Setup-x64.msi"
@@ -77,6 +83,8 @@ try {
         'QUICKSTART.md'='QUICKSTART.md'
         'Fio-Cinema.cube'='assets\Fio-Cinema.cube'
     }
+    $rustNotices=Get-FioRustNotices
+    foreach($n in $rustNotices.Keys){$files[$n]=$rustNotices[$n]}
     foreach($dll in $manifest.files.Keys){$files[$dll]=Join-Path $dllDir $dll}
     if($demo){
         foreach($item in @(@('Amber','A'),@('Lunar','B'))){
@@ -86,13 +94,19 @@ try {
             $files[('Fio-Demo-'+$item[1]+'.mp4')]=$clip
         }
     }
-    $list=foreach($n in $files.Keys){
+    $hashes=[ordered]@{}
+    foreach($n in $files.Keys){
         $copied=Join-Path $dest $n
         Copy-Item -LiteralPath $files[$n] -Destination $copied
-        (Get-FileHash -LiteralPath $copied).Hash.ToLowerInvariant()+"  $n"
+        $hashes[$n]=(Get-FileHash -LiteralPath $copied).Hash
     }
-    $list | Set-Content -LiteralPath (Join-Path $dest 'SHA256SUMS.txt') -Encoding ascii
-    Compress-Archive -LiteralPath (Get-ChildItem -LiteralPath $dest -File).FullName -DestinationPath $archive -CompressionLevel Optimal
+    $sums=Join-Path $dest 'SHA256SUMS.txt'
+    $(foreach($n in $hashes.Keys){$hashes[$n].ToLowerInvariant()+"  $n"}) |
+        Set-Content -LiteralPath $sums -Encoding ascii
+    $hashes['SHA256SUMS.txt']=(Get-FileHash -LiteralPath $sums).Hash
+    $paths=@(Get-FioPayloadPaths -Root $dest -Hashes $hashes)
+    Compress-Archive -LiteralPath $paths -DestinationPath $archive -CompressionLevel Optimal
+    Assert-FioZip -Archive $archive -Hashes $hashes
     if(!$SkipInstaller){
         $scratch=New-Item -ItemType Directory -Path 'artifacts\wix' -Force
         $icon=Get-ChildItem -LiteralPath 'target\release\build' -Filter fio.ico -File -Recurse |
@@ -103,6 +117,9 @@ try {
         $terms=[IO.File]::ReadAllText((Resolve-Path -LiteralPath 'LICENSE').Path)
         $rtf=Join-Path $scratch.FullName 'license.rtf'
         [IO.File]::WriteAllText($rtf,'{\rtf1\ansi {\fonttbl{\f0 Segoe UI;}}\f0\fs18 ' + $terms.Replace('\','\\').Replace('{','\{').Replace('}','\}').Replace([string][char]13,'').Replace([string][char]10,'\line ') + '}')
+        $include=Join-Path $scratch.FullName 'payload-allowlist.wxi'
+        Write-FioWixInclude -Path $include -Hashes $hashes
+        $null=Get-FioPayloadPaths -Root $dest -Hashes $hashes
         $src=(Resolve-Path -LiteralPath 'installer\Fio.wxs').Path
         Push-Location -LiteralPath $scratch.FullName
         try {
@@ -112,7 +129,7 @@ try {
                 wix extension add $ext
                 if($LASTEXITCODE){throw 'WiX UI extension could not be installed into the local build cache.'}
             }
-            wix build $src -arch x64 -ext $ext -d "FioVersion=$version" -d 'InstallName=Fio Player' -d 'UpgradeId=78702A5F-D676-4456-82F0-F3A265E049AE' -d 'ShortcutId=AB7A233D-AB95-417F-8F19-0E2F0786C40D' -d 'InstallerKey=Software\FioProject\Installer' -d "Payload=$dest" -d "LicenseRTF=$rtf" -d "FioIcon=$($icon.FullName)" -d "Banner=$($scratch.FullName)\banner.bmp" -d "Dialog=$($scratch.FullName)\dialog.bmp" -o $installer -pdb (Join-Path $scratch.FullName 'setup.wixpdb')
+            wix build $src -arch x64 -ext $ext -d "FioVersion=$version" -d 'InstallName=Fio Player' -d 'UpgradeId=78702A5F-D676-4456-82F0-F3A265E049AE' -d 'ShortcutId=AB7A233D-AB95-417F-8F19-0E2F0786C40D' -d 'InstallerKey=Software\FioProject\Installer' -d "Payload=$dest" -d "PayloadAllowlist=$include" -d "LicenseRTF=$rtf" -d "FioIcon=$($icon.FullName)" -d "Banner=$($scratch.FullName)\banner.bmp" -d "Dialog=$($scratch.FullName)\dialog.bmp" -o $installer -pdb (Join-Path $scratch.FullName 'setup.wixpdb')
             if($LASTEXITCODE){throw 'Windows Installer build failed.'}
         } finally {Pop-Location}
         Get-FileHash -LiteralPath $installer

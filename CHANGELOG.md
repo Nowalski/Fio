@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.6 preview - viewing controls
+
+- Correct a video's display ratio without resizing the player. Original restores the source; Matte framing still fits the picture without stretching or cropping.
+- Open embedded chapters from the video menu, the timeline, or Ctrl+J. A conservatively recognized, explicitly named opening chapter gets a Skip intro overlay.
+- Adjust subtitle text size and each text track's vertical position in Subtitle appearance. Preferences are stored locally; image subtitles and authored positioning may behave differently.
+- Save, jump to and remove bookmarks for a local video. They are not shared with private sessions.
+- Import timed scene annotations with opt-in warning or best-effort skipping. The player does not detect scenes from an age rating or guarantee that unmarked or transitional frames are hidden.
+
 ## 0.1.5 — live stream controls
 
 - Live network playback shows a steady Live indicator and elapsed listening time instead of a seek bar that changes as the buffer fills. Seekable network files retain their normal timeline.

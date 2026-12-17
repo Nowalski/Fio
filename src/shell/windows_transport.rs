@@ -533,6 +533,9 @@ impl App {
                     if self.compare.is_some() || self.state.eof {
                         self.action(PLAY);
                     } else {
+                        if wants_play {
+                            self.hdr_transport_changed();
+                        }
                         self.set("pause", if wants_play { "no" } else { "yes" });
                     }
                 }
