@@ -331,10 +331,11 @@
         <child>
           <object class="GtkBox" id="lab_bar">
             <property name="visible">False</property>
-            <property name="spacing">6</property>
-            <property name="margin-start">12</property>
-            <property name="margin-end">12</property>
-            <property name="margin-top">6</property>
+            <property name="spacing">14</property>
+            <property name="margin-start">14</property>
+            <property name="margin-end">14</property>
+            <property name="margin-top">8</property>
+            <property name="margin-bottom">4</property>
             <child>
               <object class="GtkLabel" id="lab_label">
                 <property name="visible">True</property>
@@ -344,81 +345,114 @@
               </object>
             </child>
             <child>
-              <object class="GtkButton" id="lab_mode">
-                <property name="visible">True</property>
-                <property name="label">Wipe</property>
-                <property name="tooltip-text">Switch between side-by-side and a wipe with a movable divider (W)</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-            <child>
               <object class="GtkScale" id="lab_divider">
                 <property name="visible">False</property>
                 <property name="draw-value">False</property>
                 <property name="width-request">140</property>
-                <property name="tooltip-text">Wipe position</property>
+                <property name="tooltip-text">Wipe position (Shift+Left / Shift+Right)</property>
               </object>
             </child>
             <child>
-              <object class="GtkButton" id="lab_b_back">
+              <object class="GtkBox">
                 <property name="visible">True</property>
-                <property name="label">B −1 frame</property>
-                <property name="tooltip-text">Show B one frame earlier relative to A</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="lab_b_fwd">
-                <property name="visible">True</property>
-                <property name="label">B +1 frame</property>
-                <property name="tooltip-text">Show B one frame later relative to A</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="lab_b_minus">
-                <property name="visible">True</property>
-                <property name="label">B −10 ms</property>
-                <property name="tooltip-text">Nudge B 10 ms earlier</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="lab_b_plus">
-                <property name="visible">True</property>
-                <property name="label">B +10 ms</property>
-                <property name="tooltip-text">Nudge B 10 ms later</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="lab_reset">
-                <property name="visible">True</property>
-                <property name="label">Reset</property>
-                <property name="tooltip-text">Set the B offset back to zero</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="lab_swap">
-                <property name="visible">True</property>
-                <property name="label">Swap</property>
-                <property name="tooltip-text">Swap A and B</property>
-                <style>
-                  <class name="soft"/>
-                </style>
+                <property name="spacing">10</property>
+                <child>
+                  <object class="GtkBox" id="lab_view">
+                    <property name="visible">True</property>
+                    <style>
+                      <class name="linked"/>
+                      <class name="labgroup"/>
+                    </style>
+                    <child>
+                      <object class="GtkButton" id="lab_mode">
+                        <property name="visible">True</property>
+                        <property name="label">Wipe</property>
+                        <property name="tooltip-text">Switch between side by side and a wipe with a movable divider (W)</property>
+                        <style>
+                          <class name="soft"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="lab_swap">
+                        <property name="visible">True</property>
+                        <property name="label">Swap</property>
+                        <property name="tooltip-text">Swap A and B</property>
+                        <style>
+                          <class name="soft"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox" id="lab_offset">
+                    <property name="visible">True</property>
+                    <style>
+                      <class name="linked"/>
+                      <class name="labgroup"/>
+                    </style>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="visible">True</property>
+                        <property name="label">B</property>
+                        <style>
+                          <class name="labkey"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="lab_b_back">
+                        <property name="visible">True</property>
+                        <property name="label">−1 frame</property>
+                        <property name="tooltip-text">Show B one frame earlier relative to A (Shift+minus)</property>
+                        <style>
+                          <class name="soft"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="lab_b_fwd">
+                        <property name="visible">True</property>
+                        <property name="label">+1 frame</property>
+                        <property name="tooltip-text">Show B one frame later relative to A (Shift+plus)</property>
+                        <style>
+                          <class name="soft"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="lab_b_minus">
+                        <property name="visible">True</property>
+                        <property name="label">−10 ms</property>
+                        <property name="tooltip-text">Nudge B 10 ms earlier (minus)</property>
+                        <style>
+                          <class name="soft"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="lab_b_plus">
+                        <property name="visible">True</property>
+                        <property name="label">+10 ms</property>
+                        <property name="tooltip-text">Nudge B 10 ms later (plus)</property>
+                        <style>
+                          <class name="soft"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="lab_reset">
+                        <property name="visible">True</property>
+                        <property name="label">Reset</property>
+                        <property name="tooltip-text">Set the B offset back to zero</property>
+                        <style>
+                          <class name="soft"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
               </object>
             </child>
             <child>
@@ -427,7 +461,7 @@
                 <property name="label">Close B</property>
                 <property name="tooltip-text">Leave Frame Lab and keep playing A</property>
                 <style>
-                  <class name="soft"/>
+                  <class name="labclose"/>
                 </style>
               </object>
             </child>
@@ -1646,6 +1680,16 @@
           <object class="GtkLabel">
             <property name="visible">True</property>
             <property name="label">Search subtitles    Ctrl+F     /     Sleep timer    Z     /     Scopes    Ctrl+I</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Frame Lab    L     /     Wipe    W     /     B offset    − +  (Shift: one frame)</property>
             <property name="xalign">0</property>
             <style>
               <class name="subtle"/>

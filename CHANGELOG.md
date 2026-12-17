@@ -6,6 +6,9 @@
 - Linux: video scopes (Ctrl+I) with the RGB parade, waveform, vectorscope and histogram.
 - Linux: intro detection under Chapters. Find an intro from nearby episodes or use the current chapter; Skip intro appears only after you accept the range.
 - Windows: explicit intro scans and Frame Lab drops now work on mapped network drives, and the current chapter can be used as the intro draft.
+- Intro scans now listen to the first 10 minutes of each episode (was 4), so title sequences after a long cold open are found instead of a clip repeated in "previously on" recaps. Scans may take longer on network drives.
+- Windows: timeline thumbnails now show for files on mapped network drives.
+- Frame Lab: tidier Linux control bar, Shift+arrows move the wipe divider, B goes dark outside its own length on Linux, and Shift+minus / Shift+plus move B by one frame on both platforms.
 - Windows: Skip intro, the sleep badge and the HUD have cleaner rounded corners over video.
 
 ## 0.1.8 - subtitle search, sleep timer and black-bar crop

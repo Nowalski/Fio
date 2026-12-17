@@ -331,7 +331,7 @@ fn scan_episode_intro(
     cancel: &AtomicBool,
     allow_mapped: bool,
 ) -> Result<Option<Guess>, &'static str> {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(120);
     let active = || !cancel.load(Ordering::Acquire) && Instant::now() < deadline;
     let interruption = || {
         if cancel.load(Ordering::Acquire) {

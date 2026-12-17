@@ -6,7 +6,7 @@ use std::f32::consts::TAU;
 pub const SAMPLE_RATE_HZ: usize = 8_000;
 pub const MIN_EPISODES: usize = 3;
 pub const MAX_EPISODES: usize = 8;
-pub const MAX_DECODE_MS: u64 = 240_000;
+pub const MAX_DECODE_MS: u64 = 600_000;
 pub const MAX_DECODE_SAMPLES: usize = (MAX_DECODE_MS * SAMPLES_PER_MS) as usize;
 const SAMPLES_PER_MS: u64 = SAMPLE_RATE_HZ as u64 / 1_000;
 pub(crate) const MIN_RUNTIME_MS: u64 = 90_000;
@@ -858,6 +858,22 @@ mod tests {
     }
 
     #[test]
+    fn title_sequence_after_a_long_cold_open_beats_a_shared_recap_clip() {
+        // Prestige dramas can run nine minutes before the titles, while
+        // "previously on" recaps reuse the same short scene in early minutes.
+        let titles = clip(40_000, 0x51ce);
+        let recap = clip(12_032, 0x9e11);
+        let titles_at = [545_024, 431_104, 502_016];
+        let recap_at = [30_016, 61_440, 18_048];
+        let mut v = [41, 412, 4_121].map(|i| clip(600_000, i));
+        for (i, a) in v.iter_mut().enumerate() {
+            paste(a, &recap, recap_at[i], 1., 0, 3 + i as u64);
+            paste(a, &titles, titles_at[i], 1., 0, 7 + i as u64);
+        }
+        verify(run(&v, 3_000_000), &titles_at, 40_000, 2 * HOP_MS);
+    }
+
+    #[test]
     fn same_theme_at_three_distinct_offsets() {
         let offsets = [7_168, 12_288, 22_784];
         let theme = clip(17_024, 0x7ed21);
@@ -1120,7 +1136,8 @@ mod tests {
         assert_eq!(checks.get(), 13);
         assert_eq!(Episode::leading_limit_ms(120_000, &c), 48_000);
         assert_eq!(Episode::leading_limit_ms(90_000, &c), 30_000);
-        assert_eq!(Episode::leading_limit_ms(1_520_000, &c), 240_000);
+        assert_eq!(Episode::leading_limit_ms(1_520_000, &c), 600_000);
+        assert_eq!(Episode::leading_limit_ms(3_000_000, &c), 600_000);
     }
 
     #[test]

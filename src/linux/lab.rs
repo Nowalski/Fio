@@ -49,8 +49,10 @@ pub(super) fn frame_step(fps: Option<f64>) -> f64 {
 pub(super) fn offset_label(offset: f64) -> String {
     if offset.abs() < 0.0005 {
         "in sync".into()
-    } else {
+    } else if offset.abs() < 1. {
         format!("{:+.0} ms", offset * 1000.)
+    } else {
+        format!("{offset:+.3} s")
     }
 }
 
@@ -127,7 +129,7 @@ impl Desktop {
             if !lab.loaded {
                 text.push_str("   ·   opening…");
             } else if outside {
-                text.push_str("   ·   B is outside its timeline here");
+                text.push_str("   ·   outside B");
             }
             self.ui.label("lab_label", &text);
         }
@@ -159,6 +161,22 @@ impl Desktop {
                 surface.refresh();
             }
         }
+    }
+
+    /// Shift+Left/Right in a wipe; returns false when there is no wipe to move.
+    pub(super) fn lab_step_divider(&mut self, by: f64) -> bool {
+        let Some(divider) = self
+            .lab
+            .as_ref()
+            .filter(|lab| lab.wipe)
+            .map(|lab| lab.divider)
+        else {
+            return false;
+        };
+        let v = (divider + by).clamp(0., 1.);
+        self.lab_divider(v);
+        unsafe { super::ffi::gtk_range_set_value(self.ui.w("lab_divider"), v) };
+        true
     }
 
     pub(super) fn lab_nudge(&mut self, by: f64) {
@@ -252,7 +270,13 @@ impl Desktop {
                 }
             }
             if lab.loaded && !failed && !a_seeking {
-                let (target, _) = b_target(a_pos, lab.offset, lab.player.number("duration"));
+                let (target, outside) = b_target(a_pos, lab.offset, lab.player.number("duration"));
+                if let Some(surface) = &mut lab.surface
+                    && surface.set_dark(outside)
+                {
+                    surface.refresh();
+                    relabel = true;
+                }
                 let b_pos = lab.player.number("time-pos").unwrap_or(target);
                 let b_seeking = lab.player.flag("seeking");
                 if a_paused {
@@ -328,5 +352,6 @@ mod tests {
         assert_eq!(offset_label(0.), "in sync");
         assert_eq!(offset_label(0.04), "+40 ms");
         assert_eq!(offset_label(-0.0417), "-42 ms");
+        assert_eq!(offset_label(15.), "+15.000 s");
     }
 }

@@ -249,8 +249,12 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         0xffc8 => "full",
         _ if ctrl || mods & 8 != 0 => return 0,
         0x20 | 0x1008ff14 | 0x1008ff31 => "play",
-        0xff51 if shift => "prev",
-        0xff53 if shift => "next",
+        0xff51 if shift => "shift_left",
+        0xff53 if shift => "shift_right",
+        45 | 95 | 0xffad if shift => "lab_b_back",
+        45 | 95 | 0xffad => "lab_b_minus",
+        61 | 43 | 0xffab if shift => "lab_b_fwd",
+        61 | 43 | 0xffab => "lab_b_plus",
         0xff51 => "back",
         0xff53 => "forward",
         0xff50 => "home",
@@ -262,6 +266,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
             emit(Action::Vol(-5));
             return 1;
         }
+        48 | 0xffb0 => "lab_reset",
         44 => "frame_back",
         46 => "frame_forward",
         109 => "mute",

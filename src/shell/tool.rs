@@ -2576,6 +2576,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("G  /  N", "Go to a time / add a timed note"),
     ("B", "Compare with another video"),
     ("−  /  +", "Shift comparison B by 10 ms"),
+    ("Shift + −  /  +", "Shift comparison B by one frame"),
     ("W  /  Shift+←  /  →", "Toggle or move the wipe"),
     ("H", "Temporarily hide or restore subtitles"),
     ("Ctrl+Scroll  /  0", "Zoom the picture / reset"),

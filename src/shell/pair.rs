@@ -163,6 +163,25 @@ impl App {
         self.align_pair();
     }
 
+    /// Shift+minus / Shift+plus: move B by one of A's frames (1/24 s when
+    /// the rate is unknown), keeping the offset on a whole millisecond.
+    pub(super) fn pair_frame(&mut self, frames: f64) {
+        let fps = self.info.fps;
+        let step = if fps.is_finite() && (1.0..=480.).contains(&fps) {
+            1. / fps
+        } else {
+            1. / 24.
+        };
+        let Some(old) = self.compare.as_ref().map(|b| b.offset) else {
+            return;
+        };
+        let new = ((old + step * frames) * 1000.).round() / 1000.;
+        self.pair_offset(new - old);
+        if let Some(b) = &self.compare {
+            self.notify(format!("B offset {:+.0} ms", b.offset * 1000.));
+        }
+    }
+
     pub(super) fn pair_a_restarted(&mut self, s: &State) {
         if let Some(b) = &mut self.compare
             && let Some((at, _)) = b.transport.waiting_for_a

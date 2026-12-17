@@ -48,4 +48,9 @@ popover entry { caret-color: #88f3d5; }
 menuitem:hover, treeview:selected { background: #265349; color: #fff; }
 .toast, .badge { background: #223739; color: #9af1dc; border: 1px solid #345c59; padding: 5px 10px; border-radius: 8px; font-size: 9pt; font-weight: 600; }
 .toast { padding: 8px 14px; background: #152934; color: #defff6; font-size: 10.5pt; }
+.labgroup { background: #182531; border-radius: 10px; padding: 2px; }
+.labgroup button { border-radius: 8px; padding: 4px 10px; background: transparent; min-height: 20px; }
+.labgroup button:hover { background: #2b3d4c; }
+.labkey { color: #82f4d9; font-weight: 700; padding: 0 6px 0 8px; }
+button.labclose { padding: 5px 12px; }
 .labtag { padding: 2px 9px; border-radius: 6px; background: rgba(10, 16, 25, 0.78); color: #82f4d9; font-weight: 700; font-size: 10pt; }
