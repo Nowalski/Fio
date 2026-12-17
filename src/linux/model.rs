@@ -238,10 +238,10 @@ fn save_state(private: bool, name: &str, data: &[u8]) -> io::Result<()> {
     }
     result
 }
-/// Opt-in GPU decoding; off unless the viewer turned it on.
+/// An opt-in switch stored as "on" or "off"; off when missing.
 #[cfg(target_os = "linux")]
-pub fn hardware_decoding(private: bool) -> bool {
-    let Some(path) = state_root(private).map(|d| d.join("hardware-decoding")) else {
+fn state_flag(private: bool, name: &str) -> bool {
+    let Some(path) = state_root(private).map(|d| d.join(name)) else {
         return false;
     };
     let mut data = Vec::new();
@@ -251,12 +251,26 @@ pub fn hardware_decoding(private: bool) -> bool {
         && data == b"on"
 }
 #[cfg(target_os = "linux")]
+fn save_state_flag(private: bool, name: &str, on: bool) -> io::Result<()> {
+    save_state(private, name, if on { b"on" } else { b"off" })
+}
+/// Opt-in GPU decoding; off unless the viewer turned it on.
+#[cfg(target_os = "linux")]
+pub fn hardware_decoding(private: bool) -> bool {
+    state_flag(private, "hardware-decoding")
+}
+#[cfg(target_os = "linux")]
 pub fn save_hardware_decoding(private: bool, on: bool) -> io::Result<()> {
-    save_state(
-        private,
-        "hardware-decoding",
-        if on { b"on" } else { b"off" },
-    )
+    save_state_flag(private, "hardware-decoding", on)
+}
+/// Dialogue boost; off unless the viewer turned it on.
+#[cfg(target_os = "linux")]
+pub fn dialogue_boost(private: bool) -> bool {
+    state_flag(private, "dialogue-boost")
+}
+#[cfg(target_os = "linux")]
+pub fn save_dialogue_boost(private: bool, on: bool) -> io::Result<()> {
+    save_state_flag(private, "dialogue-boost", on)
 }
 pub fn marks_path(p: &Path, private: bool) -> Option<PathBuf> {
     let dir = state_root(private)?;

@@ -1038,6 +1038,7 @@ impl App {
                 }
                 FRAME_WINDOW | FRAME_FROM_PICTURE => self.open_tool(Drawer::Framing),
                 SOUND_RESET => self.reset_sound(),
+                SOUND_DIALOGUE => self.toggle_dialogue(),
                 SOUND_MUTE => self.action(VOL),
                 SOUND_RECONNECT if self.can_reconnect_audio() => {
                     let tag = self.source_generation;

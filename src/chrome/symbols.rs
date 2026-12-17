@@ -23,6 +23,7 @@ impl Button<'_> {
             | PREF_COMPACT..=PREF_CLEAR
             | PREF_RESUME
             | PREF_AUTO_INTRO
+            | SOUND_DIALOGUE
             | OPEN_SAVED
             | SAVE_SAVED
             | CONNECT_STREAM
@@ -127,7 +128,7 @@ impl Button<'_> {
                 | WIPE
                 | PREF_COMPACT
                 ..=PREF_CLEAR
-                    | PREF_RESUME | PREF_AUTO_INTRO
+                    | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE
                     | CONTINUE
                     | RECENT_HOME
                     | SKIP_FILE
@@ -168,7 +169,7 @@ impl Button<'_> {
         } else if self.active
             && !matches!(
                 id,
-                PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO
+                PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE
             )
         {
             (if self.hover { 0x215049 } else { 0x173a38 }, ACCENT)
@@ -284,7 +285,7 @@ impl Button<'_> {
         }
         if matches!(
             id,
-            PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO
+            PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE
         ) {
             let x = w - 47. * s;
             let y = (h - 18. * s) / 2.;
@@ -625,7 +626,7 @@ impl Button<'_> {
         }
         if matches!(
             self.id,
-            PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO
+            PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE
         ) && let Some((title, status)) = caption.rsplit_once("    ")
         {
             let detail = match self.id {
@@ -636,6 +637,7 @@ impl Button<'_> {
                 PREF_HISTORY => "Keep a list of files you opened on this PC.",
                 PREF_RESUME => "Continue from your last position.",
                 PREF_AUTO_INTRO => "Compare nearby episodes on this PC.",
+                SOUND_DIALOGUE => "Lift voices and even out loud scenes.",
                 _ => "",
             };
             let disabled = self.state & ODS_DISABLED != 0;

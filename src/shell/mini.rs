@@ -132,6 +132,22 @@ impl App {
         self.sync_mode();
         self.layout();
     }
+    /// Dialogue boost applies at once and, outside private windows, is
+    /// remembered for the next session.
+    pub(super) fn toggle_dialogue(&mut self) {
+        let on = !self.settings.dialogue_boost;
+        self.settings.dialogue_boost = on;
+        let args = crate::dialogue::command(on);
+        self.cmd(&args.iter().map(String::as_str).collect::<Vec<_>>());
+        if !self.private {
+            self.settings.volume = self.state.volume.clamp(0., 100.);
+            if self.settings.write().is_err() {
+                self.notify("Couldn't save preferences.");
+            }
+        }
+        self.notify(crate::dialogue::label(on));
+        self.layout();
+    }
     pub(super) fn pref_value(&self, id: usize) -> bool {
         match id {
             SCOPE_QUAD..=SCOPE_HIST => self.scopes.mode == id,
@@ -144,6 +160,7 @@ impl App {
             ABOUT_NOTICES => self.legal_tab == legal::Tab::Notices,
             PREF_HW => self.settings.hardware,
             PREF_AUTO_INTRO => self.settings.automatic_intros && !self.private,
+            SOUND_DIALOGUE => self.settings.dialogue_boost,
             PREF_HISTORY => self.settings.history,
             PREF_RESUME => self.settings.history && self.settings.resume,
             FRAME_ORIGINAL => self.effective_shape() == presentation::Shape::Original,

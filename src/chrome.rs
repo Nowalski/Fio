@@ -149,10 +149,11 @@ pub const SCENE_EDIT_FEEDBACK: usize = 234;
 pub const CROP_DETECT: usize = 235;
 pub const CROP_APPLY: usize = 236;
 pub const CROP_RESET: usize = 237;
-pub const LAST_TOOL_CONTROL: usize = CROP_RESET;
+pub const SOUND_DIALOGUE: usize = 238;
+pub const LAST_TOOL_CONTROL: usize = SOUND_DIALOGUE;
 /// A player-window control outside the tool range. Shown only while a sleep
 /// timer is armed; activating it cancels the timer.
-pub const SLEEP_BADGE: usize = 238;
+pub const SLEEP_BADGE: usize = 239;
 pub const LAST_CONTROL: usize = SLEEP_BADGE;
 pub const BUTTONS: &[(usize, &str)] = &[
     (OPEN, "Open files  (Ctrl+O)"),
@@ -217,6 +218,7 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (SOUND_RESET, "Reset to 100%"),
     (SOUND_MUTE, "Mute"),
     (SOUND_RECONNECT, "Reconnect audio output"),
+    (SOUND_DIALOGUE, "Dialogue boost"),
     (PREF_AUTO_INTRO, "Find intros automatically"),
     (FRAME_FROM_PICTURE, "Matte framing"),
     (FRAME_ORIGINAL, "Original (fit to window)"),
