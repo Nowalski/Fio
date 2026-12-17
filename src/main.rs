@@ -31,11 +31,11 @@ mod core;
 mod dialog;
 #[cfg(windows)]
 mod engine;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod episode_folder;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod intro_match;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod intro_pcm;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod letterbox;

@@ -53,7 +53,7 @@ pub(crate) fn opening(
 }
 
 /// Prefill a user-selected range, not an automatic intro classification.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) fn current_range(
     rows: &[(f64, String)],
     at: f64,
@@ -105,7 +105,7 @@ mod tests {
         assert!(opening(&unordered, 22., reliable).is_none());
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     #[test]
     fn generic_chapter_can_prefill_but_does_not_classify_an_intro() {
         let rows = [

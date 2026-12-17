@@ -1,6 +1,8 @@
 //! Desktop player for GTK platforms. Input, GL ownership and all application
 //! state stay on this thread. Media discovery and image decoding are isolated.
 mod ffi;
+#[cfg(target_os = "linux")]
+mod intro;
 mod model;
 mod render;
 mod tools;
@@ -64,6 +66,8 @@ struct Desktop {
     last_motion: Instant,
     last_clock: Instant,
     tools: tools::Tools,
+    #[cfg(target_os = "linux")]
+    introscan: intro::IntroState,
 }
 fn api() -> Result<std::sync::Arc<Api>, String> {
     let api = Api::load()?;
@@ -169,6 +173,8 @@ pub fn run() -> Result<(), String> {
         last_motion: start,
         last_clock: start,
         tools: Default::default(),
+        #[cfg(target_os = "linux")]
+        introscan: Default::default(),
     };
     app.sleep_choices();
     app.offsets_ui();
@@ -234,6 +240,8 @@ pub fn run() -> Result<(), String> {
             }
         }
         app.cue_poll();
+        #[cfg(target_os = "linux")]
+        app.intro_poll();
         if app.events()? {
             break;
         }
@@ -376,6 +384,8 @@ impl Desktop {
         self.marks.clear();
         self.ended = false;
         self.intro = None;
+        #[cfg(target_os = "linux")]
+        self.intro_forget();
         self.paused = true;
         self.ui.show("toast", false);
         self.empty();
@@ -723,6 +733,12 @@ impl Desktop {
         } else {
             None
         };
+        #[cfg(target_os = "linux")]
+        if self.intro.is_none() && self.can_seek() {
+            self.intro = self.intro_skip_target();
+        }
+        #[cfg(target_os = "linux")]
+        self.intro_ui();
         self.ui.show("skip", self.intro.is_some());
         self.cue_follow();
         let eof = self.player.flag("eof-reached") && !self.player.flag("seeking");
@@ -1055,6 +1071,16 @@ impl Desktop {
                     self.apply_subs()?;
                     self.color_subs(Color::White)?;
                 }
+                #[cfg(target_os = "linux")]
+                "intro_find" => self.intro_find(),
+                #[cfg(target_os = "linux")]
+                "intro_chapter" => self.intro_from_chapter(),
+                #[cfg(target_os = "linux")]
+                "intro_use" => self.intro_use(),
+                #[cfg(target_os = "linux")]
+                "intro_clear" => self.intro_clear(),
+                #[cfg(target_os = "linux")]
+                "intro_cancel" => self.intro_cancel(),
                 "jump_chapter" => {
                     if let Some((t, _)) = self
                         .ui
