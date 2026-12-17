@@ -2,16 +2,16 @@
 
 <img src="site/favicon.svg" width="72" height="72" alt="">
 
-# Fio
+# Fio 0.1.8
 
 **Windows + Linux AI-powered Media Editor**
 
 A free, open-source media player for Windows and Debian.<br>
 Clean when you just want to watch. Frame-precise when you want to see what changed.
 
-**[Download 0.1.8](#download)** · [Website](https://nowalski.github.io/Fio/) · [What's new](#new-in-018) · [Benchmarks](bench/PEER_PLAYERS.md) · [Report a bug](https://github.com/Nowalski/Fio/issues)
+**[Get started →](#download)** · [Website](https://nowalski.github.io/Fio/) · [What's new](#new-in-018) · [Benchmarks](bench/PEER_PLAYERS.md) · [Bug tracker](https://github.com/Nowalski/Fio/issues)
 
-<sub>Windows 11 x64 · Debian 13 amd64 · GPL-3.0-or-later · No account, ads or analytics</sub>
+<sub>Windows 11 x64 · Debian 13 amd64 · GPL-3.0-or-later · Private mode, no account or analytics</sub>
 
 <br>
 
