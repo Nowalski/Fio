@@ -2573,6 +2573,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Scroll  /  Shift+Scroll", "Zoom or pan the timeline"),
     ("Ctrl+0", "Reset timeline zoom"),
     (",  /  .", "Previous or next frame"),
+    ("Hold D", "Play at 2× while held"),
     ("G  /  N", "Go to a time / add a timed note"),
     ("B", "Compare with another video"),
     ("−  /  +", "Shift comparison B by 10 ms"),

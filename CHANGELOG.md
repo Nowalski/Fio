@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Hold D to play at 2× until you let go, on Windows and Linux. Your own speed comes back on release, including when focus moves to another window.
 - Linux: the software renderer no longer blocks the window while waiting for each frame's display time. Frames are painted on a timer, so the UI stays responsive during playback. `--bench SECONDS` prints playback timing for one file (see bench/LINUX_BENCH.md).
 - Linux: scene markers. Mark warning scenes, save an accepted intro for next time, choose whether warnings ask or skip, and import or export the same JSON as Windows.
 - Linux: opt-in hardware decoding in the playback menu, with software decoding as the fallback. The playback menu now scrolls in short windows instead of cutting off its last items.

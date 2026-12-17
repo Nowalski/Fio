@@ -34,6 +34,8 @@ mod engine;
 #[cfg(any(windows, target_os = "linux"))]
 mod episode_folder;
 #[cfg(any(windows, target_os = "linux"))]
+mod hold;
+#[cfg(any(windows, target_os = "linux"))]
 mod intro_match;
 #[cfg(any(windows, target_os = "linux"))]
 mod intro_pcm;

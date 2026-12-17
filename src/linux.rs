@@ -77,6 +77,9 @@ struct Desktop {
     tools: tools::Tools,
     #[cfg(target_os = "linux")]
     hwdec: bool,
+    /// Speed to restore when the hold-for-2x key is released.
+    #[cfg(target_os = "linux")]
+    hold: Option<f64>,
     #[cfg(target_os = "linux")]
     scenes: scenes::Scenes,
     #[cfg(target_os = "linux")]
@@ -210,6 +213,8 @@ pub fn run() -> Result<(), String> {
         tools: Default::default(),
         #[cfg(target_os = "linux")]
         hwdec: model::hardware_decoding(private),
+        #[cfg(target_os = "linux")]
+        hold: None,
         #[cfg(target_os = "linux")]
         scenes: Default::default(),
         #[cfg(target_os = "linux")]
@@ -1193,6 +1198,25 @@ impl Desktop {
                 }
                 #[cfg(target_os = "linux")]
                 "hwdec" => self.hwdec_toggle()?,
+                // Key repeat sends more presses; only the first one counts.
+                #[cfg(target_os = "linux")]
+                "hold_start"
+                    if self.hold.is_none() && self.loaded && !self.paused && self.lab.is_none() =>
+                {
+                    let previous = self.player.number("speed").unwrap_or(1.);
+                    if crate::hold::faster(previous, 2.).is_some() {
+                        self.player.set("speed", "2")?;
+                        self.hold = Some(previous);
+                        self.toast("2× while D is held");
+                    }
+                }
+                #[cfg(target_os = "linux")]
+                "hold_end" => {
+                    if let Some(previous) = self.hold.take() {
+                        self.player.set("speed", &previous.to_string())?;
+                        self.toast(&format!("Speed {}", crate::hold::speed_label(previous)));
+                    }
+                }
                 #[cfg(target_os = "linux")]
                 "scene_go" => self.scenes_go()?,
                 #[cfg(target_os = "linux")]

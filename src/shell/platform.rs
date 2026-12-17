@@ -278,6 +278,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         cues: Default::default(),
         crop: Default::default(),
         sleep: Default::default(),
+        hold_speed: None,
         time_view: Default::default(),
         toast: None,
         fail: None,
@@ -508,6 +509,7 @@ impl App {
             VK_OEM_MINUS | VK_SUBTRACT => self.action(OFFSET_MINUS),
             VK_OEM_PLUS | VK_ADD => self.action(OFFSET_PLUS),
             VK_OEM_2 | VK_F1 => self.action(HELP),
+            hold_speed::KEY if !shift => self.hold_start(key_data & (1 << 30) != 0),
             _ => self.action(match c {
                 'L' => LAB,
                 'F' => FULL,
@@ -1195,6 +1197,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             }
             if w == TIMER_HUD {
                 mutate(App::hud_idle);
+                return 0;
+            }
+            if w == hold_speed::TIMER {
+                mutate(App::hold_tick);
                 return 0;
             }
             KillTimer(hwnd, w);
