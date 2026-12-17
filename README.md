@@ -1,39 +1,131 @@
 <div align="center">
 
-<img src="site/favicon.svg" width="64" height="64" alt="Fio mark">
+<img src="site/favicon.svg" width="72" height="72" alt="">
 
-# Fio Player
+# Fio
 
 **Watch closely.**
 
-A native Windows media player with a Frame Lab for comparing cuts and finding the frame that matters.
+A free, open-source media player for Windows and Debian.<br>
+Clean when you just want to watch. Frame-precise when you want to see what changed.
 
-[Website](https://nowalski.github.io/Fio/) · [Download Fio](#download-fio) · [Build on Windows](#build-on-windows) · [Report a bug](https://github.com/Nowalski/Fio/issues)
+**[Download 0.1.8](#download)** · [Website](https://nowalski.github.io/Fio/) · [What's new](#new-in-018) · [Benchmarks](bench/PEER_PLAYERS.md) · [Report a bug](https://github.com/Nowalski/Fio/issues)
 
-Windows 11 x64 · 0.1.5 · GPL-3.0-or-later
+<sub>Windows 11 x64 · Debian 13 amd64 · GPL-3.0-or-later · No account, ads or analytics</sub>
+
+<br>
+
+<img src="site/assets/search-player.webp" width="860" alt="Fio on Windows paused on a mountain lake at sunset, showing the subtitle line “One more pass across the lake.”">
 
 </div>
 
-![Fio Frame Lab showing two versions of the same mountain lake side by side](site/assets/split.webp)
+## Download
 
-## Cinema and Frame Lab
+| Platform | Get Fio 0.1.8 | Notes |
+| --- | --- | --- |
+| **Windows 11 x64** | [Installer (MSI)](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-win64-Portable.zip) | Every feature below. Playback runtime included; no codec packs needed. |
+| **Debian 13 amd64** | [Debian package](https://github.com/Nowalski/Fio/releases/download/v0.1.8/fio-player_0.1.8_amd64.deb) | A native GTK app using your system libmpv. Frame Lab, scopes and some other Windows tools aren't included. [Linux guide](docs/linux.md) |
+| macOS | — | No build yet. |
 
-- **Cinema:** Open local movies, music, stills and playlists. Use chapters, zoom the timeline, loop a range, or hover to preview a frame on supported local SDR video. Direct HTTP(S) media URLs are supported; HLS, DASH and DRM are not.
-- **Frame Lab:** Play two cuts side by side or in a draggable wipe with one audio source. Pause, step, adjust an offset, and export timecoded notes or a frame. This isn’t a nonlinear editor.
-- **Make it yours:** Search and reorder the queue, shuffle, resume local video, attach audio and subtitles, and use a second text subtitle track. Compact mode is designed for listening. Cinema grading and brightness affect supported SDR viewing, not source files.
-- **Local by default:** No sign-in, ads, analytics or paid tier. Recents, resume positions and preferences stay on your computer. Use **FioPlayer.exe --private** to run without reading or saving those settings. Exports you explicitly request still create files.
+[Release notes](https://github.com/Nowalski/Fio/releases/tag/v0.1.8) · [Checksums](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-SHA256SUMS.txt) · [Corresponding source](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-Corresponding-Source.zip)
 
-## Download Fio
+<details>
+<summary><b>Installing and updating</b></summary>
+<br>
 
-**Fio 0.1.5 for Windows 11 x64.** Use the per-user MSI for a normal install, or extract the whole portable ZIP to a new folder and run `FioPlayer.exe`. Both include Fio’s independently built playback runtime. No separate codec setup is needed. The installer adds a Start Menu entry and selects the optional Desktop shortcut by default; you can deselect it during setup.
+- **Windows installer:** a per-user MSI. It adds a Start Menu entry and offers an optional Desktop shortcut you can deselect during setup.
+- **Windows portable:** extract the whole ZIP into a new folder and run `FioPlayer.exe`.
+- **Debian:** compare `sha256sum fio-player_0.1.8_amd64.deb` with the checksums file, then run `sudo apt install ./fio-player_0.1.8_amd64.deb`. See the [Linux guide](docs/linux.md).
+- **Warnings:** the Windows downloads are unsigned, so Windows may show a reputation warning.
+- **Updates:** in an installed Windows copy, **More → Check for updates** looks for a release only when you ask. It downloads a release only when its signed approval matches the file, and **Install and close Fio** then opens the normal Windows Installer. Nothing runs automatically. From 0.1.3 or earlier, install 0.1.4 or later manually first. [How update verification works](docs/windows-updates.md)
 
-[Windows installer](https://github.com/Nowalski/Fio/releases/download/v0.1.5/Fio-0.1.5-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.5/Fio-0.1.5-win64-Portable.zip) · [Checksums and corresponding source](https://github.com/Nowalski/Fio/releases/tag/v0.1.5)
+</details>
 
-The downloads are unsigned, so Windows may show a reputation warning. In an installed copy of Fio 0.1.5, **More → Check for updates** can download an independently authenticated release. **Install and close Fio** then opens the normal Windows Installer. Nothing runs automatically. Install 0.1.4 or later manually if you're on 0.1.3 or earlier. [How update verification works](docs/windows-updates.md). The full desktop app is tested on **Windows 11 x64**. Debian 13 x64 preview playback has been tested on X11 and Wayland; it does not include every Windows feature. No macOS download is offered yet.
+## New in 0.1.8
 
-## Build on Windows
+Three viewing tools, on Windows and Debian alike. Nothing is uploaded, and nothing changes until you choose.
 
-You need 64-bit Windows, [Rust 1.90+ with the MSVC toolchain](https://www.rust-lang.org/tools/install), [Visual Studio C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the Windows SDK, and PowerShell. Supply an x64 `libmpv-2.dll` with client API 2.6 or later from a trusted source, with its own notices and required companion libraries. Choose a build with the video/audio components you need; different runtimes can behave differently. Fio expects a self-contained runtime for the one-command layout below and cannot infer which companion binaries your distributor requires. See [third-party and distribution notes](THIRD_PARTY.md).
+<table>
+<tr>
+<td width="33%" valign="top"><img src="site/assets/search-lines.webp" alt="Subtitle search listing five lines with timestamps; the current line is highlighted."><br><b>Search subtitle lines</b><br><kbd>Ctrl</kbd>+<kbd>F</kbd> finds any line in a local SRT or WebVTT file, ignoring case and accents. Choose a line and Fio plays from there.</td>
+<td width="33%" valign="top"><img src="site/assets/crop-after.webp" alt="A 2.39:1 picture cropped to fill the full width of the Fio window."><br><b>Crop black bars, after you check</b><br>Fio measures the frame and shows the picture area first. Apply fills more of the screen without stretching; Reset restores the full frame.</td>
+<td width="33%" valign="top"><img src="site/assets/sleep-player.webp" alt="Fio with a Sleep 15 min badge in its header."><br><b>Sleep timer</b><br><kbd>Z</kbd> pauses after 15 minutes to 2 hours, or when this file ends instead of playing the next one. A badge shows the time left; click it to cancel.</td>
+</tr>
+</table>
+
+## What Fio can do
+
+| | Windows | Debian |
+| --- | :---: | :---: |
+| **Playback** | | |
+| Subtitle search, size, position, colour and timing | ✓ | ✓ |
+| A second subtitle track; <kbd>H</kbd> to hide captions | ✓ | |
+| Audio offset, sleep timer, black-bar crop | ✓ | ✓ |
+| Skip clearly marked intros | ✓ | ✓ |
+| Intro suggestions from matching local episodes, for you to review | ✓ | |
+| Keep on top | ✓ | ✓ |
+| Compact mini player | ✓ | |
+| **Review** | | |
+| Frame stepping and saving the current frame | ✓ | ✓ |
+| Frame Lab: split view, draggable wipe, offsets, timecoded notes | ✓ | |
+| Video scopes, HDR inspector and live decode readout | ✓ | |
+| Zoom and loop the timeline; seek preview on local SDR video | ✓ | |
+| Scene markers | ✓ | |
+| Optional cinema grading and brightness for SDR viewing | ✓ | |
+| **Library** | | |
+| Folders, M3U/PLS playlists and saved queues | ✓ | ✓ |
+| Search, reorder and shuffle the queue; resume local video | ✓ | |
+| Chapters and per-file bookmarks | ✓ | ✓ |
+| Direct HTTP(S) media URLs (not HLS, DASH or DRM) | ✓ | ✓ |
+| JPEG XL stills in the included runtime | ✓ | |
+| Verified in-app updates | ✓ | |
+| Private mode (`--private`) | ✓ | ✓ |
+
+The [quick start](QUICKSTART.md) covers each one in detail.
+
+## Frame Lab and scopes
+
+<table>
+<tr>
+<td width="62%" valign="top"><img src="site/assets/split.webp" alt="Fio Frame Lab showing warm and cool versions of the same lake side by side."></td>
+<td width="38%" valign="top"><img src="site/assets/scopes-demo.webp" alt="Fio Video Scopes with RGB parade, waveform, vectorscope and histogram of the sunset demo."></td>
+</tr>
+<tr>
+<td valign="top"><b>Two cuts. One timeline.</b> Drop two videos into Frame Lab for a split view or a draggable wipe with one audio source. Step frame by frame, nudge one clip into alignment, and export timecoded notes or a frame. It isn't a nonlinear editor.</td>
+<td valign="top"><b>Read the picture.</b> Waveform, parade, vectorscope and histogram while playing and in fullscreen. The HDR inspector reads source luminance on supported paused HDR10 video.</td>
+</tr>
+</table>
+
+## Speed
+
+Median time from launching each player to the first correct frame in its own window. Each player ran 22 times with its default settings, on one test PC. Lower is better.
+
+| Player | 1080p60 H.264 | 4K24 HEVC 10-bit |
+| --- | ---: | ---: |
+| **Fio 0.1.8** | **270 ms** | **273 ms** |
+| VLC 3.0.21 | 409 ms | 429 ms |
+| MPC-HC 2.4.0 | 870 ms | 871 ms |
+| ffplay 9.1 (bare decoder, reference) | 242 ms | 303 ms |
+
+The test PC ran Windows 11 on a Ryzen 7 9800X3D with an RTX 5080, using synthetic silent clips. This measures startup only, and your PC, settings and files can differ. The [method, raw data and tool to repeat it](bench/PEER_PLAYERS.md) are in this repository.
+
+## Local by default
+
+- **No account:** no sign-in, ads, analytics or paid tier. Recents, resume positions and preferences stay on your computer.
+- **Private mode:** `FioPlayer.exe --private` (or `fio-player --private`) plays without reading or saving those settings. Exports you ask for still create files.
+- **Nothing uploaded:** subtitle search, intro suggestions and scopes all run on your machine.
+- **Updates on request:** the Windows updater looks for a release only when you ask, and never in a private session.
+
+## Build from source
+
+**Windows.** You need:
+
+- 64-bit Windows and PowerShell
+- [Rust 1.90+ with the MSVC toolchain](https://www.rust-lang.org/tools/install)
+- [Visual Studio C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the Windows SDK
+- an x64 `libmpv-2.dll` with client API 2.6 or later, from a trusted source, with its own notices and any companion libraries it requires
+
+Choose a build with the video and audio components you need; different runtimes can behave differently. Fio expects a self-contained runtime for the layout below and can't work out which companion binaries your distributor requires. See [third-party and distribution notes](THIRD_PARTY.md).
 
 ```powershell
 git clone https://github.com/Nowalski/Fio.git
@@ -42,21 +134,43 @@ cd Fio
 .\dist\Fio-SourceBuild\FioPlayer.exe
 ```
 
-Cargo downloads locked Rust build dependencies on the first build. The script does not fetch a playback DLL, install a system codec, change default apps, or publish a binary. Keep the media DLL and the supplied notices beside the executable. **F1** opens the shortcut guide.
+Cargo downloads the locked Rust dependencies on the first build. The script does not fetch a playback DLL, install a system codec, change default apps or publish a binary. Keep the media DLL and its notices beside the executable.
+
+**Debian 13.** See [Build and verify](docs/linux.md#build-and-verify) in the Linux guide.
+
+<details>
+<summary><b>Windows keyboard shortcuts</b></summary>
+<br>
 
 | Action | Shortcut |
 | --- | --- |
-| Play / pause | Space |
-| Fullscreen | F or F11 |
-| Queue | Q |
-| Frame Lab | L |
-| Compare a second file | B |
-| Step backward / forward | Comma / period |
-| Leave a timecoded note | N |
-| Preferences | Ctrl+, |
+| Play / pause | <kbd>Space</kbd> |
+| Fullscreen | <kbd>F</kbd> or <kbd>F11</kbd> |
+| Queue | <kbd>Q</kbd> |
+| Search subtitle lines | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Sleep timer | <kbd>Z</kbd> |
+| Crop black bars | <kbd>C</kbd> |
+| Frame Lab | <kbd>L</kbd> |
+| Compare a second file | <kbd>B</kbd> |
+| Step backward / forward | <kbd>,</kbd> / <kbd>.</kbd> |
+| Leave a timecoded note | <kbd>N</kbd> |
+| Preferences | <kbd>Ctrl</kbd>+<kbd>,</kbd> |
+| All shortcuts | <kbd>F1</kbd> |
+
+</details>
 
 ## Contribute
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). [How Fio compares with VLC, MPC-HC and ffplay](bench/PEER_PLAYERS.md) has measured results and the tool to repeat them. Use owned or properly licensed fixtures, run the relevant checks, and include paired performance evidence for hot-path changes. Every PR needs a human maintainer review before merge.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Use owned or properly licensed fixtures, run the relevant checks, and include paired performance evidence for hot-path changes. Every PR needs a human maintainer review before merge.
 
-Run `cargo fmt --all --check`, `cargo test --all-targets --locked` and `cargo clippy --all-targets --locked -- -D warnings` before opening a pull request. [Captions, networks, exports and more](QUICKSTART.md) · [Changelog](CHANGELOG.md) · [License](LICENSE)
+```powershell
+cargo fmt --all --check
+cargo test --all-targets --locked
+cargo clippy --all-targets --locked -- -D warnings
+```
+
+To compare Fio with other players on your own PC, use [the player comparison tool](bench/PEER_PLAYERS.md).
+
+<div align="center">
+<sub><a href="QUICKSTART.md">Quick start</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="THIRD_PARTY.md">Third-party notices</a> · <a href="LICENSE">GPL-3.0-or-later</a></sub>
+</div>
