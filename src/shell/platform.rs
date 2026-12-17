@@ -176,6 +176,9 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
     // The main player may boost on direct user input; comparison B and
     // other engine clients keep their normal 100% ceiling.
     engine.run(&["set", "volume-max", "150"]);
+    if settings.dialogue_boost {
+        engine.send(Command::Control(crate::dialogue::command(true)));
+    }
     if let Some(path) = first.as_ref() {
         engine.send(Command::Open(
             1,

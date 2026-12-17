@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dialogue boost on Windows and Linux: lifts voices and evens out loud and quiet scenes, using FFmpeg's built-in audio filters. Find it in Sound and volume (V) on Windows and in the playback menu under Audio offset on Linux. Off by default and remembered outside private windows.
 - Hold D to play at 2× until you let go, on Windows and Linux. Your own speed comes back on release, including when focus moves to another window.
 - Linux: the software renderer no longer blocks the window while waiting for each frame's display time. Frames are painted on a timer, so the UI stays responsive during playback. `--bench SECONDS` prints playback timing for one file (see bench/LINUX_BENCH.md).
 - Linux: scene markers. Mark warning scenes, save an accepted intro for next time, choose whether warnings ask or skip, and import or export the same JSON as Windows.

@@ -1094,6 +1094,16 @@
           </object>
         </child>
         <child>
+          <object class="GtkButton" id="dialogue">
+            <property name="visible">True</property>
+            <property name="label">Dialogue boost: off</property>
+            <property name="tooltip-text">Lift voices and even out loud and quiet scenes</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
           <object class="GtkToggleButton" id="pin">
             <property name="visible">True</property>
             <property name="label">Keep on top</property>

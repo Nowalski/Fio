@@ -29,6 +29,8 @@ mod chrome;
 mod core;
 #[cfg(windows)]
 mod dialog;
+#[cfg(any(windows, target_os = "linux"))]
+mod dialogue;
 #[cfg(windows)]
 mod engine;
 #[cfg(any(windows, target_os = "linux"))]

@@ -86,6 +86,7 @@ const CLICKS: &[&str] = &[
     "jump_chapter",
     "scopes",
     "hwdec",
+    "dialogue",
     "compare",
     "lab_mode",
     "lab_b_back",

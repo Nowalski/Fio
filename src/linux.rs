@@ -1,6 +1,8 @@
 //! Desktop player for GTK platforms. Input, GL ownership and all application
 //! state stay on this thread. Media discovery and image decoding are isolated.
 mod bench;
+#[cfg(target_os = "linux")]
+mod dialogue;
 mod ffi;
 #[cfg(target_os = "linux")]
 mod hwdec;
@@ -77,6 +79,8 @@ struct Desktop {
     tools: tools::Tools,
     #[cfg(target_os = "linux")]
     hwdec: bool,
+    #[cfg(target_os = "linux")]
+    dialogue: bool,
     /// Speed to restore when the hold-for-2x key is released.
     #[cfg(target_os = "linux")]
     hold: Option<f64>,
@@ -214,6 +218,8 @@ pub fn run() -> Result<(), String> {
         #[cfg(target_os = "linux")]
         hwdec: model::hardware_decoding(private),
         #[cfg(target_os = "linux")]
+        dialogue: model::dialogue_boost(private),
+        #[cfg(target_os = "linux")]
         hold: None,
         #[cfg(target_os = "linux")]
         scenes: Default::default(),
@@ -228,6 +234,8 @@ pub fn run() -> Result<(), String> {
     };
     #[cfg(target_os = "linux")]
     app.hwdec_apply()?;
+    #[cfg(target_os = "linux")]
+    app.dialogue_apply()?;
     #[cfg(target_os = "linux")]
     app.scenes_init();
     app.sleep_choices();
@@ -1198,6 +1206,8 @@ impl Desktop {
                 }
                 #[cfg(target_os = "linux")]
                 "hwdec" => self.hwdec_toggle()?,
+                #[cfg(target_os = "linux")]
+                "dialogue" => self.dialogue_toggle()?,
                 // Key repeat sends more presses; only the first one counts.
                 #[cfg(target_os = "linux")]
                 "hold_start"

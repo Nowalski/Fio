@@ -270,6 +270,7 @@ pub struct Settings {
     pub dark_menus: bool,
     pub timeline_previews: bool,
     pub automatic_intros: bool,
+    pub dialogue_boost: bool,
     pub captions: Captions,
     #[serde(deserialize_with = "crate::update::deserialize_channel")]
     pub update_channel: crate::update::Channel,
@@ -293,6 +294,7 @@ struct Preferences {
     dark_menus: bool,
     timeline_previews: bool,
     automatic_intros: bool,
+    dialogue_boost: bool,
     captions: Captions,
     update_channel: crate::update::Channel,
 }
@@ -309,6 +311,7 @@ impl Default for Settings {
             dark_menus: true,
             timeline_previews: true,
             automatic_intros: true,
+            dialogue_boost: false,
             captions: Captions::default(),
             update_channel: crate::update::Channel::Stable,
             history_epoch: 0,
@@ -347,6 +350,7 @@ impl Settings {
             dark_menus: self.dark_menus,
             timeline_previews: self.timeline_previews,
             automatic_intros: self.automatic_intros,
+            dialogue_boost: self.dialogue_boost,
             captions: self.captions,
             update_channel: self.update_channel,
         }
@@ -450,6 +454,7 @@ impl Settings {
             dark_menus,
             timeline_previews,
             automatic_intros,
+            dialogue_boost,
             update_channel
         );
         if self.captions.size != baseline.captions.size {

@@ -153,7 +153,7 @@ impl Drawer {
             Self::Updates => (462, 411),
             Self::Shortcuts => (510, 540),
             Self::Picture => (450, 415),
-            Self::Sound => (452, 403),
+            Self::Sound => (452, 461),
             Self::Framing => (442, 381),
             Self::Captions => (456, 474),
             Self::Scenes => (594, 583),
@@ -216,7 +216,13 @@ impl Drawer {
                 PICTURE_RESET,
                 FRAME_FROM_PICTURE,
             ],
-            Self::Sound => &[VOLUME_SLIDER, SOUND_RESET, SOUND_MUTE, SOUND_RECONNECT],
+            Self::Sound => &[
+                VOLUME_SLIDER,
+                SOUND_RESET,
+                SOUND_MUTE,
+                SOUND_DIALOGUE,
+                SOUND_RECONNECT,
+            ],
             Self::Scopes => &[
                 SCOPE_QUAD,
                 SCOPE_PARADE,
@@ -1476,6 +1482,18 @@ impl App {
                     );
                     put(SOUND_MUTE, x + half + 8, 176, a - half - 8, 35, true);
                     self.name(
+                        SOUND_DIALOGUE,
+                        &format!(
+                            "Dialogue boost    {}",
+                            if self.settings.dialogue_boost {
+                                "On"
+                            } else {
+                                "Off"
+                            }
+                        ),
+                    );
+                    put(SOUND_DIALOGUE, x, 245, a, 44, true);
+                    self.name(
                         SOUND_RECONNECT,
                         if self.audio_reconnect == Some(self.source_generation) {
                             "Reconnecting audio…"
@@ -2226,7 +2244,7 @@ impl App {
                 p.mono([x + a * 2 / 3 - 21, 150, 40, 19], "100%", 11, TEXT, CENTER);
                 p.mono([x, 150, a, 19], "150%", 11, CORAL, RIGHT);
                 text(213, "Fio only. Over 100% can be loud or clip.");
-                section(245, "Audio signal");
+                section(305, "Audio signal");
                 let source = crate::audio_output::Format::describe(
                     &self.info.audio_layout,
                     self.info.audio_channels,
@@ -2234,7 +2252,7 @@ impl App {
                 );
                 let output = self.info.output_audio.summary(&self.info.audio_out);
                 p.label(
-                    [x, 266, a, 21],
+                    [x, 326, a, 21],
                     &format!("Source: {source}"),
                     13,
                     400,
@@ -2242,7 +2260,7 @@ impl App {
                     LEFT,
                 );
                 p.label(
-                    [x, 287, a, 21],
+                    [x, 347, a, 21],
                     &format!("Output: {output}"),
                     13,
                     400,
@@ -2669,7 +2687,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 Drawer::Licenses => (420, 365),
                 Drawer::ReviewExit => (392, 260),
                 Drawer::Picture => (352, 377),
-                Drawer::Sound => (365, 374),
+                Drawer::Sound => (365, 436),
                 Drawer::Framing => (342, 323),
                 Drawer::Captions => (380, 453),
                 Drawer::Scopes => (400, 500),
