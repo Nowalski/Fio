@@ -1,5 +1,6 @@
 //! Desktop player for GTK platforms. Input, GL ownership and all application
 //! state stay on this thread. Media discovery and image decoding are isolated.
+mod bench;
 mod ffi;
 #[cfg(target_os = "linux")]
 mod hwdec;
@@ -22,7 +23,7 @@ use crate::{
     mpv::{Api, EndFile, Player, StartFile},
 };
 use model::{Info, clock, file_title};
-use render::{REDRAW, Surface};
+use render::{DUE, REDRAW, Surface};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -108,6 +109,7 @@ pub fn run() -> Result<(), String> {
     // each accelerated path passes the same picture gate.
     let mut software = true;
     let mut smoke = false;
+    let mut bench: Option<f64> = None;
     while let Some(arg) = args.next() {
         if arg == "--" {
             paths.extend(args.map(PathBuf::from));
@@ -135,6 +137,16 @@ pub fn run() -> Result<(), String> {
                 private = true;
                 muted = true;
             }
+            Some("--bench") => {
+                let secs = args
+                    .next()
+                    .and_then(|v| v.to_str()?.parse::<f64>().ok())
+                    .filter(|v| (1.0..=600.).contains(v))
+                    .ok_or("--bench needs a playback time in seconds (1 to 600)")?;
+                bench = Some(secs);
+                private = true;
+                muted = true;
+            }
             Some("--private") => private = true,
             Some("--mute") => muted = true,
             Some("--pause") => pause = true,
@@ -146,8 +158,8 @@ pub fn run() -> Result<(), String> {
             _ => paths.push(PathBuf::from(arg)),
         }
     }
-    if smoke && (paths.len() != 1 || pause) {
-        return Err("Use --smoke with one moving video and no --pause.".into());
+    if (smoke || bench.is_some()) && (paths.len() != 1 || pause) {
+        return Err("Use --smoke or --bench with one moving video and no --pause.".into());
     }
     let ui = Ui::new()?;
     let player = Player::new(api()?, 0, true, muted, !software, 75.)?;
@@ -158,6 +170,10 @@ pub fn run() -> Result<(), String> {
     if smoke {
         surface.test_color();
     }
+    if bench.is_some() {
+        surface.time_paints();
+    }
+    let mut bench_from: Option<(Instant, u64, f64)> = None;
     let start = Instant::now();
     let mut app = Desktop {
         surface,
@@ -285,9 +301,33 @@ pub fn run() -> Result<(), String> {
             break;
         }
         if REDRAW.swap(false, Ordering::AcqRel) {
+            // A new software frame waits for its display time on a GLib
+            // timer instead of blocking this thread inside the paint.
+            match app.surface.frame_due() {
+                Some(wait) => Surface::schedule(wait),
+                None => {
+                    DUE.store(false, Ordering::Release);
+                    app.surface.refresh();
+                    #[cfg(target_os = "linux")]
+                    app.lab_refresh();
+                }
+            }
+        }
+        if DUE.swap(false, Ordering::AcqRel) {
             app.surface.refresh();
             #[cfg(target_os = "linux")]
             app.lab_refresh();
+        }
+        if let Some(secs) = bench
+            && app.loaded
+            && app.position > 0.5
+        {
+            let (began, cpu, at) = *bench_from
+                .get_or_insert_with(|| (Instant::now(), bench::cpu_ticks(), app.position));
+            if began.elapsed().as_secs_f64() >= secs {
+                println!("{}", bench::report(&app, began, cpu, at));
+                return Ok(());
+            }
         }
         if smoke {
             if app.loaded && app.tracks.video && app.position > 0.08 {
