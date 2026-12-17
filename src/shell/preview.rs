@@ -223,30 +223,40 @@ struct Decoder {
 // Refuse mapped network drives and stop at an ancestor junction/reparse
 // point rather than silently opening another path or recalling cloud data.
 pub(super) fn local_file(path: &Path) -> bool {
-    if !crate::media::path_in_scope(path) {
-        return false;
+    checked_drive_file(path, false).is_some()
+}
+
+/// For explicit drops only, permit a Windows-mapped drive, not raw UNC.
+pub(super) fn checked_drive_file(path: &Path, mapped: bool) -> Option<bool> {
+    if !crate::media::path_in_scope(path)
+        || path
+            .components()
+            .any(|p| matches!(p, std::path::Component::ParentDir))
+    {
+        return None;
     }
     let parts: Vec<_> = path.ancestors().collect();
-    let Some(root) = parts.last() else {
-        return false;
-    };
+    let root = parts.last()?;
     const DRIVE_REMOVABLE: u32 = 2;
     const DRIVE_FIXED: u32 = 3;
-    if !matches!(
-        unsafe { GetDriveTypeW(wide(&root.to_string_lossy()).as_ptr()) },
-        DRIVE_FIXED | DRIVE_REMOVABLE
-    ) {
-        return false;
+    const DRIVE_REMOTE: u32 = 4;
+    let drive = unsafe { GetDriveTypeW(wide(&root.to_string_lossy()).as_ptr()) };
+    if !(matches!(drive, DRIVE_FIXED | DRIVE_REMOVABLE) || mapped && drive == DRIVE_REMOTE) {
+        return None;
     }
-    parts.iter().rev().all(|part| {
-        std::fs::symlink_metadata(part).is_ok_and(|metadata| {
-            // OFFLINE and RECALL_ON_{OPEN,DATA_ACCESS} can fetch an absent file.
-            metadata.file_attributes()
-                & (FILE_ATTRIBUTE_REPARSE_POINT | 0x1000 | 0x40000 | 0x400000)
-                == 0
-                && (*part != path || metadata.is_file())
+    parts
+        .iter()
+        .rev()
+        .all(|part| {
+            std::fs::symlink_metadata(part).is_ok_and(|metadata| {
+                // OFFLINE and RECALL_ON_{OPEN,DATA_ACCESS} can fetch an absent file.
+                metadata.file_attributes()
+                    & (FILE_ATTRIBUTE_REPARSE_POINT | 0x1000 | 0x40000 | 0x400000)
+                    == 0
+                    && (*part != path || metadata.is_file())
+            })
         })
-    })
+        .then_some(drive == DRIVE_REMOTE)
 }
 
 fn sdr(transfer: &str) -> bool {

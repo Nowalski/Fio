@@ -436,15 +436,19 @@ impl App {
         self.layout();
     }
     pub(super) fn begin_compare(&mut self, file: PathBuf) {
+        if !crate::media::explicit_file(&file) {
+            self.notify("Choose a video for B.");
+            return;
+        }
+        self.begin_checked_compare(file);
+    }
+
+    pub(super) fn begin_checked_compare(&mut self, file: PathBuf) {
         if !self.loaded || !self.info.motion_video() || self.stream.is_some() {
             return;
         }
         if self.retiring.is_some() || self.compare.is_some() {
             self.notify("End the current comparison first.");
-            return;
-        }
-        if !crate::media::explicit_file(&file) {
-            self.notify("Choose a video for B.");
             return;
         }
         self.cancel_intro_scan(false);

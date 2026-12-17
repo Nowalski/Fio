@@ -9,7 +9,8 @@ use std::sync::{
 
 pub(super) const READY: u32 = WM_APP + 48;
 const ONE_OR_TWO: &str = "Choose one or two videos. No clips changed.";
-const LOCAL_ONLY: &str = "Choose local video files, not folders, audio or playlists.";
+const LOCAL_ONLY: &str =
+    "Choose video files from a local or mapped drive, not folders, audio or playlists.";
 const INVALID: &str = "Could not read a video frame. No clips changed.";
 const CHANGED: &str = "The selection changed. Please drop your clips again.";
 const NEED_A: &str = "Open video A first, or drop both videos together.";
@@ -30,7 +31,9 @@ impl State {
         self.review = None;
     }
     pub(super) fn leave_lab(&mut self) {
-        self.probe = None;
+        if let Some(probe) = &self.probe {
+            probe.cancel.store(true, Ordering::Release);
+        }
         self.error = None;
     }
     pub(super) fn hint(&self, has_a: bool, has_b: bool) -> &'static str {
@@ -68,27 +71,56 @@ struct Plan {
     b: Clip,
 }
 
-#[derive(PartialEq)]
 struct Clip {
     path: PathBuf,
     len: u64,
     modified: std::time::SystemTime,
+    mapped: bool,
+    _pin: Option<std::fs::File>,
 }
 
 impl Clip {
     fn identify(path: &Path) -> Result<Self, &'static str> {
         use crate::media;
-        if !media::extension(path, media::VIDEO)
-            || !preview::local_file(path)
-            || !media::explicit_file(path)
-        {
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ,
+        };
+        if !media::extension(path, media::VIDEO) {
             return Err(LOCAL_ONLY);
         }
-        let meta = std::fs::metadata(path).map_err(|_| CHANGED)?;
+        let mapped = preview::checked_drive_file(path, true).ok_or(LOCAL_ONLY)?;
+        if !media::explicit_file(path) {
+            return Err(LOCAL_ONLY);
+        }
+        // Keep explicitly selected remote clips pinned read-only through
+        // review. Don't re-probe an SMB path from the UI message handler.
+        let pin = if mapped {
+            Some(
+                std::fs::OpenOptions::new()
+                    .read(true)
+                    .share_mode(FILE_SHARE_READ)
+                    .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+                    .open(path)
+                    .map_err(|_| CHANGED)?,
+            )
+        } else {
+            None
+        };
+        let meta = match &pin {
+            Some(file) => file.metadata(),
+            None => std::fs::metadata(path),
+        }
+        .map_err(|_| CHANGED)?;
+        if !meta.is_file() || meta.file_attributes() & crate::episode_folder::SKIP_ATTRS != 0 {
+            return Err(LOCAL_ONLY);
+        }
         Ok(Self {
             path: path.to_owned(),
             len: meta.len(),
             modified: meta.modified().map_err(|_| CHANGED)?,
+            mapped,
+            _pin: pin,
         })
     }
 
@@ -315,7 +347,11 @@ impl App {
             Err(mpsc::TryRecvError::Empty) => return,
             Err(_) => Err(INVALID),
         };
+        let cancelled = probe.cancel.load(Ordering::Acquire);
         self.lab_drop.probe = None;
+        if cancelled {
+            return;
+        }
         match result {
             Err(reason) => self.lab_feedback(Some(reason)),
             Ok(plan) if !self.same_lab_session(&plan) => self.lab_feedback(Some(CHANGED)),
@@ -342,11 +378,14 @@ impl App {
 
     fn apply_lab_drop(&mut self, plan: Plan) {
         if !self.same_lab_session(&plan)
-            || !plan
-                .a
-                .iter()
-                .chain([&plan.b])
-                .all(|clip| Clip::identify(&clip.path).as_ref() == Ok(clip))
+            || !plan.a.iter().chain([&plan.b]).all(|clip| {
+                clip.mapped
+                    || Clip::identify(&clip.path).is_ok_and(|current| {
+                        !current.mapped
+                            && current.len == clip.len
+                            && current.modified == clip.modified
+                    })
+            })
         {
             self.lab_feedback(Some(CHANGED));
             return;
@@ -383,7 +422,7 @@ impl App {
             return;
         };
         if self.loaded && self.info.motion_video() && self.stream.is_none() {
-            self.begin_compare(b);
+            self.begin_checked_compare(b);
         }
         if self.compare.is_none() {
             self.lab_feedback(Some("Could not start the split. Check both video files."));
