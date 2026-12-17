@@ -10,6 +10,8 @@ mod lab;
 mod model;
 mod render;
 #[cfg(target_os = "linux")]
+mod scenes;
+#[cfg(target_os = "linux")]
 mod scopes;
 mod tools;
 mod ui;
@@ -74,6 +76,8 @@ struct Desktop {
     tools: tools::Tools,
     #[cfg(target_os = "linux")]
     hwdec: bool,
+    #[cfg(target_os = "linux")]
+    scenes: scenes::Scenes,
     #[cfg(target_os = "linux")]
     introscan: intro::IntroState,
     #[cfg(target_os = "linux")]
@@ -191,6 +195,8 @@ pub fn run() -> Result<(), String> {
         #[cfg(target_os = "linux")]
         hwdec: model::hardware_decoding(private),
         #[cfg(target_os = "linux")]
+        scenes: Default::default(),
+        #[cfg(target_os = "linux")]
         introscan: Default::default(),
         #[cfg(target_os = "linux")]
         scopes: Default::default(),
@@ -201,6 +207,8 @@ pub fn run() -> Result<(), String> {
     };
     #[cfg(target_os = "linux")]
     app.hwdec_apply()?;
+    #[cfg(target_os = "linux")]
+    app.scenes_init();
     app.sleep_choices();
     app.offsets_ui();
     app.crop_ui();
@@ -768,12 +776,29 @@ impl Desktop {
         } else {
             None
         };
+        let mut skip_label = "Skip intro".to_string();
         #[cfg(target_os = "linux")]
-        if self.intro.is_none() && self.can_seek() {
-            self.intro = self.intro_skip_target();
+        if self.can_seek() {
+            self.scenes_load();
+            if self.intro.is_none() {
+                self.intro = self.intro_skip_target();
+            }
+            if self.intro.is_none() {
+                match self.scene_cue() {
+                    Ok(Some((to, label))) => {
+                        self.intro = Some(to);
+                        skip_label = label;
+                    }
+                    Ok(None) => {}
+                    Err(why) => self.toast(&why),
+                }
+            }
         }
         #[cfg(target_os = "linux")]
         self.intro_ui();
+        if self.intro.is_some() {
+            self.ui.button_label("skip", &skip_label);
+        }
         self.ui.show("skip", self.intro.is_some());
         self.cue_follow();
         let eof = self.player.flag("eof-reached") && !self.player.flag("seeking");
@@ -908,6 +933,10 @@ impl Desktop {
         match op {
             #[cfg(target_os = "linux")]
             "compare" => self.lab_open(path.clone())?,
+            #[cfg(target_os = "linux")]
+            "scene_import" => self.scenes_import(path)?,
+            #[cfg(target_os = "linux")]
+            "scene_export" => self.scenes_export(path)?,
             "add_sub" => {
                 if !media::is_local_caption(path) {
                     return Err("Choose a local subtitle file.".into());
@@ -975,6 +1004,8 @@ impl Desktop {
                     }
                 }
                 "items" => self.open_index(i, false)?,
+                #[cfg(target_os = "linux")]
+                "scene_warnings" => self.scenes_mode(i),
                 "chapters" => {
                     if let Some((t, _)) = self.tracks.chapters.get(i) {
                         self.seek(*t)?;
@@ -1016,9 +1047,8 @@ impl Desktop {
                 "escape" if self.fullscreen => self.fullscreen(),
                 "full" => self.fullscreen(),
                 "start_open" => self.ui.file_dialog("open"),
-                "open" | "folder" | "append" | "save" | "screenshot" | "add_sub" | "compare" => {
-                    self.ui.file_dialog(op)
-                }
+                "open" | "folder" | "append" | "save" | "screenshot" | "add_sub" | "compare"
+                | "scene_import" | "scene_export" => self.ui.file_dialog(op),
                 "start_stream" | "stream" => {
                     self.ui.show("stream_error", false);
                     self.ui.pop("stream");
@@ -1123,6 +1153,14 @@ impl Desktop {
                 }
                 #[cfg(target_os = "linux")]
                 "hwdec" => self.hwdec_toggle()?,
+                #[cfg(target_os = "linux")]
+                "scene_go" => self.scenes_go()?,
+                #[cfg(target_os = "linux")]
+                "scene_remove" => self.scenes_remove()?,
+                #[cfg(target_os = "linux")]
+                "scene_start" => self.scenes_mark_start(),
+                #[cfg(target_os = "linux")]
+                "scene_end" => self.scenes_mark_end()?,
                 #[cfg(target_os = "linux")]
                 "scopes" => {
                     self.ui.dismiss();

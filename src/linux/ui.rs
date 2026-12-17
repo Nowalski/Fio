@@ -116,6 +116,12 @@ const CLICKS: &[&str] = &[
     "sub_earlier",
     "sub_later",
     "cue_play",
+    "scene_go",
+    "scene_remove",
+    "scene_start",
+    "scene_end",
+    "scene_import",
+    "scene_export",
 ];
 const COMBOS: &[&str] = &[
     "items",
@@ -128,6 +134,7 @@ const COMBOS: &[&str] = &[
     "caption_color",
     "sleep",
     "cue_results",
+    "scene_warnings",
 ];
 const RANGES: &[&str] = &["seek", "volume", "size", "subpos", "lab_divider"];
 const FILES: &[&str] = &[
@@ -138,6 +145,8 @@ const FILES: &[&str] = &[
     "screenshot",
     "add_sub",
     "compare",
+    "scene_import",
+    "scene_export",
 ];
 unsafe extern "C" fn clicked(_: Ptr, d: Ptr) {
     emit(Action::Click(CLICKS[d as usize]));
@@ -605,10 +614,13 @@ impl Ui {
         self.dismiss();
         POP.set(target);
         unsafe {
-            if id == "more" {
+            if matches!(id, "more" | "marks") {
                 // Keep the whole menu reachable in short windows.
                 let room = gtk_widget_get_allocated_height(self.w("window")) - 110;
-                gtk_scrolled_window_set_max_content_height(self.w("more_scroll"), room.max(220));
+                gtk_scrolled_window_set_max_content_height(
+                    self.w(&format!("{id}_scroll")),
+                    room.max(220),
+                );
             }
             gtk_popover_popup(target);
             if id == "stream" {
@@ -641,6 +653,11 @@ impl Ui {
     pub fn keep_above(&self, above: bool) {
         unsafe {
             gtk_window_set_keep_above(self.w("window"), i32::from(above));
+        }
+    }
+    pub fn clear_entry(&self, id: &str) {
+        unsafe {
+            gtk_entry_set_text(self.w(id), c"".as_ptr());
         }
     }
     pub fn clear_address(&self) {
@@ -690,6 +707,8 @@ impl Ui {
             "screenshot" => (c"Save current frame", 1, Some(c"Frame.png")),
             "add_sub" => (c"Open subtitle file", 0, None),
             "compare" => (c"Choose video B for Frame Lab", 0, None),
+            "scene_import" => (c"Import scene markers", 0, None),
+            "scene_export" => (c"Export scene markers", 1, Some(c"Fio scene markers.json")),
             _ => (c"Open media", 0, None),
         };
         unsafe {

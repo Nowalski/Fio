@@ -74,6 +74,7 @@ impl Desktop {
         self.introscan.accepted = None;
         self.introscan.note.clear();
         self.intro_ui();
+        self.scenes_forget();
     }
 
     fn chapter_range(&self) -> Option<(f64, f64)> {
@@ -128,9 +129,25 @@ impl Desktop {
         }
     }
 
+    /// Saved or imported Intro marker for this file; None forgets it.
+    pub(super) fn intro_restore(&mut self, range: Option<(f64, f64)>) {
+        self.introscan.accepted = range;
+        self.introscan.draft = None;
+        self.introscan.note = match range {
+            Some((start, end)) => format!(
+                "Saved intro: Skip intro shows from {} to {}.",
+                clock(start),
+                clock(end)
+            ),
+            None => String::new(),
+        };
+        self.intro_ui();
+    }
+
     pub(super) fn intro_use(&mut self) {
         if let Some((start, end)) = self.introscan.draft.take() {
             self.introscan.accepted = Some((start, end));
+            self.scenes_set_intro(Some((start, end)));
             self.introscan.note = format!(
                 "Skip intro shows from {} to {} in this file.",
                 clock(start),
@@ -142,6 +159,7 @@ impl Desktop {
 
     pub(super) fn intro_clear(&mut self) {
         self.introscan.accepted = None;
+        self.scenes_set_intro(None);
         self.introscan.note.clear();
         self.intro_ui();
     }

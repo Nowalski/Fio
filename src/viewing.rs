@@ -1,12 +1,11 @@
 //! Local viewing markers. An annotation is not a content detector or parental control.
 use serde::{Deserialize, Serialize};
-use std::{
-    fs, io,
-    io::Read,
-    path::{Path, PathBuf},
-};
+#[cfg(windows)]
+use std::path::PathBuf;
+use std::{fs, io, io::Read, path::Path};
 
 const MAX_JSON: u64 = 96 * 1024;
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const MAX_BOOKMARKS: usize = 48;
 pub const MAX_RANGES: usize = 128;
 
@@ -160,8 +159,10 @@ pub fn encode_ranges(ranges: &[Range], duration: f64) -> Result<Vec<u8>, &'stati
     Ok(json)
 }
 
+#[cfg(windows)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SceneFile(PathBuf);
+#[cfg(windows)]
 impl SceneFile {
     pub fn for_identity(path: &Path, identity: crate::core::Identity) -> Option<Self> {
         let BookFile(key) = BookFile::for_identity(path, identity)?;
@@ -217,6 +218,7 @@ impl SceneFile {
 
 /// Embedded markers are offered only when the decoder exposed an intact,
 /// ordered chapter table. An authored marker takes precedence in the shell.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn chapter_intro(chapters: &[(f64, String)], duration: f64, reliable: bool) -> Option<Range> {
     let (start, end, title) = crate::chapter_meta::opening(chapters, duration, reliable)?;
     Some(Range {
@@ -228,21 +230,25 @@ pub fn chapter_intro(chapters: &[(f64, String)], duration: f64, reliable: bool) 
     })
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Bookmark {
     pub millis: u64,
     pub label: String,
 }
+#[cfg_attr(not(windows), allow(dead_code))]
 impl Bookmark {
     pub fn at(&self) -> f64 {
         self.millis as f64 / 1000.
     }
 }
 
+#[cfg(windows)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BookFile(PathBuf);
 
+#[cfg(windows)]
 impl BookFile {
     pub fn for_identity(path: &Path, identity: crate::core::Identity) -> Option<Self> {
         let root = crate::core::Settings::file()?
