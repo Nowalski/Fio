@@ -914,14 +914,10 @@ impl App {
                     if IsWindowVisible(ctrl) != 0 {
                         let mut client = RECT::default();
                         GetClientRect(ctrl, &mut client);
-                        let radius = px(17, self.dpi);
-                        let clip = CreateRoundRectRgn(
-                            0,
-                            0,
-                            client.right + 1,
-                            client.bottom + 1,
-                            radius,
-                            radius,
+                        let clip = crate::chrome::rounded_region(
+                            client.right,
+                            client.bottom,
+                            crate::chrome::overlay_radius(self.dpi),
                         );
                         if !clip.is_null() && SetWindowRgn(ctrl, clip, 1) == 0 {
                             DeleteObject(clip);

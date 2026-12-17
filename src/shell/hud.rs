@@ -269,8 +269,11 @@ impl App {
                 height,
                 SWP_SHOWWINDOW | SWP_NOACTIVATE,
             );
-            let radius = px(17, self.dpi);
-            let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius, radius);
+            let region = crate::chrome::rounded_region(
+                width,
+                height,
+                crate::chrome::overlay_radius(self.dpi),
+            );
             if !region.is_null() && SetWindowRgn(self.hud.hwnd, region, 1) == 0 {
                 DeleteObject(region);
             }
