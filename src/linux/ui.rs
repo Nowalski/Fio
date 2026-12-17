@@ -89,6 +89,17 @@ const CLICKS: &[&str] = &[
     "del_mark",
     "add_sub",
     "reset_sub",
+    "sleep_badge",
+    "crop_detect",
+    "crop_apply",
+    "crop_reset",
+    "audio_earlier",
+    "audio_later",
+    "pin",
+    "search_subs",
+    "sub_earlier",
+    "sub_later",
+    "cue_play",
 ];
 const COMBOS: &[&str] = &[
     "items",
@@ -99,6 +110,8 @@ const COMBOS: &[&str] = &[
     "audio",
     "subs",
     "caption_color",
+    "sleep",
+    "cue_results",
 ];
 const RANGES: &[&str] = &["seek", "volume", "size", "subpos"];
 const FILES: &[&str] = &["open", "folder", "append", "save", "screenshot", "add_sub"];
@@ -107,6 +120,14 @@ unsafe extern "C" fn clicked(_: Ptr, d: Ptr) {
 }
 unsafe extern "C" fn connect(_: Ptr, _: Ptr) {
     emit(Action::Click("connect"));
+}
+unsafe extern "C" fn query_changed(_: Ptr, _: Ptr) {
+    if !QUIET.get() {
+        emit(Action::Click("cue_filter"));
+    }
+}
+unsafe extern "C" fn query_activate(_: Ptr, _: Ptr) {
+    emit(Action::Click("cue_play"));
 }
 unsafe extern "C" fn changed(w: Ptr, d: Ptr) {
     if !QUIET.get() {
@@ -196,6 +217,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         111 if ctrl => "open",
         117 if ctrl => "stream",
         113 if ctrl => "quit",
+        102 if ctrl => "search_subs",
         0xff1b => "escape",
         0xffbe => "help",
         0xffc8 => "full",
@@ -223,6 +245,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         99 => "marks",
         115 => "captions",
         114 => "repeat",
+        122 => "sleep_menu",
         0x1008ff16 => "prev",
         0x1008ff17 => "next",
         _ => return 0,
@@ -385,12 +408,26 @@ impl Ui {
             for (i, name) in RANGES.iter().enumerate() {
                 signal(ui.w(name), c"change-value", slide as *const (), i);
             }
-            for name in ["queue", "more", "stream", "marks", "captions", "help"] {
+            for name in [
+                "queue", "more", "stream", "marks", "captions", "help", "search",
+            ] {
                 let pop = ui.w(&format!("{name}_popup"));
-                gtk_popover_set_relative_to(pop, ui.w(if name == "help" { "more" } else { name }));
+                let anchor = match name {
+                    "help" => "more",
+                    "search" => "captions",
+                    _ => name,
+                };
+                gtk_popover_set_relative_to(pop, ui.w(anchor));
                 signal(pop, c"closed", dismissed as *const (), 0);
             }
             signal(ui.w("address"), c"activate", connect as *const (), 0);
+            signal(ui.w("cue_query"), c"changed", query_changed as *const (), 0);
+            signal(
+                ui.w("cue_query"),
+                c"activate",
+                query_activate as *const (),
+                0,
+            );
             signal(win, c"delete-event", close as *const (), 0);
             signal(win, c"key-press-event", key as *const (), 0);
             gtk_widget_add_events(win, (1 << 2) | (1 << 8) | (1 << 21) | (1 << 23));
@@ -515,6 +552,8 @@ impl Ui {
             gtk_popover_popup(target);
             if id == "stream" {
                 gtk_widget_grab_focus(self.w("address"));
+            } else if id == "search" {
+                gtk_widget_grab_focus(self.w("cue_query"));
             }
         }
     }
@@ -530,7 +569,18 @@ impl Ui {
         !POP.get().is_null() || !NATIVE.get().is_null()
     }
     pub fn address(&self) -> String {
-        unsafe { str_copy(gtk_entry_get_text(self.w("address"))) }
+        self.entry("address")
+    }
+    pub fn entry(&self, id: &str) -> String {
+        unsafe { str_copy(gtk_entry_get_text(self.w(id))) }
+    }
+    pub fn toggled(&self, id: &str) -> bool {
+        unsafe { gtk_toggle_button_get_active(self.w(id)) != 0 }
+    }
+    pub fn keep_above(&self, above: bool) {
+        unsafe {
+            gtk_window_set_keep_above(self.w("window"), i32::from(above));
+        }
     }
     pub fn clear_address(&self) {
         unsafe {

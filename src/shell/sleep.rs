@@ -5,8 +5,8 @@
 use super::*;
 
 pub(super) const TIMER: usize = 7;
-pub(super) const PRESETS: [u64; 6] = [15, 30, 45, 60, 90, 120];
-const WARN: Duration = Duration::from_secs(60);
+pub(super) use crate::sleep_clock::PRESETS;
+use crate::sleep_clock::{WARN, countdown, next_wake};
 const EXTEND: Duration = Duration::from_secs(10 * 60);
 const MAX: Duration = Duration::from_secs(12 * 60 * 60);
 
@@ -16,35 +16,6 @@ pub(super) struct Sleep {
     preset: Option<u64>,
     at_end: bool,
     warned: bool,
-}
-
-/// Time until the displayed countdown next changes (minutes above one
-/// minute, seconds below), never zero so a timer can't spin.
-fn next_wake(remaining: Duration) -> Duration {
-    let unit = if remaining > WARN {
-        WARN
-    } else {
-        Duration::from_secs(1)
-    };
-    let steps = remaining.as_nanos().div_ceil(unit.as_nanos()).max(1);
-    let shown = unit.saturating_mul(u32::try_from(steps - 1).unwrap_or(u32::MAX));
-    // Above a minute, stop exactly at the one-minute warning boundary.
-    remaining
-        .saturating_sub(shown.max(if remaining > WARN {
-            WARN
-        } else {
-            Duration::ZERO
-        }))
-        .max(Duration::from_millis(5))
-}
-
-fn countdown(remaining: Duration) -> String {
-    if remaining > WARN {
-        format!("pauses in {} min", remaining.as_secs().div_ceil(60))
-    } else {
-        let seconds = remaining.as_secs_f64().ceil() as u64;
-        format!("pauses in {}:{:02}", seconds / 60, seconds % 60)
-    }
 }
 
 impl Sleep {
@@ -91,17 +62,7 @@ impl App {
         });
         items.push((0, String::new(), false, false));
         for (i, minutes) in PRESETS.iter().enumerate() {
-            let label = if *minutes >= 60 && minutes % 60 == 0 {
-                format!(
-                    "{} hour{}",
-                    minutes / 60,
-                    if *minutes == 60 { "" } else { "s" }
-                )
-            } else if *minutes >= 60 {
-                format!("{} h {} min", minutes / 60, minutes % 60)
-            } else {
-                format!("{minutes} minutes")
-            };
+            let label = crate::sleep_clock::preset_label(*minutes);
             items.push((
                 SLEEP_PRESET + i,
                 label,
@@ -336,44 +297,5 @@ impl App {
             Some((x, ..)) if self.full.is_none() => normal.min(x - 8),
             _ => normal,
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn wakes_only_when_the_visible_countdown_changes() {
-        let s = Duration::from_secs;
-        assert_eq!(next_wake(s(45 * 60)), s(60));
-        assert_eq!(next_wake(s(90)), s(30));
-        assert_eq!(
-            next_wake(Duration::from_millis(60_500)),
-            Duration::from_millis(500)
-        );
-        assert_eq!(next_wake(s(60)), s(1));
-        assert_eq!(
-            next_wake(Duration::from_millis(42_300)),
-            Duration::from_millis(300)
-        );
-        assert_eq!(next_wake(Duration::ZERO), Duration::from_millis(5));
-        // Roughly one wake per minute: a 15-minute timer needs 14 + 60 wakes.
-        let mut left = s(15 * 60);
-        let mut wakes = 0;
-        while left > Duration::ZERO {
-            left = left.saturating_sub(next_wake(left));
-            wakes += 1;
-        }
-        assert!(wakes <= 75, "{wakes}");
-    }
-
-    #[test]
-    fn countdown_text_rounds_up_and_switches_to_seconds() {
-        let s = Duration::from_secs;
-        assert_eq!(countdown(s(45 * 60)), "pauses in 45 min");
-        assert_eq!(countdown(Duration::from_millis(61_000)), "pauses in 2 min");
-        assert_eq!(countdown(s(60)), "pauses in 1:00");
-        assert_eq!(countdown(Duration::from_millis(41_200)), "pauses in 0:42");
     }
 }

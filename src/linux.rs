@@ -3,6 +3,7 @@
 mod ffi;
 mod model;
 mod render;
+mod tools;
 mod ui;
 
 use crate::{
@@ -62,6 +63,7 @@ struct Desktop {
     toast_until: Option<Instant>,
     last_motion: Instant,
     last_clock: Instant,
+    tools: tools::Tools,
 }
 fn api() -> Result<std::sync::Arc<Api>, String> {
     let api = Api::load()?;
@@ -166,7 +168,11 @@ pub fn run() -> Result<(), String> {
         toast_until: None,
         last_motion: start,
         last_clock: start,
+        tools: Default::default(),
     };
+    app.sleep_choices();
+    app.offsets_ui();
+    app.crop_ui();
     app.ui.label(
         "version",
         &format!(
@@ -227,6 +233,7 @@ pub fn run() -> Result<(), String> {
                 _ => (),
             }
         }
+        app.cue_poll();
         if app.events()? {
             break;
         }
@@ -356,6 +363,9 @@ impl Desktop {
     }
     fn open(&mut self, source: Source, index: Option<usize>, pause: bool) -> Result<(), String> {
         self.ui.dismiss();
+        self.sleep_file_changed();
+        self.crop_forget();
+        self.cues_forget();
         self.pending = None;
         self.target = None;
         self.playback = None;
@@ -444,6 +454,8 @@ impl Desktop {
                     let _ = self.player.set("video-aspect-override", "-1");
                     let _ = self.player.set("video-rotate", "0");
                     let _ = self.player.set("speed", "1");
+                    // Timing offsets belong to one file, as on Windows.
+                    self.offsets_reset();
                     // A rejected option must not close the player or drop
                     // the rest of this event batch.
                     if let Err(e) = self.apply_subs().and_then(|()| {
@@ -522,6 +534,9 @@ impl Desktop {
         self.ui.choices("chapters", &chapters, Some(chapter));
         self.update_marks();
         self.availability();
+        self.crop_ui();
+        // A loaded or newly selected subtitle file.
+        self.cue_sync();
     }
     fn update_marks(&self) {
         let mut labels = self
@@ -610,6 +625,7 @@ impl Desktop {
         self.ui.enable("speed", self.loaded && !self.live);
     }
     fn tick(&mut self) {
+        self.sleep_tick();
         if self.toast_until.is_some_and(|t| t < Instant::now()) {
             self.toast_until = None;
             self.ui.show("toast", false);
@@ -708,8 +724,12 @@ impl Desktop {
             None
         };
         self.ui.show("skip", self.intro.is_some());
+        self.cue_follow();
         let eof = self.player.flag("eof-reached") && !self.player.flag("seeking");
+        // An end-of-file sleep timer consumes this end: stay on this file.
+        let slept = eof && !self.ended && self.sleep_at_end_reached();
         if eof
+            && !slept
             && !self.ended
             && !self.repeat
             && self.current.is_some_and(|i| i + 1 < self.queue.len())
@@ -839,6 +859,8 @@ impl Desktop {
                 if !media::is_local_caption(path) {
                     return Err("Choose a local subtitle file.".into());
                 }
+                // Search re-reads a file loaded again after an edit.
+                self.cue_expect_reload();
                 self.player.command(&[
                     "sub-add",
                     path.to_str().ok_or("Invalid subtitle filename.")?,
@@ -931,6 +953,8 @@ impl Desktop {
                         self.player.set("sid", &track.id.to_string())?;
                     }
                 }
+                "sleep" => self.sleep_select(i),
+                "cue_results" => self.cue_play(Some(i))?,
                 _ => (),
             },
             Action::Click(op) => match op {
@@ -980,7 +1004,21 @@ impl Desktop {
                         .set("loop-file", if self.repeat { "no" } else { "inf" })?;
                     self.repeat = !self.repeat;
                     self.ui.repeat(self.repeat);
+                    self.sleep_repeat_changed();
                 }
+                "sleep_badge" => self.sleep_cancel(true),
+                "sleep_menu" => self.ui.pop("more"),
+                "crop_detect" => self.crop_detect(),
+                "crop_apply" => self.crop_apply()?,
+                "crop_reset" => self.crop_reset()?,
+                "audio_earlier" => self.nudge("audio-delay", -0.05)?,
+                "audio_later" => self.nudge("audio-delay", 0.05)?,
+                "sub_earlier" => self.nudge("sub-delay", -0.1)?,
+                "sub_later" => self.nudge("sub-delay", 0.1)?,
+                "pin" => self.pin(),
+                "search_subs" => self.cue_open(),
+                "cue_filter" => self.cue_results(),
+                "cue_play" => self.cue_play(None)?,
                 "mute" => {
                     self.player
                         .set("mute", if self.muted { "no" } else { "yes" })?;
@@ -999,6 +1037,8 @@ impl Desktop {
                     }
                 }
                 "turn" => {
+                    // A crop is measured for the unrotated picture.
+                    self.crop_forget();
                     let turn =
                         (self.player.number("video-rotate").unwrap_or_default() as i32 + 90) % 360;
                     self.player.set("video-rotate", &turn.to_string())?;
@@ -1007,6 +1047,7 @@ impl Desktop {
                     self.player.set("video-aspect-override", "-1")?;
                     self.player.set("video-rotate", "0")?;
                     self.ui.choose("aspect", 0);
+                    self.crop_forget();
                 }
                 "reset_sub" => {
                     self.size = 100.;

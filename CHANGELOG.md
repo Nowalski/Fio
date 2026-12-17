@@ -1,13 +1,14 @@
 # Changelog
 
-## Unreleased - subtitle search, sleep timer and black-bar crop on Windows
+## Unreleased - subtitle search, sleep timer and black-bar crop
 
 - Search the lines of a local SRT or WebVTT subtitle file with Ctrl+F and play from any line. Embedded, ASS/SSA and picture subtitles are labeled as unsupported.
 - Sleep timer (Z): pause after a set time or when the current file ends. A visible badge cancels it. It only pauses Fio.
 - Crop black bars (C): review the measured picture area, then apply a crop for the open file; Reset restores the full frame. Unrotated video only.
 - Reopening a recent file no longer checks it on the window's thread, so an unreachable drive can't freeze the player. A changed file still starts at the beginning.
 - Fixes: a damaged settings file no longer blocks saving; failed exports leave no partial file; one failed playback option no longer stops the engine; notices now appear in fullscreen and the mini player; Space after clicking a button plays or pauses; auto-advance no longer takes focus from a text field.
-- Debian: subtitles added after a file opens now appear in the menu, and bookmark selection is kept when the list refreshes. These Windows features are not in the Debian build.
+- Saving a frame no longer pauses playback updates while the PNG is written; video scopes and labels allocate less while running.
+- Debian: subtitle search, the sleep timer, black-bar crop, subtitle and audio timing offsets, and Keep on top. Subtitles added after a file opens now appear in the menu, and bookmark selection is kept when the list refreshes. Frame Lab, scopes, scene markers, intro suggestions and in-app updates remain Windows-only.
 
 ## 0.1.7 - automatic intro suggestions on Windows
 

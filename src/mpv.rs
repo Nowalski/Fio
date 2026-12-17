@@ -75,7 +75,6 @@ impl Node {
             .then(|| unsafe { CStr::from_ptr(ptr) }.to_str().ok())
             .flatten()
     }
-    #[cfg(windows)]
     fn preview_bytes(&self, expected: usize) -> Option<&[u8]> {
         if self.format != 9 {
             return None;
@@ -444,9 +443,8 @@ impl Player {
         }
         Ok((w as i32, h as i32, out))
     }
-    /// Measure black bars in the decoded picture currently shown. The grab
-    /// already includes rotation; the geometry lets the caller map it back.
-    #[cfg(windows)]
+    /// Measure black bars in the decoded picture currently shown. Rotated
+    /// pictures are refused (see `letterbox::source_crop`).
     pub fn letterbox_frame(&self) -> Result<crate::letterbox::Measured, &'static str> {
         if !self.get("video-crop").is_empty() {
             return Err("Reset the crop to measure the full frame again.");

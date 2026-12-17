@@ -41,6 +41,8 @@ unsafe extern "C" {
     pub fn gtk_settings_get_default() -> Ptr;
     pub fn gtk_window_set_title(w: Ptr, text: Str);
     pub fn gtk_window_set_icon_name(w: Ptr, name: Str);
+    pub fn gtk_window_set_keep_above(w: Ptr, setting: i32);
+    pub fn gtk_toggle_button_get_active(w: Ptr) -> i32;
     pub fn gtk_window_fullscreen(w: Ptr);
     pub fn gtk_window_unfullscreen(w: Ptr);
     pub fn gtk_widget_show(w: Ptr);

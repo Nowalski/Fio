@@ -2,7 +2,7 @@
 //! Embedded, styled (ASS/SSA) and image subtitles are explained, not guessed.
 //! Nothing is uploaded, stored or looked up online.
 use super::*;
-use crate::subtitle_cues::{self, Cue, Format};
+use crate::subtitle_cues::{self, Cue};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -34,49 +34,6 @@ pub(super) struct Cues {
     note: Option<(&'static str, bool)>,
 }
 
-/// Which local file to read for the current tracks, or why there is none.
-fn pick_source(subs: &[engine::Track]) -> Result<(PathBuf, String), &'static str> {
-    let readable = |t: &engine::Track| {
-        t.external
-            .as_ref()
-            .filter(|p| p.is_absolute() && Format::of(p).is_some())
-            .cloned()
-    };
-    // mpv titles a sidecar from its file name and codec; the name says it all.
-    let named = |_: &engine::Track, path: &Path| {
-        path.file_name()
-            .map(|f| f.to_string_lossy().into_owned())
-            .unwrap_or_default()
-    };
-    let fallback = || {
-        subs.iter()
-            .find_map(|t| readable(t).map(|p| (named(t, &p), p)))
-            .map(|(label, p)| (p, label))
-    };
-    if let Some(t) = subs.iter().find(|t| t.selected) {
-        if let Some(path) = readable(t) {
-            return Ok((path.clone(), named(t, &path)));
-        }
-        // Offer a loaded readable file, but never pass it off as the
-        // subtitles currently shown.
-        if let Some((path, label)) = fallback() {
-            return Ok((path, format!("{label}  (not the subtitles on screen)")));
-        }
-        return Err(if t.external.is_some() {
-            "This subtitle file is styled (ASS/SSA) or another format. Search reads SRT and WebVTT."
-        } else if !t.text_subtitle {
-            "These subtitles are images (PGS, VobSub or DVB), so they have no text. Load an SRT or WebVTT file."
-        } else {
-            "Embedded subtitle tracks can't be searched. Load the same subtitles as SRT or WebVTT."
-        });
-    }
-    fallback().ok_or(if subs.is_empty() {
-        "This video has no subtitles. Load an SRT or WebVTT file to search its lines."
-    } else {
-        "Choose or load an SRT or WebVTT subtitle file to search its lines."
-    })
-}
-
 impl App {
     fn cue_delay(&self) -> f64 {
         if self.state.delay.is_finite() {
@@ -106,7 +63,17 @@ impl App {
         if self.drawer != Drawer::Transcript {
             return;
         }
-        match pick_source(&self.info.subs) {
+        let tracks: Vec<_> = self
+            .info
+            .subs
+            .iter()
+            .map(|t| subtitle_cues::TrackRef {
+                selected: t.selected,
+                text: t.text_subtitle,
+                external: t.external.as_deref(),
+            })
+            .collect();
+        match subtitle_cues::pick_source(&tracks) {
             Ok((path, label)) => {
                 self.cues.label = label;
                 if self.cues.path.as_ref() != Some(&path) {
@@ -403,55 +370,5 @@ impl App {
             );
             p.label([x + 14, 216, a - 28, 22], &detail, 13, 400, MUTED, LEFT);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn track(label: &str, selected: bool, text: bool, external: Option<&str>) -> engine::Track {
-        engine::Track {
-            id: 1,
-            label: label.into(),
-            selected,
-            secondary: false,
-            text_subtitle: text,
-            external: external.map(PathBuf::from),
-        }
-    }
-
-    #[test]
-    fn picks_selected_sidecar_or_explains_why_not() {
-        let srt = track("English", true, true, Some(r"C:\Films\a.en.srt"));
-        assert_eq!(
-            pick_source(&[srt]).unwrap().0,
-            PathBuf::from(r"C:\Films\a.en.srt")
-        );
-        let ass = track("Styled", true, true, Some(r"C:\Films\a.ass"));
-        assert!(pick_source(&[ass]).unwrap_err().contains("ASS"));
-        let pgs = track("PGS", true, false, None);
-        assert!(
-            pick_source(std::slice::from_ref(&pgs))
-                .unwrap_err()
-                .contains("images")
-        );
-        let embedded = track("Embedded", true, true, None);
-        assert!(
-            pick_source(std::slice::from_ref(&embedded))
-                .unwrap_err()
-                .contains("Embedded")
-        );
-        // An unselected readable sidecar is still useful when the selected
-        // track can't be read.
-        let vtt = track("Spare", false, true, Some(r"C:\Films\a.vtt"));
-        let (path, label) = pick_source(&[pgs, vtt.clone()]).unwrap();
-        assert_eq!(path, PathBuf::from(r"C:\Films\a.vtt"));
-        assert!(label.ends_with("(not the subtitles on screen)"), "{label}");
-        // With nothing selected the loaded file is simply the source.
-        assert_eq!(pick_source(&[vtt]).unwrap().1, "a.vtt");
-        assert!(pick_source(&[]).unwrap_err().contains("no subtitles"));
-        let relative = track("Odd", true, true, Some("a.srt"));
-        assert!(pick_source(&[relative]).is_err());
     }
 }

@@ -78,6 +78,9 @@ pub struct Track {
     pub id: i64,
     pub label: String,
     pub selected: bool,
+    /// Subtitles only: text (not picture) codec, and a local sidecar file.
+    pub text: bool,
+    pub external: Option<PathBuf>,
 }
 #[derive(Default, Debug, PartialEq)]
 pub struct Info {
@@ -98,7 +101,8 @@ pub fn info(p: &Player) -> Info {
             };
             let text = |key| row.item(key).and_then(|n| n.as_str()).unwrap_or_default();
             let flag = |key| row.item(key).is_some_and(|n| n.flag());
-            let bucket = match text("type") {
+            let kind = text("type");
+            let bucket = match kind {
                 "video" => {
                     if flag("selected") {
                         result.cover = flag("albumart");
@@ -125,6 +129,11 @@ pub fn info(p: &Player) -> Info {
                     description
                 },
                 selected: flag("selected"),
+                text: kind == "sub" && crate::subtitle_cues::is_text_codec(text("codec")),
+                external: (kind == "sub" && flag("external"))
+                    .then(|| text("external-filename"))
+                    .filter(|f| !f.is_empty())
+                    .map(PathBuf::from),
             });
         }
     });

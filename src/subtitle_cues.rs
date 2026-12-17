@@ -330,6 +330,65 @@ pub fn parse(text: &str, format: Format, cancel: &AtomicBool) -> Vec<Cue> {
     cues
 }
 
+/// What a player shell knows about one subtitle track.
+pub struct TrackRef<'a> {
+    pub selected: bool,
+    pub text: bool,
+    pub external: Option<&'a Path>,
+}
+
+/// Which local file to read for the current tracks, or why there is none.
+/// The label is the file name, marked when it isn't the track on screen.
+pub fn pick_source(subs: &[TrackRef<'_>]) -> Result<(std::path::PathBuf, String), &'static str> {
+    let readable = |t: &TrackRef<'_>| {
+        t.external
+            .filter(|p| p.is_absolute() && Format::of(p).is_some())
+            .map(Path::to_path_buf)
+    };
+    let named = |path: &Path| {
+        path.file_name()
+            .map(|f| f.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let fallback = || {
+        subs.iter()
+            .find_map(readable)
+            .map(|p| (named(&p), p))
+            .map(|(label, p)| (p, label))
+    };
+    if let Some(t) = subs.iter().find(|t| t.selected) {
+        if let Some(path) = readable(t) {
+            let label = named(&path);
+            return Ok((path, label));
+        }
+        // Offer a loaded readable file, but never pass it off as the
+        // subtitles currently shown.
+        if let Some((path, label)) = fallback() {
+            return Ok((path, format!("{label}  (not the subtitles on screen)")));
+        }
+        return Err(if t.external.is_some() {
+            "This subtitle file is styled (ASS/SSA) or another format. Search reads SRT and WebVTT."
+        } else if !t.text {
+            "These subtitles are images (PGS, VobSub or DVB), so they have no text. Load an SRT or WebVTT file."
+        } else {
+            "Embedded subtitle tracks can't be searched. Load the same subtitles as SRT or WebVTT."
+        });
+    }
+    fallback().ok_or(if subs.is_empty() {
+        "This video has no subtitles. Load an SRT or WebVTT file to search its lines."
+    } else {
+        "Choose or load an SRT or WebVTT subtitle file to search its lines."
+    })
+}
+
+/// Codecs mpv exposes as text subtitles.
+pub fn is_text_codec(codec: &str) -> bool {
+    matches!(
+        codec,
+        "subrip" | "srt" | "ass" | "ssa" | "webvtt" | "mov_text" | "text" | "sami" | "ttml"
+    )
+}
+
 /// Lowercase and drop common Latin diacritics so "cafe" finds "Café".
 pub fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -498,6 +557,55 @@ mod tests {
         assert_eq!(active(&cues, 6.0), None);
         assert_eq!(active(&cues, 7.0), Some(2));
         assert_eq!(active(&cues, f64::NAN), None);
+    }
+
+    #[test]
+    fn picks_selected_sidecar_or_explains_why_not() {
+        let t = |selected, text, external: Option<&'static str>| TrackRef {
+            selected,
+            text,
+            external: external.map(Path::new),
+        };
+        let srt = if cfg!(windows) {
+            r"C:\Films\a.en.srt"
+        } else {
+            "/films/a.en.srt"
+        };
+        assert_eq!(
+            pick_source(&[t(true, true, Some(srt))]).unwrap().1,
+            "a.en.srt"
+        );
+        assert!(
+            pick_source(&[t(true, true, Some("/a.ass"))])
+                .unwrap_err()
+                .contains("ASS")
+        );
+        assert!(
+            pick_source(&[t(true, false, None)])
+                .unwrap_err()
+                .contains("images")
+        );
+        assert!(
+            pick_source(&[t(true, true, None)])
+                .unwrap_err()
+                .contains("Embedded")
+        );
+        let spare = if cfg!(windows) {
+            r"C:\Films\a.vtt"
+        } else {
+            "/films/a.vtt"
+        };
+        let (path, label) =
+            pick_source(&[t(true, false, None), t(false, true, Some(spare))]).unwrap();
+        assert_eq!(path, Path::new(spare));
+        assert!(label.ends_with("(not the subtitles on screen)"), "{label}");
+        assert_eq!(
+            pick_source(&[t(false, true, Some(spare))]).unwrap().1,
+            "a.vtt"
+        );
+        assert!(pick_source(&[]).unwrap_err().contains("no subtitles"));
+        assert!(pick_source(&[t(true, true, Some("a.srt"))]).is_err());
+        assert!(is_text_codec("subrip") && !is_text_codec("hdmv_pgs_subtitle"));
     }
 
     #[test]

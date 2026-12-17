@@ -301,19 +301,7 @@ fn inspect(p: &Player) -> Info {
                 },
                 selected: !secondary && flagged("selected"),
                 secondary,
-                text_subtitle: kind == "sub"
-                    && matches!(
-                        value("codec"),
-                        "subrip"
-                            | "srt"
-                            | "ass"
-                            | "ssa"
-                            | "webvtt"
-                            | "mov_text"
-                            | "text"
-                            | "sami"
-                            | "ttml"
-                    ),
+                text_subtitle: kind == "sub" && crate::subtitle_cues::is_text_codec(value("codec")),
                 external: (kind == "sub" && flagged("external"))
                     .then(|| value("external-filename"))
                     .filter(|f| !f.is_empty())
