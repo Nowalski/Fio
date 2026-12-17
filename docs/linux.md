@@ -5,7 +5,11 @@ tested for **Debian 13 amd64**. It uses the system's libmpv 0.38+ (client API 2.
 Fio does not ship a private codec pack on Linux. The graphical session can use
 X11 or Wayland. The Linux package uses software decoding and
 a Cairo display surface by default. Available formats depend on the installed
-libmpv. Hardware decoding is not a supported feature of this build.
+libmpv. **Hardware decoding** is opt-in under the playback menu (☰). It uses
+mpv's copy-back modes (VA-API, VDPAU or NVDEC, whichever the driver offers),
+so frames still reach the Cairo surface; the menu shows the decoder in use, or
+says software when the GPU can't decode the file. It is not part of the
+Debian 13 test matrix yet, so turn it off if a file looks wrong.
 `--experimental-opengl` is for renderer developers only; certain Mesa contexts
 produce black or corrupted frames even when captions and playback advance.
 Restart without that flag or use `--software` for ordinary playback.

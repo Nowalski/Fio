@@ -892,6 +892,12 @@
   <object class="GtkPopover" id="more_popup">
     <property name="visible">False</property>
     <child>
+      <object class="GtkScrolledWindow" id="more_scroll">
+        <property name="visible">True</property>
+        <property name="hscrollbar-policy">never</property>
+        <property name="propagate-natural-height">True</property>
+        <property name="max-content-height">560</property>
+        <child>
       <object class="GtkBox">
         <property name="visible">True</property>
         <property name="spacing">8</property>
@@ -1126,6 +1132,16 @@
           </object>
         </child>
         <child>
+          <object class="GtkButton" id="hwdec">
+            <property name="visible">True</property>
+            <property name="label">Hardware decoding: off</property>
+            <property name="tooltip-text">Decode video on the GPU when the driver supports it. Lower CPU use; software decoding stays the fallback.</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
           <object class="GtkButton" id="screenshot">
             <property name="visible">True</property>
             <property name="label">Save frame as PNG</property>
@@ -1156,6 +1172,8 @@
         <style>
           <class name="pcontent"/>
         </style>
+      </object>
+        </child>
       </object>
     </child>
   </object>

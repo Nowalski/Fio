@@ -54,6 +54,7 @@ unsafe extern "C" {
     pub fn gtk_widget_destroy(w: Ptr);
     pub fn gtk_widget_get_allocated_width(w: Ptr) -> i32;
     pub fn gtk_widget_get_allocated_height(w: Ptr) -> i32;
+    pub fn gtk_scrolled_window_set_max_content_height(w: Ptr, height: i32);
     pub fn gtk_widget_get_scale_factor(w: Ptr) -> i32;
     pub fn gtk_widget_get_mapped(w: Ptr) -> i32;
     pub fn gtk_widget_add_events(w: Ptr, mask: i32);

@@ -210,6 +210,11 @@ pub fn caption_color(private: bool) -> crate::caption_style::Color {
     }
 }
 pub fn save_caption_color(private: bool, color: crate::caption_style::Color) -> io::Result<()> {
+    save_state(private, "caption-color.json", &serde_json::to_vec(&color)?)
+}
+/// Atomically replace a small preference file in the private state folder.
+/// Private mode keeps preferences for the session only.
+fn save_state(private: bool, name: &str, data: &[u8]) -> io::Result<()> {
     let Some(dir) = state_root(private) else {
         return Ok(());
     };
@@ -217,21 +222,41 @@ pub fn save_caption_color(private: bool, color: crate::caption_style::Color) -> 
         .mode(0o700)
         .recursive(true)
         .create(&dir)?;
-    let temp = dir.join(format!("caption-color-{}.part", std::process::id()));
+    let temp = dir.join(format!("{name}-{}.part", std::process::id()));
     let mut file = OpenOptions::new()
         .create_new(true)
         .write(true)
         .mode(0o600)
         .open(&temp)?;
     let result = (|| {
-        file.write_all(&serde_json::to_vec(&color)?)?;
+        file.write_all(data)?;
         file.sync_all()?;
-        fs::rename(&temp, dir.join("caption-color.json"))
+        fs::rename(&temp, dir.join(name))
     })();
     if result.is_err() {
         let _ = fs::remove_file(&temp);
     }
     result
+}
+/// Opt-in GPU decoding; off unless the viewer turned it on.
+#[cfg(target_os = "linux")]
+pub fn hardware_decoding(private: bool) -> bool {
+    let Some(path) = state_root(private).map(|d| d.join("hardware-decoding")) else {
+        return false;
+    };
+    let mut data = Vec::new();
+    File::open(path)
+        .and_then(|f| f.take(8).read_to_end(&mut data))
+        .is_ok()
+        && data == b"on"
+}
+#[cfg(target_os = "linux")]
+pub fn save_hardware_decoding(private: bool, on: bool) -> io::Result<()> {
+    save_state(
+        private,
+        "hardware-decoding",
+        if on { b"on" } else { b"off" },
+    )
 }
 pub fn marks_path(p: &Path, private: bool) -> Option<PathBuf> {
     let dir = state_root(private)?;

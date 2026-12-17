@@ -85,6 +85,7 @@ const CLICKS: &[&str] = &[
     "help",
     "jump_chapter",
     "scopes",
+    "hwdec",
     "compare",
     "lab_mode",
     "lab_b_back",
@@ -604,6 +605,11 @@ impl Ui {
         self.dismiss();
         POP.set(target);
         unsafe {
+            if id == "more" {
+                // Keep the whole menu reachable in short windows.
+                let room = gtk_widget_get_allocated_height(self.w("window")) - 110;
+                gtk_scrolled_window_set_max_content_height(self.w("more_scroll"), room.max(220));
+            }
             gtk_popover_popup(target);
             if id == "stream" {
                 gtk_widget_grab_focus(self.w("address"));
