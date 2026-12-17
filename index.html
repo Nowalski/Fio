@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0a1019">
-  <meta name="description" content="Fio is an open-source Windows media player. Watch in a clean native window, then compare two cuts, navigate by frame and leave timecoded notes in Frame Lab.">
+  <meta name="description" content="Fio is an open-source media player for Windows and Debian Linux. Watch in a clean native window, then compare two cuts, navigate by frame and leave timecoded notes in Frame Lab.">
   <meta property="og:title" content="Fio Player — Watch closely.">
-  <meta property="og:description" content="A native, open-source Windows media player with a Frame Lab for a closer look.">
+  <meta property="og:description" content="A native, open-source media player for Windows and Debian Linux.">
   <meta property="og:image" content="https://nowalski.github.io/Fio/assets/split.webp">
   <meta property="og:url" content="https://nowalski.github.io/Fio/">
   <meta property="og:type" content="website">
@@ -31,14 +31,14 @@
   <main id="content" tabindex="-1">
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-content wrap">
-        <p class="eyebrow"><span class="dot" aria-hidden="true"></span> FIO PLAYER <span class="slash" aria-hidden="true">/</span> WINDOWS ×64</p>
+        <p class="eyebrow"><span class="dot" aria-hidden="true"></span> FIO PLAYER <span class="slash" aria-hidden="true">/</span> WINDOWS + LINUX</p>
         <h1 id="hero-title">Watch<br>closely<span class="period">.</span></h1>
         <p class="hero-lede">A native media player when you just want to watch. A Frame Lab when you need to see exactly what changed.</p>
         <div class="actions">
-          <a class="button primary" href="#get-fio">Download for Windows <span aria-hidden="true">↓</span></a>
+          <a class="button primary" href="#get-fio">Get Fio <span aria-hidden="true">↓</span></a>
           <a class="button ghost" href="#frame-lab">Explore Frame Lab <span aria-hidden="true">↘</span></a>
         </div>
-        <p class="availability">0.1.5 for Windows 11 x64 <span aria-hidden="true">·</span> Free and open source <span aria-hidden="true">·</span> No account</p>
+        <p class="availability">0.1.6 for Windows 11 x64 and Debian 13 amd64 <span aria-hidden="true">·</span> Free and open source <span aria-hidden="true">·</span> No account</p>
       </div>
       <div class="shot-mark wrap" aria-hidden="true">
         <span>FIO / LAST LIGHT</span><span class="mark-line"></span><span>01 : 02 : 00</span>
@@ -88,18 +88,20 @@
       <div>
         <p class="eyebrow"><span class="tag">03</span> GET FIO</p>
         <h2 id="get-title">Open by design.</h2>
-        <p class="large-copy">Install Fio, or unzip the portable edition and run it from any folder. Both include the playback runtime. No account or codec setup needed.</p>
+        <p class="large-copy">Install Fio on Windows or Debian. The Windows installer and portable ZIP include the playback runtime. Debian uses system GTK and libmpv packages.</p>
         <div class="actions end-actions">
-          <a class="button primary" href="https://github.com/Nowalski/Fio/releases/download/v0.1.5/Fio-0.1.5-Setup-x64.msi">Windows installer <span aria-hidden="true">↓</span></a>
-          <a class="button ghost" href="https://github.com/Nowalski/Fio/releases/download/v0.1.5/Fio-0.1.5-win64-Portable.zip">Portable ZIP <span aria-hidden="true">↓</span></a>
+          <a class="button primary" href="https://github.com/Nowalski/Fio/releases/download/v0.1.6/Fio-0.1.6-Setup-x64.msi">Windows installer <span aria-hidden="true">↓</span></a>
+          <a class="button ghost" href="https://github.com/Nowalski/Fio/releases/download/v0.1.6/Fio-0.1.6-win64-Portable.zip">Portable ZIP <span aria-hidden="true">↓</span></a>
         </div>
         <p class="availability">Windows 11 x64 · Verified in-app updates for installed Fio</p>
-        <p class="release-links"><a href="https://github.com/Nowalski/Fio/releases/tag/v0.1.5">Checksums and corresponding source</a><a href="https://github.com/Nowalski/Fio#build-on-windows">Build from source</a></p>
+        <div class="actions"><a class="button ghost" href="https://github.com/Nowalski/Fio/releases/download/v0.1.6/fio-player_0.1.6_amd64.deb">Debian 13 amd64 (.deb)</a></div>
+        <p class="availability">Windows-only tools are not available on Linux. No macOS build yet.</p>
+        <p class="release-links"><a href="https://github.com/Nowalski/Fio/releases/tag/v0.1.6">Checksums and corresponding source</a><a href="https://github.com/Nowalski/Fio#build-on-windows">Build from source</a></p>
       </div>
       <div class="questions">
         <details open><summary>Do I need an account?</summary><p>No. Fio plays local files and doesn’t need a sign-in or subscription. Network playback is limited to explicitly opened direct HTTP(S) media URLs.</p></details>
-        <details><summary>What platforms are supported?</summary><p>The full player is built and tested on Windows 11 x64. There’s an experimental Linux X11 playback lane, not the full Windows interface. No macOS build yet.</p></details>
-        <details><summary>Where do I report a bug?</summary><p><a href="https://github.com/Nowalski/Fio/issues">Open an issue on GitHub</a>. Include your Fio and Windows versions, the container/codec if known, and a short reproducer. Don’t upload personal media or paths.</p></details>
+        <details><summary>What platforms are supported?</summary><p>The Windows build supports Windows 11 x64. The Linux build targets Debian 13 amd64 and has a different set of tools. No macOS build is available yet.</p></details>
+        <details><summary>Where do I report a bug?</summary><p><a href="https://github.com/Nowalski/Fio/issues">Open an issue on GitHub</a>. Include your Fio version and operating system, the container/codec if known, and a short reproducer. Don’t upload personal media or paths.</p></details>
       </div>
     </section>
   </main>
