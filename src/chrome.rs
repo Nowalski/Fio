@@ -324,6 +324,51 @@ pub fn font(face: &str, h: i32, bold: i32, dpi: i32) -> HFONT {
         )
     }
 }
+/// Painted labels reuse GDI fonts instead of creating and deleting one per
+/// text run. A UI uses a handful of faces, sizes and DPIs; beyond the cap a
+/// font is created for the caller to delete as before.
+pub(crate) struct SharedFont {
+    pub handle: HFONT,
+    owned: bool,
+}
+impl Drop for SharedFont {
+    fn drop(&mut self) {
+        if self.owned {
+            unsafe {
+                DeleteObject(self.handle);
+            }
+        }
+    }
+}
+pub(crate) fn shared_font(face: &str, h: i32, bold: i32, dpi: i32) -> SharedFont {
+    type Key = (String, i32, i32, i32);
+    thread_local! {
+        static FONTS: std::cell::RefCell<Vec<(Key, HFONT)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    FONTS.with_borrow_mut(|fonts| {
+        if let Some((_, handle)) = fonts
+            .iter()
+            .find(|((f, a, b, c), _)| f == face && (*a, *b, *c) == (h, bold, dpi))
+        {
+            return SharedFont {
+                handle: *handle,
+                owned: false,
+            };
+        }
+        let handle = font(face, h, bold, dpi);
+        if handle.is_null() || fonts.len() >= 128 {
+            return SharedFont {
+                handle,
+                owned: !handle.is_null(),
+            };
+        }
+        fonts.push(((face.to_owned(), h, bold, dpi), handle));
+        SharedFont {
+            handle,
+            owned: false,
+        }
+    })
+}
 pub fn rect(dpi: i32, x: i32, y: i32, w: i32, h: i32) -> RECT {
     RECT {
         left: px(x, dpi),
@@ -534,13 +579,12 @@ impl Canvas {
             {
                 return;
             }
-            let f = font(face, size, weight, self.dpi);
-            let old = SelectObject(self.dc, f);
+            let f = shared_font(face, size, weight, self.dpi);
+            let old = SelectObject(self.dc, f.handle);
             SetTextColor(self.dc, rgb(col));
             SetBkMode(self.dc, TRANSPARENT as _);
             DrawTextW(self.dc, label.as_ptr(), -1, &mut bounds, flags);
             SelectObject(self.dc, old);
-            DeleteObject(f);
         }
     }
     pub fn logo(&self, x: i32, y: i32, size: i32, back: u32) {

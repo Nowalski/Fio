@@ -5,7 +5,7 @@
 use crate::mpv::Player;
 use std::{
     sync::{
-        Arc, OnceLock,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, SyncSender},
     },
@@ -20,11 +20,21 @@ pub const READY: u32 = windows_sys::Win32::UI::WindowsAndMessaging::WM_APP + 46;
 pub struct Worker {
     active: Arc<AtomicBool>,
     jobs: SyncSender<Option<Capture>>,
+    spare: Arc<Spare>,
     pub results: Receiver<Option<Frame>>,
 }
 pub struct Request {
     active: Arc<AtomicBool>,
     jobs: SyncSender<Option<Capture>>,
+    spare: Arc<Spare>,
+}
+/// Buffers of the frame the inspector just replaced. The playback owner
+/// refills the pixels and the plot worker redraws the charts in place, so
+/// a steady stream of samples does not allocate a new frame each time.
+#[derive(Default)]
+struct Spare {
+    pixels: Mutex<Option<Vec<u8>>>,
+    plots: Mutex<Option<[Vec<u32>; 4]>>,
 }
 impl Worker {
     pub fn start(window: usize) -> Option<Self> {
@@ -32,6 +42,8 @@ impl Worker {
         let (ready, results) = mpsc::sync_channel(1);
         let active = Arc::new(AtomicBool::new(true));
         let alive = active.clone();
+        let spare = Arc::new(Spare::default());
+        let plots = spare.clone();
         std::thread::Builder::new()
             .name("fio-scopes".into())
             .spawn(move || {
@@ -39,7 +51,8 @@ impl Worker {
                     if !alive.load(Ordering::Acquire) {
                         break;
                     }
-                    let frame = capture.and_then(Capture::render);
+                    let reuse = plots.plots.lock().ok().and_then(|mut p| p.take());
+                    let frame = capture.and_then(|c| c.render(reuse));
                     if !alive.load(Ordering::Acquire) || ready.try_send(frame).is_err() {
                         break;
                     }
@@ -60,12 +73,23 @@ impl Worker {
             jobs,
             results,
             active,
+            spare,
         })
     }
     pub fn request(&self) -> Request {
         Request {
             jobs: self.jobs.clone(),
             active: self.active.clone(),
+            spare: self.spare.clone(),
+        }
+    }
+    /// Hand back a frame the inspector no longer shows.
+    pub fn recycle(&self, frame: Frame) {
+        if let Ok(mut pixels) = self.spare.pixels.lock() {
+            *pixels = Some(frame.bytes);
+        }
+        if let Ok(mut plots) = self.spare.plots.lock() {
+            *plots = Some(frame.plots);
         }
     }
 }
@@ -76,7 +100,16 @@ impl Drop for Worker {
 }
 impl Request {
     pub fn submit(self, p: Option<&Player>) {
-        self.deliver(|| p.and_then(capture));
+        let spare = self.spare.clone();
+        self.deliver(|| {
+            let buffer = spare
+                .pixels
+                .lock()
+                .ok()
+                .and_then(|mut v| v.take())
+                .unwrap_or_default();
+            p.and_then(|p| capture(p, buffer))
+        });
     }
     fn deliver(self, readback: impl FnOnce() -> Option<Capture>) {
         // A command queued before the inspector closed must not read back a
@@ -100,8 +133,8 @@ struct Capture {
     levels: [Option<u32>; 3],
 }
 impl Capture {
-    fn render(self) -> Option<Frame> {
-        let mut frame = Frame::analyse(self.bytes, self.bounds, self.at)?;
+    fn render(self, reuse: Option<[Vec<u32>; 4]>) -> Option<Frame> {
+        let mut frame = Frame::analyse_into(self.bytes, self.bounds, self.at, reuse)?;
         frame.capture_cost = self.cost;
         frame.started = self.started;
         frame.decoded_format = self.decoded_format;
@@ -161,7 +194,15 @@ impl Bounds {
 
     /// Strip the renderer margins from the retained capture without
     /// resampling. Keep Bounds in viewport coordinates for cursor hit tests.
+    #[cfg(test)]
     pub fn picture_rows(self, bytes: &[u8], stride: usize) -> Option<Vec<u8>> {
+        let mut tight = Vec::new();
+        self.picture_rows_into(bytes, stride, &mut tight)?;
+        Some(tight)
+    }
+
+    /// As `picture_rows`, refilling `tight` (whose allocation is reused).
+    pub fn picture_rows_into(self, bytes: &[u8], stride: usize, tight: &mut Vec<u8>) -> Option<()> {
         let (w, h) = self.picture_size()?;
         let full_row = self.width.checked_mul(4)?;
         if stride < full_row || bytes.len() != self.height.checked_mul(stride)? {
@@ -172,14 +213,16 @@ impl Bounds {
         let rows = bytes.get(start..bottom)?;
         let a = self.left.checked_mul(4)?;
         let b = self.right.checked_mul(4)?;
+        tight.clear();
         if a == 0 && b == stride {
-            return Some(rows.to_vec());
+            tight.extend_from_slice(rows);
+            return Some(());
         }
-        let mut tight = Vec::with_capacity(w.checked_mul(h)?.checked_mul(4)?);
+        tight.reserve(w.checked_mul(h)?.checked_mul(4)?);
         for row in rows.chunks_exact(stride) {
             tight.extend_from_slice(row.get(a..b)?);
         }
-        Some(tight)
+        Some(())
     }
 
     pub fn fits(&self, w: i32, h: i32) -> bool {
@@ -295,14 +338,33 @@ impl Frame {
             self.bytes[offset],
         ))
     }
+    #[cfg(test)]
     fn analyse(bytes: Vec<u8>, bounds: Bounds, at: f64) -> Option<Self> {
+        Self::analyse_into(bytes, bounds, at, None)
+    }
+    fn analyse_into(
+        bytes: Vec<u8>,
+        bounds: Bounds,
+        at: f64,
+        reuse: Option<[Vec<u32>; 4]>,
+    ) -> Option<Self> {
         let (w, h) = bounds.picture_size()?;
         if w.checked_mul(h)?.checked_mul(4)? != bytes.len() {
             return None;
         }
         // The color references and graticules do not change per frame.
+        // Redraw them into recycled plot buffers rather than allocating.
         static GRID: OnceLock<[Vec<u32>; 4]> = OnceLock::new();
-        let mut plots = GRID.get_or_init(charts).clone();
+        let grid = GRID.get_or_init(charts);
+        let mut plots = match reuse {
+            Some(mut old) if old.iter().all(|p| p.len() == SIZE) => {
+                for (plot, clean) in old.iter_mut().zip(grid) {
+                    plot.copy_from_slice(clean);
+                }
+                old
+            }
+            _ => grid.clone(),
+        };
         let mut counts = [[0u32; 256]; 3];
         let mut sum = 0u32;
         let mut peak = 0;
@@ -369,7 +431,7 @@ impl Frame {
     }
 }
 
-fn capture(p: &Player) -> Option<Capture> {
+fn capture(p: &Player, mut bytes: Vec<u8>) -> Option<Capture> {
     let started = Instant::now();
     let b = Bounds::read(p)?;
     // Some libmpv builds omit video-pts. The tool displays the playback
@@ -378,7 +440,7 @@ fn capture(p: &Player) -> Option<Capture> {
     if p.flag("seeking") {
         return None;
     }
-    let bytes = p.scope_picture(b)?;
+    p.scope_picture(b, &mut bytes)?;
     if Bounds::read(p)? != b || p.flag("seeking") {
         return None;
     }

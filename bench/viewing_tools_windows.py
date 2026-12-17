@@ -27,7 +27,7 @@ CUE_QUERY, CUE_ROWS, CUE_GO = 226, 227, 228
 CROP_DETECT, CROP_APPLY, CROP_RESET = 235, 236, 237
 SLEEP_BADGE = 238
 SLEEP_END, SLEEP_FIRST_PRESET = 432, 434
-SUB_SEARCH, CROP_WINDOW = 441, 442
+SUB_SEARCH, CROP_WINDOW, SCOPES_WINDOW = 441, 442, 399
 LB_GETCOUNT = 0x018B
 
 SRT = """1
@@ -239,6 +239,26 @@ def crop(exe, capture_exe, profile, clip, out, report):
         fio.close()
 
 
+def scopes(exe, capture_exe, profile, clip, out, report):
+    """Scopes keep sampling while playing (recycled frame buffers)."""
+    fio = Fio(exe, profile, [clip], paused=False)
+    try:
+        wait(lambda: "00:08" in fio.text(CLOCK), "clip loaded")
+        fio.command(SCOPES_WINDOW)
+        tool = fio.tool("Video scopes")
+        time.sleep(4)
+        image = capture(capture_exe, tool, fio.p.pid, "tool")
+        save_png(image, out / "scopes-playing.png")
+        w, h, data = image
+        # The waveform/vector plots light up from the picture's colour.
+        lit = sum(1 for i in range(0, len(data), 4 * 17) if data[i + 1] > 150)
+        assert fio.p.poll() is None
+        report["scopes"] = {"capture": [w, h], "lit_samples": lit}
+        assert lit > 50, report["scopes"]
+    finally:
+        fio.close()
+
+
 def sleep_timer(exe, capture_exe, profile, clip, second, out, report):
     # Control: without the timer the queue advances to the second file.
     fio = Fio(exe, profile, [clip, second], paused=False)
@@ -324,6 +344,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="fio-qa-profile-") as profile:
         subtitle_search(args.exe, args.capture, profile, clip, args.out, report)
         crop(args.exe, args.capture, profile, clip, args.out, report)
+        scopes(args.exe, args.capture, profile, clip, args.out, report)
         sleep_timer(args.exe, args.capture, profile, clip, second, args.out, report)
         # Private runs may only leave compiled shader and GPU driver caches,
         # plus the snapshot this test explicitly exported.

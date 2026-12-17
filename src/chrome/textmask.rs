@@ -54,8 +54,8 @@ impl Run<'_> {
                 return false;
             }
             let oldbitmap = SelectObject(dc, dib);
-            let f = font(self.face, self.size, self.weight, canvas.dpi * k);
-            let oldfont = SelectObject(dc, f);
+            let f = shared_font(self.face, self.size, self.weight, canvas.dpi * k);
+            let oldfont = SelectObject(dc, f.handle);
             let mut r = RECT {
                 left: 0,
                 top: 0,
@@ -105,7 +105,6 @@ impl Run<'_> {
                 },
             );
             SelectObject(dc, oldfont);
-            DeleteObject(f);
             SelectObject(dc, oldbitmap);
             DeleteObject(dib);
             DeleteDC(dc);

@@ -180,6 +180,7 @@ bindings! {
     mpv_set_option_string(Handle,*const c_char,*const c_char)->i32;
     mpv_command(Handle,*const *const c_char)->i32;
     mpv_command_ret(Handle,*const *const c_char,*mut Node)->i32;
+    mpv_command_async(Handle,u64,*const *const c_char)->i32;
     mpv_get_property_string(Handle,*const c_char)->*mut c_char;
     mpv_get_property(Handle,*const c_char,c_int,*mut c_void)->i32;
     mpv_free(*mut c_void)->();
@@ -387,7 +388,7 @@ impl Player {
     /// Own just the useful BGR0 picture pixels. VO margins still determine
     /// cursor geometry, but are not retained with the scope sample.
     #[cfg(windows)]
-    pub fn scope_picture(&self, bounds: crate::scopes::Bounds) -> Option<Vec<u8>> {
+    pub fn scope_picture(&self, bounds: crate::scopes::Bounds, out: &mut Vec<u8>) -> Option<()> {
         let (w, h) = (bounds.width, bounds.height);
         if w < 2 || h < 2 || w.checked_mul(h)? > crate::scopes::MAX_VIEW_PIXELS {
             return None;
@@ -408,7 +409,7 @@ impl Player {
             return None;
         }
         let data = node.item("data")?.preview_bytes(stride.checked_mul(h)?)?;
-        bounds.picture_rows(data, stride)
+        bounds.picture_rows_into(data, stride, out)
     }
     #[cfg(windows)]
     pub fn preview_picture(&self) -> Result<(i32, i32, Vec<u8>), String> {
@@ -560,6 +561,22 @@ impl Player {
     }
     pub fn command(&self, args: &[&str]) -> Result<(), String> {
         self.command_inner(args, None)
+    }
+    /// Queue a command without waiting for it. Completion arrives as an
+    /// MPV_EVENT_COMMAND_REPLY (5) carrying `reply` as its userdata.
+    #[cfg(windows)]
+    pub fn command_async(&self, reply: u64, args: &[&str]) -> Result<(), String> {
+        let strings = args
+            .iter()
+            .map(|s| CString::new(*s))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| "Invalid command data")?;
+        let mut ptrs: Vec<*const c_char> = strings.iter().map(|x| x.as_ptr()).collect();
+        ptrs.push(ptr::null());
+        // libmpv copies the arguments before this returns.
+        self.api
+            .check(unsafe { (self.api.mpv_command_async)(self.raw, reply, ptrs.as_ptr()) })
+            .map_err(|e| format!("{}: {e}", args.first().unwrap_or(&"command")))
     }
     fn command_inner(&self, args: &[&str], result: Option<&mut Node>) -> Result<(), String> {
         let strings = args

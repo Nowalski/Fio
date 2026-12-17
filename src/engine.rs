@@ -110,6 +110,8 @@ mod index_lane_tests {
     }
 }
 pub const WAKE: u32 = WM_APP + 4;
+/// High bit marks asynchronous frame-save replies.
+const SHOT_REPLY: u64 = 1 << 63;
 #[derive(Clone, Debug, Serialize, Default)]
 pub struct Track {
     pub id: i64,
@@ -636,6 +638,9 @@ fn drive(
     let indexed_enabled = std::env::var_os("FIO_REFERENCE_SEEKS").is_none();
     let mut todo = Vec::with_capacity(8);
     let mut inspected = None::<Info>;
+    // Frame saves encode PNGs off this thread; replies carry these tags.
+    let mut shots: Vec<(u64, PathBuf)> = Vec::new();
+    let mut shot_tag = SHOT_REPLY;
     loop {
         let timeout = if let Some(at) = primed_at {
             Duration::from_millis(180).saturating_sub(at.elapsed())
@@ -933,12 +938,17 @@ fn drive(
                         r.grab(dest);
                         Ok(())
                     } else {
+                        // Encoding a 4K PNG takes hundreds of milliseconds.
+                        // Don't hold state updates and input behind it.
+                        shot_tag = SHOT_REPLY | (shot_tag.wrapping_add(1) & !SHOT_REPLY);
                         let s = match dest.to_str() {
-                            Some(path) => p.command(&["screenshot-to-file", path, "video"]),
+                            Some(path) => {
+                                p.command_async(shot_tag, &["screenshot-to-file", path, "video"])
+                            }
                             None => Err("Invalid capture path".into()),
                         };
                         if s.is_ok() {
-                            ui(Notice::Shot(dest));
+                            shots.push((shot_tag, dest));
                         }
                         s
                     }
@@ -959,6 +969,16 @@ fn drive(
             match ev.id {
                 0 => break,
                 1 => return Ok(()),
+                5 => {
+                    if let Some(i) = shots.iter().position(|(tag, _)| *tag == ev.userdata) {
+                        let (_, dest) = shots.swap_remove(i);
+                        ui(if ev.error >= 0 {
+                            Notice::Shot(dest)
+                        } else {
+                            Notice::Problem("Couldn't save the frame. Check free space.".into())
+                        });
+                    }
+                }
                 6 if !ev.data.is_null() => {
                     let start = unsafe { &*ev.data.cast::<StartFile>() };
                     playing_entry = Some(start.entry);
