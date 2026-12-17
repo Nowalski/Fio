@@ -2,6 +2,7 @@
 //! test APIs inside Fio, or rendering shortcuts. Protocol on stdio:
 //! "watch PID" then "stop" or "quit". Emits valid marker IDs and compositor QPC.
 //! Opt-in "watch-resize PID" also emits "resize WIDTH HEIGHT" after pool recreation.
+//! "watch-peer PID fio|vlc|mpc|ffplay|wmp" reads bench/peer_fixtures.py markers.
 use std::{
     io::{self, BufRead, Write},
     ptr::null_mut,
@@ -116,6 +117,7 @@ pub(super) fn run() -> Result<()> {
             (Some("watch-peer"), Some("vlc"), None) => Some(Kind::Vlc),
             (Some("watch-peer"), Some("wmp"), None) => Some(Kind::Legacy),
             (Some("watch-peer"), Some("ffplay"), None) => Some(Kind::Ffplay),
+            (Some("watch-peer"), Some("mpc"), None) => Some(Kind::Mpc),
             _ => None,
         };
         let Some((pid, kind)) = pid.zip(kind) else {
@@ -142,6 +144,7 @@ enum Kind {
     Vlc,
     Legacy,
     Ffplay,
+    Mpc,
 }
 
 #[derive(Default)]
@@ -174,6 +177,7 @@ unsafe extern "system" fn find(w: RawWindow, ctx: LPARAM) -> windows_sys::core::
         }
         Kind::Legacy => class == "WMPlayerApp" || class == "WMP Skin Host",
         Kind::Ffplay => class == "SDL_app",
+        Kind::Mpc => class == "MediaPlayerClassicW",
     };
     if expected {
         let mut r = RECT::default();

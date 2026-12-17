@@ -57,6 +57,6 @@ Cargo downloads locked Rust build dependencies on the first build. The script do
 
 ## Contribute
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Use owned or properly licensed fixtures, run the relevant checks, and include paired performance evidence for hot-path changes. Every PR needs a human maintainer review before merge.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). [How Fio compares with VLC, MPC-HC and ffplay](bench/PEER_PLAYERS.md) has measured results and the tool to repeat them. Use owned or properly licensed fixtures, run the relevant checks, and include paired performance evidence for hot-path changes. Every PR needs a human maintainer review before merge.
 
 Run `cargo fmt --all --check`, `cargo test --all-targets --locked` and `cargo clippy --all-targets --locked -- -D warnings` before opening a pull request. [Captions, networks, exports and more](QUICKSTART.md) · [Changelog](CHANGELOG.md) · [License](LICENSE)

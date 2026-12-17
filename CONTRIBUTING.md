@@ -20,7 +20,7 @@ Only submit material you created or can redistribute with Fio. Include exact ups
 
 ## Performance
 
-For changes to startup, decode, rendering, seeking or recurring UI work, follow [the performance gate](bench/PERFORMANCE_GATE.md). Compare the same machine, media, active renderer/decoder, quality and settings. Measure first decoded picture, not when the window appears, and preserve failed trials. An unavailable benchmark is not a green check.
+For changes to startup, decode, rendering, seeking or recurring UI work, follow [the performance gate](bench/PERFORMANCE_GATE.md). Compare the same machine, media, active renderer/decoder, quality and settings. Measure first decoded picture, not when the window appears, and preserve failed trials. An unavailable benchmark is not a green check. To compare Fio with other players installed on your PC, see [the player comparison](bench/PEER_PLAYERS.md).
 
 ## Manual review before merge
 
