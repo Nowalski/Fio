@@ -1,0 +1,514 @@
+//! Searchable text from local SRT and WebVTT files. Data only: cue text is
+//! never interpreted as markup, a command or a link, and nothing is uploaded.
+use std::{
+    io::Read,
+    path::Path,
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
+pub const MAX_CUES: usize = 60_000;
+const MAX_TEXT: usize = 320;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Format {
+    Srt,
+    WebVtt,
+}
+
+impl Format {
+    pub fn of(path: &Path) -> Option<Self> {
+        if crate::media::extension(path, &["srt"]) {
+            Some(Self::Srt)
+        } else if crate::media::extension(path, &["vtt", "webvtt"]) {
+            Some(Self::WebVtt)
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cue {
+    pub start: f64,
+    pub end: f64,
+    pub text: String,
+    folded: String,
+}
+
+impl Cue {
+    fn new(start: f64, end: f64, text: String) -> Self {
+        let folded = fold(&text);
+        Self {
+            start,
+            end,
+            text,
+            folded,
+        }
+    }
+}
+
+pub fn read(path: &Path, cancel: &AtomicBool) -> Result<Vec<Cue>, &'static str> {
+    let format = Format::of(path).ok_or("Only SRT and WebVTT files can be searched.")?;
+    let file = std::fs::File::open(path).map_err(|_| "Couldn't read this subtitle file.")?;
+    let mut raw = Vec::new();
+    file.take(MAX_BYTES + 1)
+        .read_to_end(&mut raw)
+        .map_err(|_| "Couldn't read this subtitle file.")?;
+    if raw.len() as u64 > MAX_BYTES {
+        return Err("This subtitle file is too large to search.");
+    }
+    if cancel.load(Ordering::Acquire) {
+        return Err("Cancelled.");
+    }
+    let cues = parse(&decode(&raw), format, cancel);
+    if cancel.load(Ordering::Acquire) {
+        return Err("Cancelled.");
+    }
+    if cues.is_empty() {
+        return Err("No timed text lines were found in this subtitle file.");
+    }
+    Ok(cues)
+}
+
+/// UTF-8 (with or without BOM) and UTF-16 with BOM. Anything else that is
+/// not valid UTF-8 is read as Windows-1252, the common legacy SRT encoding.
+pub fn decode(bytes: &[u8]) -> String {
+    if let Some(rest) = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]) {
+        return String::from_utf8_lossy(rest).into_owned();
+    }
+    let utf16 = |rest: &[u8], little: bool| {
+        let units = rest.as_chunks::<2>().0.iter().map(|pair| {
+            if little {
+                u16::from_le_bytes([pair[0], pair[1]])
+            } else {
+                u16::from_be_bytes([pair[0], pair[1]])
+            }
+        });
+        char::decode_utf16(units)
+            .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+            .collect()
+    };
+    if let Some(rest) = bytes.strip_prefix(&[0xff, 0xfe]) {
+        return utf16(rest, true);
+    }
+    if let Some(rest) = bytes.strip_prefix(&[0xfe, 0xff]) {
+        return utf16(rest, false);
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        Err(_) => bytes.iter().map(|&b| windows_1252(b)).collect(),
+    }
+}
+
+fn windows_1252(b: u8) -> char {
+    const HIGH: [u16; 32] = [
+        0x20ac, 0xfffd, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160,
+        0x2039, 0x0152, 0xfffd, 0x017d, 0xfffd, 0xfffd, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022,
+        0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0xfffd, 0x017e, 0x0178,
+    ];
+    match b {
+        0x80..=0x9f => char::from_u32(u32::from(HIGH[usize::from(b - 0x80)])).unwrap_or('\u{fffd}'),
+        _ => char::from(b),
+    }
+}
+
+/// Accepts `hh:mm:ss,mmm`, `hh:mm:ss.mmm` and WebVTT's `mm:ss.mmm`.
+fn timestamp(text: &str) -> Option<f64> {
+    let text = text.trim();
+    let (clock, fraction) = match text.rfind([',', '.']) {
+        Some(i) => (&text[..i], &text[i + 1..]),
+        None => (text, ""),
+    };
+    let parts: Vec<_> = clock.split(':').collect();
+    if !(2..=3).contains(&parts.len())
+        || parts
+            .iter()
+            .any(|p| p.is_empty() || p.len() > 6 || !p.bytes().all(|b| b.is_ascii_digit()))
+        || fraction.len() > 9
+        || !fraction.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let mut seconds = 0f64;
+    for (i, part) in parts.iter().enumerate() {
+        let value: f64 = part.parse().ok()?;
+        if i > 0 && value >= 60. {
+            return None;
+        }
+        seconds = seconds * 60. + value;
+    }
+    if !fraction.is_empty() {
+        seconds += fraction.parse::<f64>().ok()? / 10f64.powi(fraction.len() as i32);
+    }
+    seconds.is_finite().then_some(seconds)
+}
+
+fn timing(line: &str) -> Option<(f64, f64)> {
+    let (start, rest) = line.split_once("-->")?;
+    // WebVTT settings ("align:start position:10%") follow the end time.
+    let end = rest.split_whitespace().next()?;
+    let start = timestamp(start)?;
+    let end = timestamp(end)?;
+    Some((start, end.max(start)))
+}
+
+/// `None` keeps unknown text literally; `Some(None)` drops an invisible mark.
+fn entity(name: &str) -> Option<Option<char>> {
+    Some(Some(match name {
+        "amp" => '&',
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "nbsp" => ' ',
+        "lrm" | "rlm" => return Some(None),
+        _ => {
+            let digits = name.strip_prefix('#')?;
+            let value = if let Some(hex) = digits.strip_prefix(['x', 'X']) {
+                u32::from_str_radix(hex, 16).ok()?
+            } else {
+                digits.parse().ok()?
+            };
+            char::from_u32(value).filter(|c| !c.is_control())?
+        }
+    }))
+}
+
+/// Remove HTML-like tags, ASS override blocks and invisible controls. The
+/// result is plain display text only.
+pub fn clean(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len().min(MAX_TEXT * 4));
+    let mut chars = raw.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '<' => {
+                // Tags start with a name, "/" or a WebVTT timestamp; a lone
+                // or spaced "<" (as in "1 < 2") stays text.
+                let rest: String = chars.clone().take(200).collect();
+                let tag = rest.find('>').filter(|&end| {
+                    let inner = &rest[..end];
+                    !inner.contains('<')
+                        && match inner.chars().next() {
+                            Some(c) if c.is_ascii_alphabetic() || c == '/' => true,
+                            Some(c) if c.is_ascii_digit() => inner
+                                .chars()
+                                .all(|c| c.is_ascii_digit() || matches!(c, ':' | '.')),
+                            _ => false,
+                        }
+                });
+                if let Some(end) = tag {
+                    for _ in 0..=rest[..end].chars().count() {
+                        chars.next();
+                    }
+                    out.push(' ');
+                } else {
+                    out.push('<');
+                }
+            }
+            '{' if chars.peek() == Some(&'\\') => {
+                for next in chars.by_ref() {
+                    if next == '}' {
+                        break;
+                    }
+                }
+            }
+            '&' => {
+                let rest: String = chars.clone().take(12).collect();
+                match rest
+                    .find(';')
+                    .and_then(|end| entity(&rest[..end]).map(|value| (end, value)))
+                {
+                    Some((end, decoded)) => {
+                        for _ in 0..=rest[..end].chars().count() {
+                            chars.next();
+                        }
+                        if let Some(decoded) = decoded {
+                            out.push(decoded);
+                        }
+                    }
+                    None => out.push('&'),
+                }
+            }
+            '\\' if matches!(chars.peek(), Some('N' | 'n' | 'h')) => {
+                chars.next();
+                out.push(' ');
+            }
+            c if c.is_control()
+                || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}') =>
+            {
+                out.push(' ')
+            }
+            c => out.push(c),
+        }
+    }
+    let mut text = String::with_capacity(out.len());
+    for word in out.split_whitespace() {
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        text.push_str(word);
+    }
+    if text.chars().count() > MAX_TEXT {
+        text = text.chars().take(MAX_TEXT - 1).collect();
+        text.push('…');
+    }
+    text
+}
+
+pub fn parse(text: &str, format: Format, cancel: &AtomicBool) -> Vec<Cue> {
+    let normalized;
+    let text = if text.contains('\r') {
+        normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+        normalized.as_str()
+    } else {
+        text
+    };
+    let mut cues = Vec::new();
+    let mut lines = text.lines().peekable();
+    let mut first = true;
+    while let Some(line) = lines.next() {
+        if cues.len() >= MAX_CUES || (cues.len() % 1024 == 0 && cancel.load(Ordering::Acquire)) {
+            break;
+        }
+        let line = line.trim_start_matches('\u{feff}');
+        if first && format == Format::WebVtt && line.starts_with("WEBVTT") {
+            // Skip the header block; it may carry metadata lines.
+            while lines.peek().is_some_and(|l| !l.trim().is_empty()) {
+                lines.next();
+            }
+            first = false;
+            continue;
+        }
+        first = false;
+        if format == Format::WebVtt
+            && ["NOTE", "STYLE", "REGION"].iter().any(|k| {
+                line.strip_prefix(k)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '\t']))
+            })
+        {
+            while lines.peek().is_some_and(|l| !l.trim().is_empty()) {
+                lines.next();
+            }
+            continue;
+        }
+        let Some((start, end)) = timing(line) else {
+            continue;
+        };
+        let mut body = String::new();
+        let mut next_timing = false;
+        while let Some(next) = lines.peek() {
+            if next.trim().is_empty() {
+                break;
+            }
+            if timing(next).is_some() {
+                next_timing = true;
+                break;
+            }
+            if !body.is_empty() {
+                body.push('\n');
+            }
+            body.push_str(next);
+            lines.next();
+        }
+        // Without a blank separator, the next cue's number sits directly
+        // above its timing line. It belongs to that cue, not this text.
+        if format == Format::Srt
+            && next_timing
+            && let Some(cut) = body.rfind('\n')
+            && body[cut + 1..].trim().bytes().all(|b| b.is_ascii_digit())
+        {
+            body.truncate(cut);
+        }
+        let text = clean(&body);
+        if !text.is_empty() {
+            cues.push(Cue::new(start, end, text));
+        }
+    }
+    cues.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.end.total_cmp(&b.end)));
+    cues.dedup_by(|b, a| a.start == b.start && a.text == b.text);
+    cues
+}
+
+/// Lowercase and drop common Latin diacritics so "cafe" finds "Café".
+pub fn fold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars().flat_map(char::to_lowercase) {
+        out.push(match c {
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
+            'ç' | 'ć' | 'č' | 'ĉ' | 'ċ' => 'c',
+            'ď' | 'đ' => 'd',
+            'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => 'e',
+            'ğ' | 'ģ' => 'g',
+            'ì' | 'í' | 'î' | 'ï' | 'ī' | 'į' | 'ı' => 'i',
+            'ł' | 'ľ' | 'ĺ' | 'ļ' => 'l',
+            'ñ' | 'ń' | 'ň' | 'ņ' => 'n',
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => 'o',
+            'ŕ' | 'ř' => 'r',
+            'ś' | 'š' | 'ş' | 'ș' => 's',
+            'ť' | 'ţ' | 'ț' => 't',
+            'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' | 'ų' => 'u',
+            'ý' | 'ÿ' => 'y',
+            'ź' | 'ż' | 'ž' => 'z',
+            '’' | '‘' | '`' => '\'',
+            '“' | '”' => '"',
+            c => c,
+        });
+    }
+    out
+}
+
+/// Every whitespace-separated term must occur in the cue. An empty query
+/// lists every cue.
+pub fn search(cues: &[Cue], query: &str) -> Vec<usize> {
+    let folded = fold(query);
+    let terms: Vec<_> = folded.split_whitespace().collect();
+    cues.iter()
+        .enumerate()
+        .filter(|(_, cue)| terms.iter().all(|t| cue.folded.contains(t)))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// The latest-starting cue that is on screen at `at` (cue time, before any
+/// subtitle delay is applied by the caller).
+pub fn active(cues: &[Cue], at: f64) -> Option<usize> {
+    if !at.is_finite() {
+        return None;
+    }
+    let after = cues.partition_point(|c| c.start <= at);
+    (after.saturating_sub(16)..after)
+        .rev()
+        .find(|&i| at < cues[i].end)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn run(text: &str, format: Format) -> Vec<Cue> {
+        parse(text, format, &AtomicBool::new(false))
+    }
+
+    #[test]
+    fn reads_srt_with_numbers_tags_entities_and_crlf() {
+        let cues = run(
+            "1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Hello</i> &amp; welcome\r\n\r\n2\r\n00:00:03,2 --> 00:00:04,000\r\n{\\an8}Second\r\nline\r\n",
+            Format::Srt,
+        );
+        assert_eq!(cues.len(), 2);
+        assert_eq!(cues[0].text, "Hello & welcome");
+        assert_eq!((cues[0].start, cues[0].end), (1., 2.5));
+        assert_eq!(cues[1].text, "Second line");
+        assert!((cues[1].start - 3.2).abs() < 1e-9);
+    }
+
+    #[test]
+    fn srt_without_blank_separator_does_not_glue_the_next_number() {
+        let cues = run(
+            "1\n00:00:01,000 --> 00:00:02,000\nOne\n2\n00:00:03,000 --> 00:00:04,000\nTwo\n",
+            Format::Srt,
+        );
+        assert_eq!(
+            cues.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(),
+            ["One", "Two"]
+        );
+        // A numeric line of dialogue before a blank line is kept.
+        let cues = run(
+            "1\n00:00:01,000 --> 00:00:02,000\nThe answer is\n42\n\n2\n00:00:03,000 --> 00:00:04,000\nTwo\n",
+            Format::Srt,
+        );
+        assert_eq!(cues[0].text, "The answer is 42");
+    }
+
+    #[test]
+    fn reads_webvtt_short_times_settings_and_skips_notes() {
+        let cues = run(
+            "WEBVTT - title\nKind: captions\n\nNOTE this --> is ignored\nstill note\n\nSTYLE\n::cue { color: red }\n\nintro\n00:05.000 --> 00:07.250 align:start position:10%\n<v Ana>Olá <c.loud>mundo</c>\n\n01:00:00.000 --> 01:00:01.000\nLate\n",
+            Format::WebVtt,
+        );
+        assert_eq!(cues.len(), 2);
+        assert_eq!(cues[0].text, "Olá mundo");
+        assert_eq!((cues[0].start, cues[0].end), (5., 7.25));
+        assert_eq!(cues[1].start, 3600.);
+    }
+
+    #[test]
+    fn rejects_malformed_times_and_never_inverts_a_range() {
+        for bad in [
+            "00:61:00,000",
+            "aa:00:01,000",
+            "1:2:3:4,000",
+            "00:00:01,1234567890",
+        ] {
+            assert!(timestamp(bad).is_none(), "{bad}");
+        }
+        let cues = run("00:00:05,000 --> 00:00:04,000\nBackwards\n", Format::Srt);
+        assert_eq!(cues[0].end, 5.);
+    }
+
+    #[test]
+    fn decodes_bom_utf16_and_legacy_codepage() {
+        assert_eq!(decode(b"\xef\xbb\xbfcaf\xc3\xa9"), "café");
+        let le: Vec<u8> = [0xff, 0xfe]
+            .into_iter()
+            .chain("Hé".encode_utf16().flat_map(u16::to_le_bytes))
+            .collect();
+        assert_eq!(decode(&le), "Hé");
+        let be: Vec<u8> = [0xfe, 0xff]
+            .into_iter()
+            .chain("Hé".encode_utf16().flat_map(u16::to_be_bytes))
+            .collect();
+        assert_eq!(decode(&be), "Hé");
+        assert_eq!(decode(b"caf\xe9 \x93hi\x94"), "café “hi”");
+    }
+
+    #[test]
+    fn cleaning_removes_invisible_and_bidi_controls() {
+        assert_eq!(clean("a\u{202e}b\u{200f}c\u{7}d"), "a b c d");
+        assert_eq!(clean("1 < 2 and 3 > 2"), "1 < 2 and 3 > 2");
+        assert_eq!(
+            clean("a<00:00:01.500>b </i>c<font color=\"x\">d"),
+            "a b c d"
+        );
+        assert_eq!(clean("R&D &unknown; &#65;&#x42;"), "R&D &unknown; AB");
+        assert_eq!(clean(&"x".repeat(1000)).chars().count(), MAX_TEXT);
+    }
+
+    #[test]
+    fn search_folds_case_and_accents_and_requires_every_term() {
+        let cues = run(
+            "00:00:01,000 --> 00:00:02,000\nMeet me at the Café\n\n00:00:03,000 --> 00:00:04,000\nThe cafe is closed\n\n00:00:05,000 --> 00:00:06,000\nNothing here\n",
+            Format::Srt,
+        );
+        assert_eq!(search(&cues, "CAFE"), [0, 1]);
+        assert_eq!(search(&cues, "cafe closed"), [1]);
+        assert_eq!(search(&cues, "  "), [0, 1, 2]);
+        assert!(search(&cues, "missing").is_empty());
+    }
+
+    #[test]
+    fn active_cue_handles_gaps_and_overlaps() {
+        let cues = run(
+            "00:00:01,000 --> 00:00:05,000\nLong\n\n00:00:02,000 --> 00:00:03,000\nShort\n\n00:00:07,000 --> 00:00:08,000\nLater\n",
+            Format::Srt,
+        );
+        assert_eq!(active(&cues, 0.5), None);
+        assert_eq!(active(&cues, 2.5), Some(1));
+        assert_eq!(active(&cues, 4.0), Some(0));
+        assert_eq!(active(&cues, 6.0), None);
+        assert_eq!(active(&cues, 7.0), Some(2));
+        assert_eq!(active(&cues, f64::NAN), None);
+    }
+
+    #[test]
+    fn cancelled_or_oversized_reads_stop() {
+        let root = std::env::temp_dir().join(format!("fio-cues-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("a.srt");
+        std::fs::write(&file, "00:00:01,000 --> 00:00:02,000\nHi\n").unwrap();
+        assert_eq!(read(&file, &AtomicBool::new(false)).unwrap().len(), 1);
+        assert!(read(&file, &AtomicBool::new(true)).is_err());
+        assert!(read(&root.join("a.ass"), &AtomicBool::new(false)).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}

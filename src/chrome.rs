@@ -137,12 +137,23 @@ pub const DECODE_OVERLAY: usize = 222;
 pub const HDR_MEASURE: usize = 223;
 pub const SOUND_RECONNECT: usize = 224;
 pub const PREF_AUTO_INTRO: usize = 225;
+pub const CUE_QUERY: usize = 226;
+pub const CUE_ROWS: usize = 227;
+pub const CUE_GO: usize = 228;
+pub const CUE_LOAD: usize = 229;
 pub const SCENE_REVERT_DRAFT: usize = 230;
 pub const SCENE_PREVIEW_START: usize = 231;
 pub const SCENE_TARGET_NOW: usize = 232;
 pub const SCENE_PREVIEW_TARGET: usize = 233;
 pub const SCENE_EDIT_FEEDBACK: usize = 234;
-pub const LAST_TOOL_CONTROL: usize = SCENE_EDIT_FEEDBACK;
+pub const CROP_DETECT: usize = 235;
+pub const CROP_APPLY: usize = 236;
+pub const CROP_RESET: usize = 237;
+pub const LAST_TOOL_CONTROL: usize = CROP_RESET;
+/// A player-window control outside the tool range. Shown only while a sleep
+/// timer is armed; activating it cancels the timer.
+pub const SLEEP_BADGE: usize = 238;
+pub const LAST_CONTROL: usize = SLEEP_BADGE;
 pub const BUTTONS: &[(usize, &str)] = &[
     (OPEN, "Open files  (Ctrl+O)"),
     (QUEUE, "Play queue  (Q)"),
@@ -254,6 +265,12 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (DECODE_CPU, "Use CPU"),
     (DECODE_OVERLAY, "Show video overlay"),
     (HDR_MEASURE, "Measure source nits"),
+    (CUE_GO, "Play from this line"),
+    (CUE_LOAD, "Load SRT or WebVTT…"),
+    (CROP_DETECT, "Detect bars in this frame"),
+    (CROP_APPLY, "Apply crop"),
+    (CROP_RESET, "Reset crop"),
+    (SLEEP_BADGE, "Cancel sleep timer"),
 ];
 pub const BLACK: u32 = 0x06080c;
 pub const BG: u32 = 0x10141b;

@@ -148,6 +148,7 @@ impl App {
                     for id in IDS {
                         ShowWindow(self.ctrl(id), SW_HIDE);
                     }
+                    self.layout_sleep();
                     // Expose the uncovered band even when the picture is paused.
                     // This repaints, but does not resize or seek the video.
                     let (x, y, w) = self.hud_box();
@@ -289,6 +290,7 @@ impl App {
             }
             InvalidateRect(self.hud.hwnd, null(), 0);
         }
+        self.layout_sleep();
     }
     fn paint_hud(&self, p: &Canvas) {
         let (lx, ly, w) = self.hud_box();
@@ -304,8 +306,15 @@ impl App {
                 String::new()
             }
         });
-        p.label([19, 5, w - 322, 25], &name, 14, 600, TEXT, LEFT);
-        let hint = if self.wiping() {
+        if let Some(toast) = &self.toast {
+            // Fullscreen has no title bar; the plate carries notices.
+            p.label([19, 5, w - 38, 25], toast, 13, 600, ACCENT, LEFT);
+        } else {
+            p.label([19, 5, w - 322, 25], &name, 14, 600, TEXT, LEFT);
+        }
+        let hint = if self.toast.is_some() {
+            ""
+        } else if self.wiping() {
             "A/B wipe  ·  Esc exits fullscreen"
         } else if self.compare.is_some() {
             "A/B compare  ·  Esc exits fullscreen"

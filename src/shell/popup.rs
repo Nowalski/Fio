@@ -61,6 +61,7 @@ fn is_branch(id: usize) -> bool {
             | QUEUE_ORDER_MENU
             | CAPTION_TUNING
             | AUDIO_SYNC_MENU
+            | SLEEP_MENU
     )
 }
 fn menu_label(text: &str, branch: bool) -> (&str, &str) {
@@ -302,7 +303,10 @@ fn media_action(id: usize) -> bool {
             SCENE_EXPORT_BUTTON | INTRO_MARK | INTRO_FIND | INTRO_CANCEL | INTRO_REVIEW
         )
         || (BOOKMARK_JUMP..BOOKMARK_REMOVE + crate::viewing::MAX_BOOKMARKS).contains(&id)
+        // Closing a file reorders recent history, so its menu rows shift.
+        || (FILES..FILES + 50).contains(&id)
         || id == BOOKMARK_ADD
+        || id == SLEEP_END
         || matches!(
             id,
             PLAY | GO_START

@@ -233,6 +233,7 @@ impl App {
                 }
             }
         }
+        self.layout_sleep();
         self.sync_labels();
         self.repaint();
     }
@@ -243,12 +244,18 @@ impl App {
             p.fill(0, 46, w + 2, 1, LINE);
             p.logo(15, 11, 25, BG);
             p.label([48, 0, 40, 47], "Fio", 19, 700, TEXT, LEFT);
+            // Leave room for the sleep badge; show a pending notice here too.
+            let width = if self.sleep.armed() {
+                w - 358 - 91
+            } else {
+                (w - 263).max(60)
+            };
             p.label(
-                [91, 0, (w - 263).max(60), 47],
-                "Mini player",
+                [91, 0, width, 47],
+                self.toast.as_deref().unwrap_or("Mini player"),
                 12,
                 500,
-                MUTED,
+                if self.toast.is_some() { ACCENT } else { MUTED },
                 LEFT,
             );
         }

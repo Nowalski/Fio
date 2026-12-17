@@ -414,10 +414,20 @@ impl Settings {
         });
         let (mut disk, mut original) = match load {
             Ok(pair) => pair,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                (Self::default(), serde_json::Value::Null)
+            }
+            // An empty, truncated or unreadable document (for example after a
+            // power loss) must not block every later save. Keep the damaged
+            // bytes beside it for inspection and continue from defaults,
+            // which is also what this window loaded at startup.
             Err(e)
-                if e.kind() == io::ErrorKind::NotFound
-                    || (e.kind() == io::ErrorKind::InvalidData && self.clear_on_save) =>
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof
+                ) =>
             {
+                let _ = fs::rename(p, p.with_extension("json.damaged"));
                 (Self::default(), serde_json::Value::Null)
             }
             Err(e) => return Err(e),
@@ -475,7 +485,13 @@ impl Settings {
         disk.recent.truncate(50);
         let temp = p.with_extension(format!("{}.tmp", std::process::id()));
         merge_settings_document(&mut original, serde_json::to_value(&disk)?);
-        let save = fs::write(&temp, serde_json::to_vec_pretty(&original)?)
+        let bytes = serde_json::to_vec_pretty(&original)?;
+        let save = fs::File::create(&temp)
+            .and_then(|mut file| {
+                use std::io::Write;
+                file.write_all(&bytes)?;
+                file.sync_all()
+            })
             .and_then(|()| fs::rename(&temp, p));
         if save.is_err() {
             let _ = fs::remove_file(&temp);
@@ -738,6 +754,25 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_file(path.with_extension("lock")).unwrap();
         std::fs::remove_dir(root).unwrap();
+    }
+    #[test]
+    fn truncated_settings_are_set_aside_instead_of_blocking_every_save() {
+        let root = std::env::temp_dir().join(format!("fio-damaged-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("settings.json");
+        for damaged in [&b""[..], b"{\"volume\": 4", b"{\"volume\": \"loud\"}"] {
+            std::fs::write(&path, damaged).unwrap();
+            let mut s = Settings::load_from(Some(&path));
+            assert_eq!(s.volume, 75.);
+            s.dark_menus = false;
+            s.write_to(&path).unwrap();
+            assert!(!Settings::load_from(Some(&path)).dark_menus);
+            assert_eq!(
+                std::fs::read(path.with_extension("json.damaged")).unwrap(),
+                damaged
+            );
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn stale_file_identity_does_not_resume() {

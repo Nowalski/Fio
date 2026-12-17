@@ -498,8 +498,12 @@ pub fn unique(prefix: &str, ext: &str) -> io::Result<PathBuf> {
 pub fn save(prefix: &str, ext: &str, bytes: &[u8]) -> io::Result<PathBuf> {
     let file = unique(prefix, ext)?;
     let mut out = fs::File::create_new(&file)?;
-    out.write_all(bytes)?;
-    out.sync_all()?;
+    if let Err(e) = out.write_all(bytes).and_then(|()| out.sync_all()) {
+        // Never leave a truncated export that looks complete.
+        drop(out);
+        let _ = fs::remove_file(&file);
+        return Err(e);
+    }
     Ok(file)
 }
 pub fn diagnostics(i: &Info, s: &State, hardware: bool) -> Value {

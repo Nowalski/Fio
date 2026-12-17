@@ -37,6 +37,8 @@ mod episode_folder;
 mod intro_match;
 #[cfg(windows)]
 mod intro_pcm;
+#[cfg(windows)]
+mod letterbox;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod media;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -61,6 +63,8 @@ mod shell;
 mod source_pq;
 #[cfg(windows)]
 mod startup;
+#[cfg(windows)]
+mod subtitle_cues;
 #[cfg(windows)]
 mod update;
 #[cfg(windows)]

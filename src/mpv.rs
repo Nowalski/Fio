@@ -443,6 +443,54 @@ impl Player {
         }
         Ok((w as i32, h as i32, out))
     }
+    /// Measure black bars in the decoded picture currently shown. The grab
+    /// already includes rotation; the geometry lets the caller map it back.
+    #[cfg(windows)]
+    pub fn letterbox_frame(&self) -> Result<crate::letterbox::Measured, &'static str> {
+        if !self.get("video-crop").is_empty() {
+            return Err("Reset the crop to measure the full frame again.");
+        }
+        let size = |key| {
+            self.number(key)
+                .filter(|v| (1.0..=65_536.).contains(v))
+                .map(|v| v as u32)
+        };
+        let geometry = crate::letterbox::Geometry {
+            source_w: size("width").ok_or("No decoded picture to measure yet.")?,
+            source_h: size("height").ok_or("No decoded picture to measure yet.")?,
+            display_w: size("dwidth").ok_or("No decoded picture to measure yet.")?,
+            display_h: size("dheight").ok_or("No decoded picture to measure yet.")?,
+            rotation: self.number("video-params/rotate").unwrap_or_default() as i64,
+        };
+        if geometry.rotation.rem_euclid(360) != 0 {
+            return Err("Crop is available only for unrotated video.");
+        }
+        let mut result: Node = unsafe { std::mem::zeroed() };
+        self.command_inner(&["screenshot-raw", "video", "bgr0"], Some(&mut result))
+            .map_err(|_| "Couldn't read the current frame. Try again after it appears.")?;
+        let result = OwnedNode(&self.api, result);
+        let node = &result.1;
+        let field = |key| usize::try_from(node.item(key)?.integer()?).ok();
+        let unreadable = "The current frame has an unexpected format.";
+        let (w, h, stride) = (
+            field("w").ok_or(unreadable)?,
+            field("h").ok_or(unreadable)?,
+            field("stride").ok_or(unreadable)?,
+        );
+        if node.item("format").and_then(Node::as_str) != Some("bgr0")
+            || w.checked_mul(h)
+                .is_none_or(|n| n > crate::letterbox::MAX_PIXELS)
+            || !(w * 4..=w * 4 + 4096).contains(&stride)
+        {
+            return Err(unreadable);
+        }
+        let data = node
+            .item("data")
+            .and_then(|d| d.preview_bytes(stride.checked_mul(h)?))
+            .ok_or(unreadable)?;
+        let profile = crate::letterbox::Profile::measure(data, w, h, stride).ok_or(unreadable)?;
+        Ok(crate::letterbox::Measured { profile, geometry })
+    }
     #[cfg(windows)]
     pub fn with_pq_picture<T>(
         &self,

@@ -111,6 +111,12 @@ impl App {
                     false,
                 ),
                 self.pin_menu_item(),
+                (
+                    SLEEP_MENU,
+                    "Sleep timer  ›\tZ".into(),
+                    true,
+                    self.sleep.armed(),
+                ),
                 normal(QUEUE, "Play queue\tQ"),
                 separator(),
                 normal(OPEN, "Open media…\tCtrl+O"),
@@ -199,6 +205,12 @@ impl App {
                 }
                 items.extend([
                     separator(),
+                    (
+                        SUB_SEARCH,
+                        "Search subtitle lines…\tCtrl+F".into(),
+                        self.info.motion_video(),
+                        self.drawer == Drawer::Transcript,
+                    ),
                     normal(CAPTIONS_WINDOW, "Appearance: size, position and color…"),
                     enabled(CAPTION_TUNING, "Subtitle timing"),
                     enabled(DUAL_MENU, "Second subtitle (top)"),
@@ -307,6 +319,12 @@ impl App {
                         "Matte framing…\tX".into(),
                         enabled,
                         self.effective_shape() != Original,
+                    ),
+                    (
+                        CROP_WINDOW,
+                        "Crop black bars…\tC".into(),
+                        self.crop_available(),
+                        self.crop_applied(),
                     ),
                 ]);
                 result
@@ -527,6 +545,12 @@ impl App {
                     self.loaded && !self.info.still,
                     false,
                 ),
+                (
+                    SLEEP_MENU,
+                    "Sleep timer  ›\tZ".into(),
+                    true,
+                    self.sleep.armed(),
+                ),
                 separator(),
                 (
                     ASPECT_MENU,
@@ -668,6 +692,7 @@ impl App {
                 }
                 items
             }
+            SLEEP_MENU => self.sleep_menu(),
             _ => Vec::new(),
         }
     }
@@ -1114,7 +1139,26 @@ impl App {
                 }
                 SUB | SPEED | AUDIO | MORE | RECENT | CHAPTERS | DUAL_MENU | TIMELINE_MENU
                 | MEDIA_MENU | PLAYBACK_MENU | REVIEW_MENU | QUEUE_ORDER_MENU | CAPTION_TUNING
-                | AUDIO_SYNC_MENU | BOOKMARKS_MENU | SCENE_MENU | ASPECT_MENU => self.popup(id),
+                | AUDIO_SYNC_MENU | BOOKMARKS_MENU | SCENE_MENU | ASPECT_MENU | SLEEP_MENU => {
+                    self.popup(id)
+                }
+                SLEEP_OFF | SLEEP_END | SLEEP_EXTEND | SLEEP_BADGE => self.sleep_action(id),
+                _ if (SLEEP_PRESET..SLEEP_PRESET + sleep::PRESETS.len()).contains(&id) => {
+                    self.sleep_action(id)
+                }
+                SUB_SEARCH if self.loaded && self.info.motion_video() => {
+                    self.toggle(Drawer::Transcript)
+                }
+                CUE_GO => self.cue_play_selected(),
+                CUE_LOAD if self.loaded => {
+                    PostMessageW(self.hwnd, PICK, ADD_CAPTION, 0);
+                }
+                CROP_WINDOW if self.crop_available() || self.crop_applied() => {
+                    self.toggle(Drawer::Crop)
+                }
+                CROP_DETECT => self.crop_detect(),
+                CROP_APPLY => self.crop_apply(),
+                CROP_RESET => self.crop_reset(true),
                 BOOKMARK_ADD => self.bookmark_now(self.state.position),
                 SCENE_EDITOR => self.scene_begin(),
                 INTRO_MARK => {
@@ -1375,7 +1419,12 @@ impl App {
                         (self.state.rotation + 90) % 360
                     };
                     self.state.rotation = angle;
+                    // Withdraw an unrotated crop before the picture turns.
+                    self.crop_sync();
                     self.set("video-rotate", &angle.to_string());
+                    if self.drawer == Drawer::Crop {
+                        self.layout_tool();
+                    }
                     self.notify(if id == RESET_ROTATION {
                         "Picture rotation reset"
                     } else {
@@ -1439,6 +1488,7 @@ impl App {
                     } else {
                         "Repeat file off"
                     });
+                    self.sleep_repeat_changed();
                 }
                 MARK_A => self.timeline_loop_start(self.state.position),
                 MARK_B => self.timeline_loop_end(self.state.position),

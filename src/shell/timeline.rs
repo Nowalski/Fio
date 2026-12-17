@@ -336,6 +336,22 @@ impl App {
             _ => self.action(id),
         }
     }
+    /// Everything a playback tick can change in the transport: the playhead
+    /// pixel and the displayed elapsed/remaining seconds. Ticks that leave
+    /// this unchanged need no repaint (about 14 per second while playing).
+    pub(super) fn transport_key(&self) -> [i64; 4] {
+        let (x, _, len) = self.timeline();
+        let (t, d) = (self.state.position, self.state.duration);
+        let f = self.time_view.fraction(t, d);
+        let playhead = if self.timeline_enabled() && (-0.00000001..=1.00000001).contains(&f) {
+            i64::from(x) + (f64::from(len) * f.clamp(0., 1.)).round() as i64
+        } else {
+            i64::MIN
+        };
+        let shown = |s: f64| (s.max(0.) * 1000.).round() as i64 / 1000;
+        [playhead, shown(t), shown(d - t), (d * 1000.).round() as i64]
+    }
+
     pub(super) fn paint_timeline(&self, p: &Canvas, (x, y, len): (i32, i32, i32), width: i32) {
         if len < 20 {
             return;

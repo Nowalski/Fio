@@ -440,19 +440,23 @@ impl Desktop {
                     let _ = self.player.set("video-aspect-override", "-1");
                     let _ = self.player.set("video-rotate", "0");
                     let _ = self.player.set("speed", "1");
-                    self.apply_subs()?;
-                    self.player
-                        .set("loop-file", if self.repeat { "inf" } else { "no" })?;
+                    // A rejected option must not close the player or drop
+                    // the rest of this event batch.
+                    if let Err(e) = self.apply_subs().and_then(|()| {
+                        self.player
+                            .set("loop-file", if self.repeat { "inf" } else { "no" })
+                    }) {
+                        self.toast(&e);
+                    }
                     self.ui.show("splash", false);
                     self.tick();
                     REDRAW.store(true, Ordering::Release);
                 }
-                22 | 25 if self.loaded && self.target == self.playback => {
-                    if e.id == 25 {
-                        refresh = true;
-                    } else {
-                        REDRAW.store(true, Ordering::Release);
-                    }
+                // Observed track-list/chapter-list changes (for example a
+                // subtitle added after load) and a coalesced event queue.
+                22 | 24 if self.loaded && self.target == self.playback => {
+                    refresh = true;
+                    REDRAW.store(true, Ordering::Release);
                 }
                 _ => (),
             }
@@ -506,7 +510,12 @@ impl Desktop {
         if chapters.is_empty() {
             chapters.push("No chapters in this file".into());
         }
-        self.ui.choices("chapters", &chapters, Some(0));
+        let chapter = self
+            .ui
+            .selection("chapters")
+            .filter(|&i| i < chapters.len())
+            .unwrap_or(0);
+        self.ui.choices("chapters", &chapters, Some(chapter));
         self.update_marks();
         self.availability();
     }
@@ -516,10 +525,17 @@ impl Desktop {
             .iter()
             .map(|v| format!("{}.{:03}", clock(*v as f64 / 1000.), *v % 1000))
             .collect::<Vec<_>>();
+        // Keep the chosen row: Delete acts on the selection, and this list
+        // is rebuilt whenever the reported duration changes.
+        let chosen = self
+            .ui
+            .selection("bookmarks")
+            .filter(|&i| i < self.marks.len())
+            .unwrap_or(0);
         if labels.is_empty() {
             labels.push("No saved bookmarks".into());
         }
-        self.ui.choices("bookmarks", &labels, Some(0));
+        self.ui.choices("bookmarks", &labels, Some(chosen));
         self.ui.label(
             "scope",
             if self.private {

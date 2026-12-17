@@ -117,11 +117,16 @@ pub struct Track {
     pub selected: bool,
     pub secondary: bool,
     pub text_subtitle: bool,
+    /// Local sidecar file, for subtitle search. Never exported.
+    #[serde(skip)]
+    pub external: Option<PathBuf>,
 }
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Info {
     pub width: i64,
     pub height: i64,
+    /// Total clockwise picture rotation: container metadata plus the user's.
+    pub rotate: i64,
     pub fps: f64,
     pub video: String,
     pub audio: String,
@@ -238,6 +243,7 @@ fn inspect(p: &Player) -> Info {
     let mut info = Info {
         width: p.number("width").unwrap_or_default() as i64,
         height: p.number("height").unwrap_or_default() as i64,
+        rotate: p.number("video-params/rotate").unwrap_or_default() as i64,
         fps: p.number("container-fps").unwrap_or_default(),
         video: p.get("video-format"),
         audio: p.get("audio-codec-name"),
@@ -306,6 +312,10 @@ fn inspect(p: &Player) -> Info {
                             | "sami"
                             | "ttml"
                     ),
+                external: (kind == "sub" && flagged("external"))
+                    .then(|| value("external-filename"))
+                    .filter(|f| !f.is_empty())
+                    .map(PathBuf::from),
             };
             if kind == "audio" {
                 info.audio_tracks.push(track)
@@ -384,6 +394,7 @@ pub enum Command {
     DecodeMode(u64, bool),
     Picture(crate::picture::Recipe),
     Sample(u64, crate::scopes::Request),
+    Letterbox(u64),
     Shot(PathBuf, bool),
     Quit,
     Wake,
@@ -402,6 +413,7 @@ pub enum Notice {
     LiveDecode(u64, crate::playback_stats::Sample),
     DecodeMode(u64, bool, bool),
     AudioReconnected(u64, ReconnectResult),
+    Letterbox(u64, Result<crate::letterbox::Measured, &'static str>),
     Problem(String),
     Closed,
 }
@@ -452,23 +464,23 @@ impl Engine {
                     ));
                     // No loadfile until the render thread has created its context.
                     let mut buffered = vec![];
-                    loop {
+                    let adapter = loop {
                         match commands
                             .recv_timeout(Duration::from_secs(10))
                             .map_err(|_| "D3D11 timed out")?
                         {
-                            Command::Render(Feedback::Ready(s)) => {
-                                ui(Notice::Ready(s));
-                                break;
-                            }
+                            Command::Render(Feedback::Ready(s)) => break s,
                             Command::Render(Feedback::Error(e)) => return Err(e),
                             Command::Quit => return Ok(()),
                             op => buffered.push(op),
                         }
-                    }
+                    };
+                    // Requeue held commands before announcing readiness, so
+                    // a command sent in reply to Ready can't overtake them.
                     for op in buffered {
                         let _ = wake.send(op);
                     }
+                    ui(Notice::Ready(adapter));
                 } else {
                     ui(Notice::Ready("Native • gpu-next".into()));
                 }
@@ -616,6 +628,7 @@ fn drive(
     let mut samples = crate::playback_stats::PlaybackStats::default();
     let indexed_enabled = std::env::var_os("FIO_REFERENCE_SEEKS").is_none();
     let mut todo = Vec::with_capacity(8);
+    let mut inspected = None::<Info>;
     loop {
         let timeout = if let Some(at) = primed_at {
             Duration::from_millis(180).saturating_sub(at.elapsed())
@@ -652,6 +665,7 @@ fn drive(
             let status = match op {
                 Command::Quit => return Ok(()),
                 Command::Stop => {
+                    inspected = None;
                     reconnect = None;
                     samples.reset();
                     current = None;
@@ -670,6 +684,7 @@ fn drive(
                     p.command(&["stop"])
                 }
                 Command::Open(tag, source, pause, resume) => {
+                    inspected = None;
                     reconnect = None;
                     samples.reset();
                     crate::startup::mark("engine_open_begin");
@@ -679,7 +694,9 @@ fn drive(
                     }
                     // On the first file there is no playback state to reset.
                     // This bypasses ten synchronous libmpv calls on process startup.
-                    update_backoff(p, &mut seek_offset, 0.)?;
+                    // A rejected reset must not end the playback owner: that
+                    // would leave the player unusable until Fio restarts.
+                    let _ = update_backoff(p, &mut seek_offset, 0.);
                     if ever_opened {
                         for (k, v) in [
                             ("ab-loop-a", "no"),
@@ -692,9 +709,10 @@ fn drive(
                             ("sub-delay", "0"),
                             ("audio-delay", "0"),
                             ("video-rotate", "0"),
+                            ("video-crop", ""),
                             ("deinterlace", "no"),
                         ] {
-                            p.set(k, v)?;
+                            let _ = p.set(k, v);
                         }
                     }
                     loaded = false;
@@ -832,9 +850,15 @@ fn drive(
                 }
                 Command::Picture(next) => {
                     let is_local = matches!(current, Some(crate::media::Source::File(_)));
+                    // Reuse the last inspection: a brightness drag would
+                    // otherwise copy every track and chapter per step. Any
+                    // later metadata change re-checks availability below.
+                    let facts = match &inspected {
+                        Some(facts) => std::borrow::Cow::Borrowed(facts),
+                        None => std::borrow::Cow::Owned(inspect(p)),
+                    };
                     let supported = presenter.is_none()
-                        && crate::picture::availability(&inspect(p), loaded, false, !is_local)
-                            .is_ok();
+                        && crate::picture::availability(&facts, loaded, false, !is_local).is_ok();
                     match crate::picture::apply(p, picture, next, supported) {
                         Ok(v) => picture = v,
                         Err(e) => {
@@ -883,16 +907,29 @@ fn drive(
                     reply.submit(ready.then_some(p));
                     Ok(())
                 }
+                Command::Letterbox(tag) => {
+                    if tag == open_tag {
+                        let ready = loaded && !priming && review_target.is_none();
+                        ui(Notice::Letterbox(
+                            tag,
+                            if ready {
+                                p.letterbox_frame()
+                            } else {
+                                Err("Wait for the picture to settle, then try again.")
+                            },
+                        ));
+                    }
+                    Ok(())
+                }
                 Command::Shot(dest, gpu) => {
                     if let Some(r) = presenter.filter(|_| gpu) {
                         r.grab(dest);
                         Ok(())
                     } else {
-                        let s = p.command(&[
-                            "screenshot-to-file",
-                            dest.to_str().ok_or("Invalid capture path")?,
-                            "video",
-                        ]);
+                        let s = match dest.to_str() {
+                            Some(path) => p.command(&["screenshot-to-file", path, "video"]),
+                            None => Err("Invalid capture path".into()),
+                        };
                         if s.is_ok() {
                             ui(Notice::Shot(dest));
                         }
@@ -1018,6 +1055,7 @@ fn drive(
                 let _ = crate::picture::apply(p, picture, Default::default(), true);
                 picture = Default::default();
             }
+            inspected = Some(facts.clone());
             ui(Notice::Info(Box::new(facts)));
         }
         if watch_decode
@@ -1062,7 +1100,9 @@ fn drive(
                         // Play immediately after an exact seek (e.g. looping)
                         // stops paused-frame verification, not the whole index.
                         Some(SeekPending::Indexed { .. }) if !state.paused => {
-                            update_backoff(p, &mut seek_offset, 0.)?;
+                            if let Err(e) = update_backoff(p, &mut seek_offset, 0.) {
+                                ui(Notice::Problem(e));
+                            }
                         }
                         Some(SeekPending::Indexed {
                             requested,

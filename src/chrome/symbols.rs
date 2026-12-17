@@ -38,7 +38,10 @@ impl Button<'_> {
             | PAIR_VIEW
             | SOUND_RESET
             | SOUND_MUTE
-            | FRAME_FROM_PICTURE..=LAST_BUTTON => PANEL,
+            | FRAME_FROM_PICTURE..=LAST_BUTTON
+            | CUE_GO
+            | CUE_LOAD
+            | CROP_DETECT..=CROP_RESET => PANEL,
             _ => BG,
         }
     }
@@ -106,6 +109,8 @@ impl Button<'_> {
                 | PAIR_PLAY
                 | QUEUE_PLAY_NEXT
                 | SCENE_SAVE_MARKER
+                | CUE_GO
+                | CROP_APPLY
         );
         let secondary = matches!(
             id,
@@ -143,6 +148,7 @@ impl Button<'_> {
                     | SCENE_REMOVE_MARKER | SCENE_IMPORT_BUTTON | SCENE_EXPORT_BUTTON | SCOPE_QUAD..=SCOPE_HIST
                     | DECODE_GPU | DECODE_CPU | DECODE_OVERLAY | HDR_MEASURE
                     | SCENE_REVERT_DRAFT | SCENE_PREVIEW_START | SCENE_TARGET_NOW | SCENE_PREVIEW_TARGET
+                    | CUE_LOAD | CROP_DETECT | CROP_RESET | SLEEP_BADGE
         );
         let (bg, fg) = if disabled {
             (if secondary || primary { 0x1a222e } else { base }, 0x69798f)
@@ -584,6 +590,15 @@ impl Button<'_> {
                 p.label([13, 0, w - 72, h], title, 15, 600, ACCENT, LEFT);
                 p.mono([w - 63, 0, 50, h], at, 12, MUTED, RIGHT);
             }
+            return;
+        }
+        if self.id == SLEEP_BADGE {
+            // "Cancel sleep timer · pauses in 42 min": the full sentence is
+            // the accessible name; the face shows the countdown and a cross.
+            let detail = caption.split_once(" · ").map_or(caption, |(_, d)| d);
+            p.mono([11, 0, 44, h], "SLEEP", 10, ACCENT, LEFT);
+            p.label([54, 0, w - 54 - 26, h], detail, 13, 600, fg, LEFT);
+            p.label([w - 26, 0, 16, h], "✕", 12, 600, MUTED, CENTER);
             return;
         }
         if self.id == CLOCK {

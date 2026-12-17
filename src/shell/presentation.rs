@@ -178,6 +178,7 @@ impl App {
             self.set("video-aspect-override", value.mpv_value());
             self.aspect_sent = value;
         }
+        self.crop_sync();
     }
     pub(super) fn set_aspect(&mut self, selected: Shape) {
         if !self.available_aspect() {
