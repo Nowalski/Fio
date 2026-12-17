@@ -301,7 +301,7 @@ impl Desktop {
         self.ui.show("seek", true);
         self.ui.show("rejoin", false);
         self.ui.label("kicker", "F I O    /    P L A Y E R");
-        self.ui.label("headline", "Windows + Linux AI-powered Media Editor");
+        self.ui.label("headline", "Windows + Linux Media Player");
         self.ui.label("byline", "Drop media here or choose a file.");
         self.ui.label("position", "00:00");
         self.ui.label("duration", "00:00");
