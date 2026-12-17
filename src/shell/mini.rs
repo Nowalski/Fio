@@ -2,11 +2,12 @@
 //! The queue, engine, position, loop and metadata survive every layout change.
 use super::*;
 
-pub(super) const PREF_ROWS: [(usize, &str); 7] = [
+pub(super) const PREF_ROWS: [(usize, &str); 8] = [
     (PREF_COMPACT, "Compact audio window"),
     (PREF_DARK, "Dark menus"),
     (PREF_NEXT, "Play next automatically"),
     (PREF_HW, "Hardware decoding"),
+    (PREF_AUTO_INTRO, "Find intros automatically"),
     (PREF_HISTORY, "Remember recent files"),
     (PREF_RESUME, "Resume from saved time"),
     (PREF_CLEAR, "Clear recent files"),
@@ -99,6 +100,7 @@ impl App {
             PREF_DARK => self.settings.dark_menus = !self.settings.dark_menus,
             PREF_NEXT => self.settings.auto_next = !self.settings.auto_next,
             PREF_HW => self.settings.hardware = !self.settings.hardware,
+            PREF_AUTO_INTRO if !self.private => self.toggle_automatic_intro(),
             PREF_HISTORY if !self.private => {
                 self.settings.history = !self.settings.history;
                 if !self.settings.history {
@@ -141,6 +143,7 @@ impl App {
             ABOUT_LICENSE => self.legal_tab == legal::Tab::Fio,
             ABOUT_NOTICES => self.legal_tab == legal::Tab::Notices,
             PREF_HW => self.settings.hardware,
+            PREF_AUTO_INTRO => self.settings.automatic_intros && !self.private,
             PREF_HISTORY => self.settings.history,
             PREF_RESUME => self.settings.history && self.settings.resume,
             FRAME_ORIGINAL => self.effective_shape() == presentation::Shape::Original,

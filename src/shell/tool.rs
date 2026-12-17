@@ -181,6 +181,7 @@ impl Drawer {
                 PREF_DARK,
                 PREF_NEXT,
                 PREF_HW,
+                PREF_AUTO_INTRO,
                 PREF_HISTORY,
                 PREF_RESUME,
                 PREF_CLEAR,
@@ -281,7 +282,7 @@ impl Drawer {
 pub(super) fn is_control(id: usize) -> bool {
     matches!(
         id,
-        CLOSE | ADD..=DETAILS | COPY | PREF_COMPACT..=PREF_CLEAR | PREF_RESUME
+        CLOSE | ADD..=DETAILS | COPY | PREF_COMPACT..=PREF_CLEAR | PREF_RESUME | PREF_AUTO_INTRO
         | OPEN_SAVED | SAVE_SAVED | CONNECT_STREAM
         | UPDATE_CHECK_BUTTON..=QUEUE_PLAY_SELECTED | CAPTIONS_RESET | CAPTION_COLOR_CHOICE..=SCOPE_HIST | SEARCH..=LAST_TOOL_CONTROL
     )
@@ -405,25 +406,17 @@ struct PrefGeometry {
 }
 
 fn prefs_geometry(h: i32) -> PrefGeometry {
-    let row = if h >= 495 {
-        42
-    } else if h >= 454 {
-        35
-    } else {
-        28
-    };
-    let start = if h >= 520 {
-        112
-    } else if row == 42 {
-        87
-    } else {
-        79
-    };
-    let gap = if row == 42 { 116 } else { 78 + (row - 28) * 3 };
+    let start = if h >= 520 { 112 } else { 79 };
+    let footer = if h >= 495 { h - 61 } else { h - 57 };
+    // Seven switches: 2 Window, 3 Playback, 2 History. Keep footer free
+    // across both the minimum and full-size tool height.
+    let row = ((footer - start - 90) / 7).clamp(24, 39);
+    let playback = start + 19 + 2 * (row + 3) + 5;
+    let history = playback + 19 + 3 * (row + 3) + 5;
     PrefGeometry {
-        groups: [start, start + gap, start + gap * 2],
+        groups: [start, playback, history],
         row,
-        footer: if h >= 495 { h - 67 } else { h - 39 },
+        footer,
     }
 }
 
@@ -1259,15 +1252,19 @@ impl App {
                         put(
                             *id,
                             x,
-                            if i == 6 {
-                                prefs.footer
-                            } else {
-                                prefs.groups[i / 2] + 19 + (i as i32 % 2) * (prefs.row + 3)
+                            match i {
+                                0..=1 => prefs.groups[0] + 19 + i as i32 * (prefs.row + 3),
+                                2..=4 => prefs.groups[1] + 19 + (i as i32 - 2) * (prefs.row + 3),
+                                5..=6 => prefs.groups[2] + 19 + (i as i32 - 5) * (prefs.row + 3),
+                                _ => prefs.footer,
                             },
-                            if i == 6 { (a - 8) / 2 } else { a },
-                            if i == 6 { 30 } else { prefs.row },
+                            if i == 7 { (a - 8) / 2 } else { a },
+                            if i == 7 { 30 } else { prefs.row },
                             (!self.private
-                                || !matches!(*id, PREF_HISTORY | PREF_RESUME | PREF_CLEAR))
+                                || !matches!(
+                                    *id,
+                                    PREF_HISTORY | PREF_RESUME | PREF_CLEAR | PREF_AUTO_INTRO
+                                ))
                                 && (*id != PREF_RESUME || self.settings.history)
                                 && (*id != PREF_CLEAR || !self.settings.recent.is_empty()),
                         );
@@ -1964,7 +1961,7 @@ impl App {
                     p.label([x + 9, 76, a - 97, 28], message, 13, 450, TEXT, LEFT);
                     p.mono([x + a - 86, 76, 77, 28], badge, 11, ACCENT, RIGHT);
                 }
-                if h >= 495 {
+                if h >= 495 && self.toast.is_none() {
                     text(prefs.footer + 34, "Esc closes Preferences.");
                 }
             }
@@ -2765,6 +2762,17 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preferences_fit_seven_switches_and_the_status_line() {
+        for h in 399..=720 {
+            let p = prefs_geometry(h);
+            assert!(p.groups[0] + 19 + 2 * (p.row + 3) < p.groups[1]);
+            assert!(p.groups[1] + 19 + 3 * (p.row + 3) < p.groups[2]);
+            assert!(p.groups[2] + 19 + 2 * (p.row + 3) <= p.footer);
+            assert!(p.footer + 30 < h - 23);
+        }
+    }
 
     #[test]
     fn scene_editor_shrinks_marker_list_before_overlapping_footer() {

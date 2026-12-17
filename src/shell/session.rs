@@ -595,6 +595,7 @@ impl App {
             return;
         }
         self.update_scene_cue();
+        self.maybe_find_intro();
         if self.decode.overlay {
             self.sync_decode_view();
         }

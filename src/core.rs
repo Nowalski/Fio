@@ -269,6 +269,7 @@ pub struct Settings {
     pub compact_audio: bool,
     pub dark_menus: bool,
     pub timeline_previews: bool,
+    pub automatic_intros: bool,
     pub captions: Captions,
     #[serde(deserialize_with = "crate::update::deserialize_channel")]
     pub update_channel: crate::update::Channel,
@@ -291,6 +292,7 @@ struct Preferences {
     compact_audio: bool,
     dark_menus: bool,
     timeline_previews: bool,
+    automatic_intros: bool,
     captions: Captions,
     update_channel: crate::update::Channel,
 }
@@ -306,6 +308,7 @@ impl Default for Settings {
             compact_audio: true,
             dark_menus: true,
             timeline_previews: true,
+            automatic_intros: true,
             captions: Captions::default(),
             update_channel: crate::update::Channel::Stable,
             history_epoch: 0,
@@ -343,6 +346,7 @@ impl Settings {
             compact_audio: self.compact_audio,
             dark_menus: self.dark_menus,
             timeline_previews: self.timeline_previews,
+            automatic_intros: self.automatic_intros,
             captions: self.captions,
             update_channel: self.update_channel,
         }
@@ -435,6 +439,7 @@ impl Settings {
             compact_audio,
             dark_menus,
             timeline_previews,
+            automatic_intros,
             update_channel
         );
         if self.captions.size != baseline.captions.size {
@@ -697,6 +702,7 @@ mod tests {
         .unwrap();
         assert!(s.resume && s.compact_audio && s.dark_menus && !s.history && !s.auto_next);
         assert_eq!(s.volume, 42.);
+        assert!(s.automatic_intros);
     }
     #[test]
     fn older_window_does_not_restore_history_or_override_other_preferences() {
@@ -713,6 +719,8 @@ mod tests {
         let mut b = Settings::load_from(Some(&path));
         b.remember(&other, 15., 60.);
         a.timeline_previews = false;
+        assert!(a.automatic_intros);
+        a.automatic_intros = false;
         a.clear_recent();
         a.write_to(&path).unwrap();
         b.dark_menus = false;
@@ -723,6 +731,7 @@ mod tests {
         let mut merged = Settings::load_from(Some(&path));
         assert!(merged.recent.is_empty() && merged.history);
         assert!(!merged.dark_menus && !merged.timeline_previews);
+        assert!(!merged.automatic_intros);
         merged.remember(&fresh, 30., 60.);
         merged.write_to(&path).unwrap();
         assert_eq!(Settings::load_from(Some(&path)).recent[0].path, fresh);

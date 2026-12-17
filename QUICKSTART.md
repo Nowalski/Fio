@@ -58,7 +58,8 @@ The volume slider shows its percentage and goes directly from 0–150%. Past the
 
 ## Intros, bookmarks and scene markers
 
-- If a video has a chapter named **Intro** or **Opening credits** with a known end, Fio offers **Skip intro** while it plays. It does not fingerprint episode audio or invent chapters in unmarked files.
+- With a clearly labeled, bounded intro chapter, Fio offers **Skip intro** while that part plays.
+- On Windows, **Preferences → Playback → Find intros automatically** is on by default. When you open a local episode named like `Show S01E09.mkv`, Fio can compare a short audio prefix with other episodes from the same season in that folder. It does not play or queue sibling files, modify them, upload audio, save fingerprints, or run in Private Mode. A suggestion appears under **Chapters (Ctrl+J) → Review suggested intro…**; Fio will not save a marker or jump without your action. You can turn automatic discovery off and still use the one-time **Find intro using episodes in this folder…** command or **Mark intro manually…**.
 - **Ctrl+B** bookmarks the current time. Use **Ctrl+K** to jump or remove. On the timeline, **Bookmark this time** saves the selected timestamp, not just the playhead. Bookmarks are local and tied to the file; moving or replacing it can make earlier marks unavailable. Private mode does not read or save them.
 - Right-click a local video and choose **Scene markers → Edit scene markers**. Set the start and end, name the scene, and choose **Warning**, **Intro**, or **Manual jump**. The **Start now** and **End now** buttons copy the current playback time.
 - A manual jump shows a button that travels to a timestamp you choose. It never acts by itself, opens a site, runs code or opens any file. Warnings stay off until you choose **Warn and let me skip** or **Skip marked scenes automatically**. Unmarked scenes aren't inspected or filtered.

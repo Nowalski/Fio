@@ -27,12 +27,14 @@ struct Guess {
 }
 struct Worker {
     source: u64,
+    automatic: bool,
     cancel: Arc<AtomicBool>,
     done: mpsc::Receiver<Result<Option<Guess>, &'static str>>,
 }
 
 #[derive(Default)]
 pub(super) struct IntroScan {
+    attempted: Option<u64>,
     worker: Option<Worker>,
     result: Option<Guess>,
     note: Option<&'static str>,
@@ -129,7 +131,47 @@ impl App {
         }
     }
 
+    pub(super) fn toggle_automatic_intro(&mut self) {
+        self.settings.automatic_intros = !self.settings.automatic_intros;
+        if self.settings.automatic_intros {
+            self.intro_scan.attempted = None;
+            self.maybe_find_intro();
+        } else {
+            self.cancel_intro_scan(false);
+        }
+    }
+
+    pub(super) fn maybe_find_intro(&mut self) {
+        // READY normally consumes the result. This also recovers from a
+        // lost/re-entrant notification when normal playback state arrives.
+        self.intro_ready();
+        if !self.settings.automatic_intros
+            || self.intro_scan.attempted == Some(self.source_generation)
+            || self.intro_scan.worker.is_some()
+            || !self.intro_context()
+            || self.state.seeking
+            || !self.state.duration.is_finite()
+            || self.state.duration * 1000. < intro_match::MIN_RUNTIME_MS as f64
+        {
+            return;
+        }
+        // Attempt at most once per open, including non-matching files and
+        // explicit markers. No repeated folder or marker checks on state ticks.
+        self.intro_scan.attempted = Some(self.source_generation);
+        if self
+            .queue
+            .playing()
+            .is_some_and(episode_folder::has_episode_name)
+        {
+            self.start_intro_scan(true);
+        }
+    }
+
     pub(super) fn find_intro(&mut self) {
+        self.start_intro_scan(false);
+    }
+
+    fn start_intro_scan(&mut self, automatic: bool) {
         if !self.intro_context() || self.intro_scan.worker.is_some() || self.explicit_intro() {
             return;
         }
@@ -145,6 +187,7 @@ impl App {
         }
         let duration = self.state.duration;
         let source = self.source_generation;
+        self.intro_scan.attempted = Some(source);
         let owner = self.hwnd as usize;
         let cancel = Arc::new(AtomicBool::new(false));
         let aborted = cancel.clone();
@@ -166,15 +209,20 @@ impl App {
             self.intro_scan.note = Some("Comparing the beginning of nearby episodes locally…");
             self.intro_scan.worker = Some(Worker {
                 source,
+                automatic,
                 cancel,
                 done,
             });
-            self.notify(
-                "Comparing audio from this folder. Other episodes won't play or enter the queue.",
-            );
+            if !automatic {
+                self.notify(
+                    "Comparing audio from this folder. Other episodes won't play or enter the queue.",
+                );
+            }
         } else {
             self.intro_scan.note = Some("Couldn't start an intro scan.");
-            self.notify("Couldn't start an intro scan.");
+            if !automatic {
+                self.notify("Couldn't start an intro scan.");
+            }
         }
     }
 
@@ -189,6 +237,7 @@ impl App {
         };
         let valid =
             worker.source == self.source_generation && !worker.cancel.load(Ordering::Acquire);
+        let automatic = worker.automatic;
         self.intro_scan.worker = None;
         if !valid {
             return;
@@ -209,11 +258,15 @@ impl App {
             }
             Ok(None) => {
                 self.intro_scan.note = Some("No clear repeating intro found.");
-                self.notify("No clear repeating intro found. You can still mark one manually.");
+                if !automatic {
+                    self.notify("No clear repeating intro found. You can still mark one manually.");
+                }
             }
             Err(message) => {
                 self.intro_scan.note = Some(message);
-                self.notify(message);
+                if !automatic {
+                    self.notify(message);
+                }
             }
         }
     }

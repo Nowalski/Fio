@@ -136,6 +136,7 @@ pub const DECODE_CPU: usize = 221;
 pub const DECODE_OVERLAY: usize = 222;
 pub const HDR_MEASURE: usize = 223;
 pub const SOUND_RECONNECT: usize = 224;
+pub const PREF_AUTO_INTRO: usize = 225;
 pub const SCENE_REVERT_DRAFT: usize = 230;
 pub const SCENE_PREVIEW_START: usize = 231;
 pub const SCENE_TARGET_NOW: usize = 232;
@@ -205,6 +206,7 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (SOUND_RESET, "Reset to 100%"),
     (SOUND_MUTE, "Mute"),
     (SOUND_RECONNECT, "Reconnect audio output"),
+    (PREF_AUTO_INTRO, "Find intros automatically"),
     (FRAME_FROM_PICTURE, "Matte framing"),
     (FRAME_ORIGINAL, "Original (fit to window)"),
     (FRAME_CLASSIC, "Classic · 4:3"),
