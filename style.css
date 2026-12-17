@@ -65,3 +65,8 @@ footer{border-top:1px solid var(--line)}
 @media(max-width:780px){.hero-inner,.feature,.measurement{grid-template-columns:minmax(0,1fr)}.hero-inner{padding-block:2rem 1.7rem;gap:1.35rem}.hero-copy h1{margin:.65rem 0 .9rem}.hero .actions{margin-top:1rem}.platform{margin-top:.72rem}.hero-still{max-width:38rem}.measurement figure{grid-row:2;margin-inline:0;max-width:23rem}.download-row .actions{justify-content:start}.download-row{grid-template-columns:1fr}}
 @media(max-width:460px){.nav .source{display:none}.nav{min-height:3.45rem}.lines div{grid-template-columns:1fr;gap:.35rem}figcaption{font-size:.59rem;letter-spacing:.055em}.button{font-size:.86rem}}
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*,*::before,*::after{transition:none!important}}
+.signals{margin-top:1.25rem;max-width:49ch;border-top:1px solid var(--line)}
+.signals div{padding:.75rem 0;border-bottom:1px solid var(--line)}
+.signals dt{font-weight:700;color:var(--ink);margin-bottom:.22rem}
+.signals dd{line-height:1.55;color:var(--mute)}
+@media(max-width:460px){.tools,.viewing,.download{padding-block:3rem}.foot{display:grid;grid-template-columns:1fr 1fr}.foot p{margin:0;text-align:right}.foot>a:nth-last-child(1){justify-self:end}}
