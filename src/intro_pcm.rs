@@ -28,12 +28,12 @@ mod pipe;
 use pipe::{Pipe, local_format};
 
 pub(crate) const SAMPLE_RATE: usize = 8_000;
-pub(crate) const MAX_DECODE_MS: u64 = 240_000;
+pub(crate) const MAX_DECODE_MS: u64 = 600_000;
 const MAX_MEDIA_MS: u64 = 24 * 60 * 60 * 1_000;
 const HEADER_SIZE: usize = 68;
 const MAX_PCM_BYTES: usize = MAX_DECODE_MS as usize * (SAMPLE_RATE / 1_000) * 2;
 const ALLOW_SAMPLE_DRIFT: usize = SAMPLE_RATE / 20; // 50 ms across resamplers.
-const DEADLINE: Duration = Duration::from_secs(25);
+const DEADLINE: Duration = Duration::from_secs(45);
 const PIPE_BUFFER: usize = 16 * 1024;
 
 #[derive(Default)]
@@ -361,7 +361,7 @@ mod tests {
         assert_eq!(limit_for_duration(89_999), Err(IntroPcmError::TooShort));
         assert_eq!(limit_for_duration(90_000), Ok(30_000));
         assert_eq!(limit_for_duration(120_000), Ok(48_000));
-        assert_eq!(limit_for_duration(3_600_000), Ok(240_000));
+        assert_eq!(limit_for_duration(3_600_000), Ok(600_000));
         assert_eq!(
             limit_for_duration(MAX_MEDIA_MS + 1),
             Err(IntroPcmError::MissingDuration)
