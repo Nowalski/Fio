@@ -108,7 +108,10 @@ impl App {
         }
     }
     pub(super) fn start_scopes(&mut self) {
-        self.scopes.worker = crate::scopes::Worker::start(self.hwnd as usize);
+        let window = self.hwnd as usize;
+        self.scopes.worker = crate::scopes::Worker::start(move || unsafe {
+            PostMessageW(window as _, crate::scopes::READY, 0, 0);
+        });
         self.scopes.interval = FASTEST;
         self.scope_tick();
     }

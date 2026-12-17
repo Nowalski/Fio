@@ -5,6 +5,8 @@ mod ffi;
 mod intro;
 mod model;
 mod render;
+#[cfg(target_os = "linux")]
+mod scopes;
 mod tools;
 mod ui;
 
@@ -68,6 +70,8 @@ struct Desktop {
     tools: tools::Tools,
     #[cfg(target_os = "linux")]
     introscan: intro::IntroState,
+    #[cfg(target_os = "linux")]
+    scopes: scopes::ScopeState,
 }
 fn api() -> Result<std::sync::Arc<Api>, String> {
     let api = Api::load()?;
@@ -175,6 +179,8 @@ pub fn run() -> Result<(), String> {
         tools: Default::default(),
         #[cfg(target_os = "linux")]
         introscan: Default::default(),
+        #[cfg(target_os = "linux")]
+        scopes: Default::default(),
     };
     app.sleep_choices();
     app.offsets_ui();
@@ -242,6 +248,8 @@ pub fn run() -> Result<(), String> {
         app.cue_poll();
         #[cfg(target_os = "linux")]
         app.intro_poll();
+        #[cfg(target_os = "linux")]
+        app.scopes_poll();
         if app.events()? {
             break;
         }
@@ -1070,6 +1078,11 @@ impl Desktop {
                     self.subpos = 100.;
                     self.apply_subs()?;
                     self.color_subs(Color::White)?;
+                }
+                #[cfg(target_os = "linux")]
+                "scopes" => {
+                    self.ui.dismiss();
+                    self.scopes_toggle();
                 }
                 #[cfg(target_os = "linux")]
                 "intro_find" => self.intro_find(),

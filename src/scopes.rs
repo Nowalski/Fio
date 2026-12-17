@@ -12,6 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(windows)]
 pub const READY: u32 = windows_sys::Win32::UI::WindowsAndMessaging::WM_APP + 46;
 
 /// Exactly one job can be in flight per active inspector. The playback
@@ -37,7 +38,9 @@ struct Spare {
     plots: Mutex<Option<[Vec<u32>; 4]>>,
 }
 impl Worker {
-    pub fn start(window: usize) -> Option<Self> {
+    /// `wake` runs on the plot worker after each result, to nudge the UI
+    /// thread (a window message on Windows, a GLib wakeup on Linux).
+    pub fn start(wake: impl Fn() + Send + 'static) -> Option<Self> {
         let (jobs, queue) = mpsc::sync_channel::<Option<Capture>>(1);
         let (ready, results) = mpsc::sync_channel(1);
         let active = Arc::new(AtomicBool::new(true));
@@ -58,14 +61,7 @@ impl Worker {
                     }
                     // No pointers in this message. A closed/reopened tool can
                     // only read results from its own current worker.
-                    unsafe {
-                        windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(
-                            window as _,
-                            READY,
-                            0,
-                            0,
-                        );
-                    }
+                    wake();
                 }
             })
             .ok()?;
@@ -225,9 +221,11 @@ impl Bounds {
         Some(())
     }
 
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn fits(&self, w: i32, h: i32) -> bool {
         self.width as i32 == w && self.height as i32 == h
     }
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn contains(&self, x: i32, y: i32) -> bool {
         (self.left as i32..self.right as i32).contains(&x)
             && (self.top as i32..self.bottom as i32).contains(&y)
@@ -261,6 +259,7 @@ pub struct Frame {
     pub started: Instant,
     pub capture_cost: Duration,
     pub at: f64,
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub bounds: Bounds,
     bytes: Vec<u8>,
     pub plots: [Vec<u32>; 4],
@@ -326,6 +325,31 @@ fn charts() -> [Vec<u32>; 4] {
 }
 
 impl Frame {
+    #[cfg(all(test, target_os = "linux"))]
+    pub fn for_test(plots: [Vec<u32>; 4]) -> Self {
+        Self {
+            started: Instant::now(),
+            capture_cost: Duration::ZERO,
+            at: 0.,
+            bounds: Bounds {
+                width: 2,
+                height: 2,
+                left: 0,
+                top: 0,
+                right: 2,
+                bottom: 2,
+            },
+            bytes: Vec::new(),
+            plots,
+            mean: 0,
+            peak: 0,
+            decoded_format: String::new(),
+            max_cll: None,
+            max_fall: None,
+            mastering_peak: None,
+        }
+    }
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn rgb(&self, x: i32, y: i32) -> Option<Rgb> {
         if !self.bounds.contains(x, y) {
             return None;
@@ -483,7 +507,7 @@ mod tests {
 
     #[test]
     fn dropping_inspector_before_a_queued_readback_prevents_the_copy() {
-        let worker = Worker::start(0).unwrap();
+        let worker = Worker::start(|| {}).unwrap();
         let request = worker.request();
         drop(worker);
         request.deliver(|| panic!("an abandoned request tried to read the GPU"));

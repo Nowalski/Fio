@@ -53,7 +53,7 @@ mod proof;
 mod release_version;
 #[cfg(windows)]
 mod render;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod scopes;
 #[cfg(windows)]
 mod seek_index;

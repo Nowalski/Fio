@@ -84,6 +84,7 @@ const CLICKS: &[&str] = &[
     "screenshot",
     "help",
     "jump_chapter",
+    "scopes",
     "intro_find",
     "intro_chapter",
     "intro_use",
@@ -223,6 +224,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         117 if ctrl => "stream",
         113 if ctrl => "quit",
         102 if ctrl => "search_subs",
+        105 if ctrl && cfg!(target_os = "linux") => "scopes",
         0xff1b => "escape",
         0xffbe => "help",
         0xffc8 => "full",
@@ -434,6 +436,25 @@ impl Ui {
                 0,
             );
             signal(win, c"delete-event", close as *const (), 0);
+            #[cfg(target_os = "linux")]
+            {
+                let scopes = ui.w("scopes_window");
+                signal(
+                    scopes,
+                    c"delete-event",
+                    gtk_widget_hide_on_delete as *const (),
+                    0,
+                );
+                signal(scopes, c"key-press-event", key as *const (), 0);
+                signal(
+                    ui.w("scopes_area"),
+                    c"draw",
+                    super::scopes::draw as *const (),
+                    0,
+                );
+            }
+            #[cfg(not(target_os = "linux"))]
+            gtk_widget_set_visible(ui.w("scopes"), 0);
             signal(win, c"key-press-event", key as *const (), 0);
             gtk_widget_add_events(win, (1 << 2) | (1 << 8) | (1 << 21) | (1 << 23));
             signal(win, c"motion-notify-event", motion as *const (), 0);

@@ -386,7 +386,7 @@ impl Player {
     }
     /// Own just the useful BGR0 picture pixels. VO margins still determine
     /// cursor geometry, but are not retained with the scope sample.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub fn scope_picture(&self, bounds: crate::scopes::Bounds, out: &mut Vec<u8>) -> Option<()> {
         let (w, h) = (bounds.width, bounds.height);
         if w < 2 || h < 2 || w.checked_mul(h)? > crate::scopes::MAX_VIEW_PIXELS {
