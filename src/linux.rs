@@ -437,6 +437,10 @@ impl Desktop {
                         .unwrap_or_default();
                     self.ui.choose("aspect", 0);
                     self.ui.choose("speed", 2);
+                    // Rebuilt lists keep their selection; a new file starts
+                    // at its first chapter and bookmark rows.
+                    self.ui.choose("chapters", 0);
+                    self.ui.choose("bookmarks", 0);
                     let _ = self.player.set("video-aspect-override", "-1");
                     let _ = self.player.set("video-rotate", "0");
                     let _ = self.player.set("speed", "1");

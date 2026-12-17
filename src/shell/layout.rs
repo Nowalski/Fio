@@ -611,7 +611,12 @@ impl App {
                 music.as_deref().unwrap_or(&title)
             };
             p.label(
-                [112, 0, self.sleep_title_limit() - 120, TOP],
+                [
+                    112,
+                    0,
+                    self.sleep_title_limit(self.last_fps_width - 8) - 112,
+                    TOP,
+                ],
                 txt,
                 14,
                 500,

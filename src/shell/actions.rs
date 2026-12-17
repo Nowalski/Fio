@@ -1151,6 +1151,7 @@ impl App {
                 }
                 CUE_GO => self.cue_play_selected(),
                 CUE_LOAD if self.loaded => {
+                    self.cue_expect_reload();
                     PostMessageW(self.hwnd, PICK, ADD_CAPTION, 0);
                 }
                 SUB_SEARCH => self.notify("Open a video to search its subtitle lines."),

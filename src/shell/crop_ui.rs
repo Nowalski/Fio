@@ -176,6 +176,31 @@ impl App {
     }
 
     pub(super) fn layout_crop_tool(&self, put: &mut impl FnMut(usize, i32, i32, i32, i32, bool)) {
+        // The proposal is painted; also expose it through the window
+        // caption so assistive tools can read it (as Updates does).
+        let shown = self.crop.proposal.map(|p| {
+            let crop = self.crop.applied.unwrap_or(p.crop);
+            format!(
+                "{} × {}, {}, {}",
+                crop.w,
+                crop.h,
+                removed(crop, p.geometry).to_lowercase(),
+                if self.crop.applied.is_some() {
+                    "applied"
+                } else {
+                    "not applied"
+                }
+            )
+        });
+        let caption = match (shown, self.crop.message) {
+            (Some(area), Some((note, _))) => format!("Crop black bars  ·  Fio: {area}. {note}"),
+            (Some(area), None) => format!("Crop black bars  ·  Fio: {area}"),
+            (None, Some((note, _))) => format!("Crop black bars  ·  Fio: {note}"),
+            (None, None) => "Crop black bars  ·  Fio".into(),
+        };
+        if text(self.tool.hwnd) != caption {
+            unsafe { SetWindowTextW(self.tool.hwnd, wide(&caption).as_ptr()) };
+        }
         let x = 18;
         let a = self.tool.width - 36;
         let half = (a - 8) / 2;

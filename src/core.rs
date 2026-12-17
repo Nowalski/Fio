@@ -407,30 +407,30 @@ impl Settings {
                 Err(e) => return Err(e.into()),
             }
         }
-        let load = fs::read(p).and_then(|bytes| {
-            let json = serde_json::from_slice::<serde_json::Value>(&bytes)?;
-            let settings: Self = serde_json::from_value(json.clone())?;
-            Ok((settings, json))
-        });
-        let (mut disk, mut original) = match load {
-            Ok(pair) => pair,
+        let damaged = p.with_extension("json.damaged");
+        let (mut disk, mut original) = match fs::read(p) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 (Self::default(), serde_json::Value::Null)
             }
-            // An empty, truncated or unreadable document (for example after a
-            // power loss) must not block every later save. Keep the damaged
-            // bytes beside it for inspection and continue from defaults,
-            // which is also what this window loaded at startup.
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof
-                ) =>
-            {
-                let _ = fs::rename(p, p.with_extension("json.damaged"));
-                (Self::default(), serde_json::Value::Null)
-            }
             Err(e) => return Err(e),
+            Ok(bytes) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
+                // Not JSON at all: empty, truncated or zero-filled after a
+                // power loss. It must not block every later save. Keep the
+                // bytes beside it and continue from defaults, which is also
+                // what this window loaded at startup.
+                Err(_) => {
+                    let _ = fs::rename(p, &damaged);
+                    (Self::default(), serde_json::Value::Null)
+                }
+                Ok(json) => match serde_json::from_value::<Self>(json.clone()) {
+                    Ok(settings) => (settings, json),
+                    // Valid JSON this build can't read, for example from a
+                    // newer build: never discard it, except to honor an
+                    // explicit history clear.
+                    Err(_) if self.clear_on_save => (Self::default(), serde_json::Value::Null),
+                    Err(e) => return Err(e.into()),
+                },
+            },
         };
         let baseline = self
             .baseline
@@ -497,6 +497,10 @@ impl Settings {
             let _ = fs::remove_file(&temp);
         }
         save?;
+        // A set-aside copy can hold old history; clearing history clears it.
+        if self.clear_on_save || !disk.history {
+            let _ = fs::remove_file(&damaged);
+        }
         if self.clear_on_save {
             self.history_epoch = disk.history_epoch;
         }
@@ -767,7 +771,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("fio-damaged-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let path = root.join("settings.json");
-        for damaged in [&b""[..], b"{\"volume\": 4", b"{\"volume\": \"loud\"}"] {
+        for damaged in [&b""[..], b"{\"volume\": 4", &[0u8; 64][..]] {
             std::fs::write(&path, damaged).unwrap();
             let mut s = Settings::load_from(Some(&path));
             assert_eq!(s.volume, 75.);
@@ -779,6 +783,21 @@ mod tests {
                 damaged
             );
         }
+        // Readable JSON this build can't parse (a newer build's file) is
+        // never replaced by an ordinary preference change.
+        let newer = br#"{"volume": "loud", "future": {"keep": true}}"#;
+        std::fs::write(&path, newer).unwrap();
+        let mut s = Settings::load_from(Some(&path));
+        s.dark_menus = false;
+        assert!(s.write_to(&path).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), newer);
+        // Clearing history also removes a set-aside copy that may hold it.
+        assert!(path.with_extension("json.damaged").exists());
+        std::fs::write(&path, b"{}").unwrap();
+        let mut s = Settings::load_from(Some(&path));
+        s.clear_recent();
+        s.write_to(&path).unwrap();
+        assert!(!path.with_extension("json.damaged").exists());
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]

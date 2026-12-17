@@ -22,7 +22,7 @@ import win32gui as gui
 import win32process as proc
 
 # Control and command IDs from src/chrome.rs and src/shell.rs.
-CLOCK, PLAY = 113, 109
+CLOCK, PLAY, SCREENSHOT = 113, 109, 312
 CUE_QUERY, CUE_ROWS, CUE_GO = 226, 227, 228
 CROP_DETECT, CROP_APPLY, CROP_RESET = 235, 236, 237
 SLEEP_BADGE = 238
@@ -133,6 +133,18 @@ def save_png(image, path):
     Image.frombuffer("RGBA", (w, h), data, "raw", "BGRA", 0, 1).convert("RGB").save(path)
 
 
+def _size(path):
+    """Image size once the file is completely written, else None."""
+    from PIL import Image
+
+    try:
+        with Image.open(path) as image:
+            image.load()
+            return image.size
+    except OSError:
+        return None
+
+
 def lit_span(image):
     """Widest run of lit pixels along the middle row and column of a BGRA
     capture, i.e. the visible picture width and height in device pixels."""
@@ -199,6 +211,13 @@ def crop(exe, capture_exe, profile, clip, out, report):
         cropped = lit_span(player)
         tool_image = capture(capture_exe, tool, fio.p.pid, "tool")
         save_png(tool_image, out / "crop-applied-tool.png")
+        caption = gui.GetWindowText(tool)
+        # A snapshot (Ctrl+S) records what is shown: the cropped picture.
+        exports = Path(profile) / "Fio Exports"
+        fio.command(SCREENSHOT)
+        shot = wait(lambda: next(exports.glob("Frame-*.png"), None) if exports.exists() else None,
+                    "cropped snapshot")
+        snapshot = wait(lambda: _size(shot), "snapshot written")
         fio.command(CROP_RESET)
         wait(lambda: not gui.IsWindowEnabled(gui.GetDlgItem(tool, CROP_RESET)), "crop reset")
         time.sleep(0.6)
@@ -206,7 +225,10 @@ def crop(exe, capture_exe, profile, clip, out, report):
         ratio = lambda s: s[0] / max(1, s[1])
         report["crop"] = {"before": before, "cropped": cropped, "reset": after,
                           "ratios": [round(ratio(s), 3) for s in (before, cropped, after)],
-                          "tool_capture": tool_image[:2]}
+                          "tool_capture": tool_image[:2], "accessible_caption": caption,
+                          "snapshot_size": snapshot}
+        assert snapshot == (1280, 536), report["crop"]
+        assert "1280 × 536" in caption and "applied" in caption, caption
         # The picture keeps its 2.39:1 shape, grows once bars are cropped,
         # and Reset returns to the original presentation.
         for span in (before, cropped, after):
@@ -303,9 +325,11 @@ def main():
         subtitle_search(args.exe, args.capture, profile, clip, args.out, report)
         crop(args.exe, args.capture, profile, clip, args.out, report)
         sleep_timer(args.exe, args.capture, profile, clip, second, args.out, report)
-        # Private runs may only leave compiled shader and GPU driver caches.
+        # Private runs may only leave compiled shader and GPU driver caches,
+        # plus the snapshot this test explicitly exported.
         written = sorted(str(p.relative_to(profile)) for p in Path(profile).rglob("*")
                          if p.is_file() and "ShaderCache" not in p.parts
+                         and "Fio Exports" not in p.parts
                          and "NVIDIA" not in p.parts and "AMD" not in p.parts
                          and "Intel" not in p.parts)
     report["private_profile_files"] = written

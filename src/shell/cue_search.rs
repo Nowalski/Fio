@@ -57,8 +57,10 @@ fn pick_source(subs: &[engine::Track]) -> Result<(PathBuf, String), &'static str
         if let Some(path) = readable(t) {
             return Ok((path.clone(), named(t, &path)));
         }
-        if let Some(other) = fallback() {
-            return Ok(other);
+        // Offer a loaded readable file, but never pass it off as the
+        // subtitles currently shown.
+        if let Some((path, label)) = fallback() {
+            return Ok((path, format!("{label}  (not the subtitles on screen)")));
         }
         return Err(if t.external.is_some() {
             "This subtitle file is styled (ASS/SSA) or another format. Search reads SRT and WebVTT."
@@ -91,6 +93,12 @@ impl App {
             ..Default::default()
         };
         self.cue_refresh_list();
+    }
+
+    /// The user is (re)loading a subtitle file, possibly an edited copy at
+    /// the same path: read it again on the next sync.
+    pub(super) fn cue_expect_reload(&mut self) {
+        self.cues.path = None;
     }
 
     /// Follow the selected subtitle track. Reads a file only when it changed.
@@ -176,6 +184,10 @@ impl App {
         self.cue_apply_query();
         self.cue_follow();
         self.layout_tool();
+        // If focus fell back to the panel itself, return it to the field.
+        if self.drawer == Drawer::Transcript && unsafe { GetFocus() } == self.tool.hwnd {
+            unsafe { SetFocus(self.ctrl(CUE_QUERY)) };
+        }
     }
 
     pub(super) fn cue_filter(&mut self) {
@@ -213,8 +225,19 @@ impl App {
         if list.is_null() {
             return;
         }
+        // Real row strings give each line an accessible name; rows are
+        // still painted from the cue data.
         unsafe {
-            SendMessageW(list, LB_SETCOUNT, self.cues.matches.len(), 0);
+            let n = self.cues.matches.len();
+            SendMessageW(list, WM_SETREDRAW, 0, 0);
+            SendMessageW(list, LB_RESETCONTENT, 0, 0);
+            SendMessageW(list, LB_INITSTORAGE, n, (n * 128) as isize);
+            for &i in &self.cues.matches {
+                let cue = &self.cues.lines[i];
+                let row = wide(&format!("{}  {}", stamp(cue.start, false), cue.text));
+                SendMessageW(list, LB_ADDSTRING, 0, row.as_ptr() as isize);
+            }
+            SendMessageW(list, WM_SETREDRAW, 1, 0);
             InvalidateRect(list, null(), 0);
         }
     }
@@ -310,16 +333,14 @@ impl App {
         let x = 18;
         let a = w - 36;
         let ready = self.loaded && self.info.motion_video();
-        put(
-            CUE_QUERY,
-            x,
-            104,
-            a,
-            32,
-            ready && !self.cues.lines.is_empty(),
-        );
+        // Keep the field enabled while lines load or the file changes, so
+        // focus and typing are never dropped; an empty filter is harmless.
+        put(CUE_QUERY, x, 104, a, 32, true);
         if !self.cues.matches.is_empty() {
             put(CUE_ROWS, x + 1, 175, a - 2, (h - 61 - 187).max(70), true);
+        } else if unsafe { GetFocus() } == self.ctrl(CUE_ROWS) {
+            // The list is about to hide; don't leave focus on it.
+            unsafe { SetFocus(self.ctrl(CUE_QUERY)) };
         }
         let selected = unsafe { SendMessageW(self.ctrl(CUE_ROWS), LB_GETCURSEL, 0, 0) } >= 0;
         put(CUE_LOAD, x, h - 61, 176, 34, self.loaded);
@@ -424,10 +445,11 @@ mod tests {
         // An unselected readable sidecar is still useful when the selected
         // track can't be read.
         let vtt = track("Spare", false, true, Some(r"C:\Films\a.vtt"));
-        assert_eq!(
-            pick_source(&[pgs, vtt]).unwrap().0,
-            PathBuf::from(r"C:\Films\a.vtt")
-        );
+        let (path, label) = pick_source(&[pgs, vtt.clone()]).unwrap();
+        assert_eq!(path, PathBuf::from(r"C:\Films\a.vtt"));
+        assert!(label.ends_with("(not the subtitles on screen)"), "{label}");
+        // With nothing selected the loaded file is simply the source.
+        assert_eq!(pick_source(&[vtt]).unwrap().1, "a.vtt");
         assert!(pick_source(&[]).unwrap_err().contains("no subtitles"));
         let relative = track("Odd", true, true, Some("a.srt"));
         assert!(pick_source(&[relative]).is_err());

@@ -354,7 +354,7 @@ pub(super) unsafe fn create_lists(parent: HWND, module: HINSTANCE) {
         let rows = LBS_OWNERDRAWFIXED
             | LBS_NOTIFY
             | LBS_NOINTEGRALHEIGHT
-            | if matches!(id, SHORTCUT_LIST | SCENE_ROWS) {
+            | if matches!(id, SHORTCUT_LIST | SCENE_ROWS | CUE_ROWS) {
                 LBS_HASSTRINGS
             } else {
                 LBS_NODATA

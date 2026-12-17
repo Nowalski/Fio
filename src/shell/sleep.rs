@@ -243,6 +243,7 @@ impl App {
     pub(super) fn sleep_file_changed(&mut self) {
         if self.sleep.at_end {
             self.sleep_cancel();
+            self.notify("Sleep timer cancelled: a different file opened. Press Z to set it again.");
         }
     }
 
@@ -254,24 +255,28 @@ impl App {
         }
     }
 
-    /// Windowed: a header badge while armed. Fullscreen and the mini player:
-    /// over the picture in the final minute, where it matters most.
-    pub(super) fn layout_sleep(&self) {
-        let badge = self.ctrl(SLEEP_BADGE);
-        if badge.is_null() {
-            return;
-        }
-        let place = if !self.sleep.armed() || self.closing {
+    /// Windowed and mini player: a header badge while armed, when it fits.
+    /// Fullscreen: over the picture while controls show and in the final
+    /// minute, where it matters most.
+    fn sleep_badge_rect(&self) -> Option<(i32, i32, i32, i32)> {
+        if !self.sleep.armed() || self.closing {
             None
         } else if self.mini {
-            (self.w >= 430).then(|| (self.w - 166 - 8 - 176, 7, 176, 34))
+            (self.w >= 480).then_some((self.w - 166 - 8 - 136, 7, 136, 34))
         } else if self.full.is_some() {
             (self.sleep.final_minute() || self.hud_open()).then_some((18, 18, 196, 40))
         } else {
             let x = self.last_fps_width - 182;
             (x >= 240).then_some((x, 10, 176, 36))
-        };
-        match place {
+        }
+    }
+
+    pub(super) fn layout_sleep(&self) {
+        let badge = self.ctrl(SLEEP_BADGE);
+        if badge.is_null() {
+            return;
+        }
+        match self.sleep_badge_rect() {
             Some((x, y, w, h)) => {
                 self.name(
                     SLEEP_BADGE,
@@ -325,11 +330,11 @@ impl App {
         }
     }
 
-    pub(super) fn sleep_title_limit(&self) -> i32 {
-        if self.sleep.armed() && self.full.is_none() && !self.mini {
-            self.last_fps_width - 190
-        } else {
-            self.last_fps_width
+    /// Right edge for header text: before the badge only when it is shown.
+    pub(super) fn sleep_title_limit(&self, normal: i32) -> i32 {
+        match self.sleep_badge_rect() {
+            Some((x, ..)) if self.full.is_none() => normal.min(x - 8),
+            _ => normal,
         }
     }
 }
