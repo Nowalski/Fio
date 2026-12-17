@@ -217,6 +217,8 @@ fn worker(owner: usize, mail: &Mail, ready: mpsc::Receiver<()>) {
 struct Decoder {
     player: Player,
     generation: Option<u64>,
+    /// The checked source is on a Windows-mapped network drive.
+    remote: bool,
 }
 
 // Check the selected leaf and all parents once per opened preview source.
@@ -276,22 +278,31 @@ fn load(
     let same = decoder
         .as_ref()
         .is_some_and(|d| d.generation == Some(request.key.source_generation));
-    if (!same && !local_file(&request.file))
-        || core::Identity::of(&request.file) != Some(request.identity)
-    {
+    // The playing file was opened explicitly, so a mapped drive is allowed
+    // here too; raw UNC paths, reparse points and cloud placeholders are not.
+    let checked = if same {
+        decoder.as_ref().map(|d| d.remote)
+    } else {
+        checked_drive_file(&request.file, true)
+    };
+    let Some(remote) =
+        checked.filter(|_| core::Identity::of(&request.file) == Some(request.identity))
+    else {
         crate::startup::mark("timeline_preview_scope_fallback");
         return Err(Failed::SourceOutOfScope);
-    }
+    };
     still_wanted()?;
     if decoder.is_none() {
         crate::startup::mark("timeline_preview_decoder_create");
         *decoder = Some(Decoder {
             player: Player::new_preview(Api::load()?)?,
             generation: None,
+            remote,
         });
     }
     still_wanted()?;
     let d = decoder.as_mut().expect("preview decoder present");
+    d.remote = remote;
     let p = &d.player;
     let at = request.key.ms as f64 / 1000.;
     // Do not mistake the previous operation's queued events for this seek.
@@ -310,7 +321,8 @@ fn load(
     let mut started = same;
     let mut boundary = false;
     let mut rendered = false;
-    let limit = Instant::now() + BUDGET;
+    // Network reads can take longer to reach a keyframe.
+    let limit = Instant::now() + if remote { BUDGET * 2 } else { BUDGET };
     while Instant::now() < limit {
         still_wanted()?;
         let event = unsafe { &*(p.api.mpv_wait_event)(p.raw, 0.016) };
