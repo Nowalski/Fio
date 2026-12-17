@@ -259,14 +259,16 @@ impl App {
             .demo
             .as_ref()
             .is_some_and(|sample| sample.contains(&file));
-        self.resume_preloaded = resume
-            .then(|| self.settings.initial_resume(&file))
+        let saved = resume
+            .then(|| self.settings.resume_candidate(&file))
             .flatten();
+        self.resume_preloaded = saved.map(|(at, _)| at);
+        self.resume_identity = saved.map(|(_, identity)| identity);
         self.engine.send(Command::Open(
             self.source_generation,
             crate::media::Source::File(file.clone()),
             paused,
-            self.resume_preloaded,
+            saved,
         ));
         unsafe {
             SetWindowTextW(
@@ -333,6 +335,7 @@ impl App {
         self.queue_finish.clear();
         self.pan = (0., 0.);
         self.resume_preloaded = None;
+        self.resume_identity = None;
     }
     pub(super) fn connect_stream(&mut self, retry: bool) {
         if self.dead || self.closing {
@@ -682,6 +685,15 @@ impl App {
                         _ => continue,
                     }
                     self.source_identity = identity;
+                    // The worker skipped a saved time recorded for other bytes.
+                    if let Some(saved) = self.resume_identity.take()
+                        && identity != Some(saved)
+                        && self.resume_preloaded.take().is_some()
+                    {
+                        self.notify(
+                            "This file changed since it was saved. Starting at the beginning.",
+                        );
+                    }
                     self.loaded = true;
                     self.fail = None;
                     // Keep the warming video host mounted until its first

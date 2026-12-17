@@ -350,6 +350,8 @@ struct App {
     last_fps_width: i32,
     painted_transport: [i64; 4],
     resume_preloaded: Option<f64>,
+    /// The identity `resume_preloaded` was saved for; confirmed on load.
+    resume_identity: Option<core::Identity>,
     unsaved: std::collections::HashSet<PathBuf>,
     return_from_review_exit: Option<Drawer>,
     review_exit_error: Option<&'static str>,

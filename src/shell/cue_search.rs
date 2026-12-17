@@ -42,12 +42,11 @@ fn pick_source(subs: &[engine::Track]) -> Result<(PathBuf, String), &'static str
             .filter(|p| p.is_absolute() && Format::of(p).is_some())
             .cloned()
     };
-    let named = |t: &engine::Track, path: &Path| {
-        let file = path
-            .file_name()
+    // mpv titles a sidecar from its file name and codec; the name says it all.
+    let named = |_: &engine::Track, path: &Path| {
+        path.file_name()
             .map(|f| f.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        format!("{}  ·  {file}", t.label)
+            .unwrap_or_default()
     };
     let fallback = || {
         subs.iter()

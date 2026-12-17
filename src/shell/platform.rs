@@ -147,7 +147,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
     } else {
         first_local_file(&args.files)
     };
-    let initial_resume = first.as_ref().and_then(|p| settings.initial_resume(p));
+    let initial_resume = first.as_ref().and_then(|p| settings.resume_candidate(p));
     if first.is_some() {
         let mut client = RECT::default();
         GetClientRect(hwnd, &mut client);
@@ -291,6 +291,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         last_fps_width: 0,
         painted_transport: [i64::MIN; 4],
         resume_preloaded: None,
+        resume_identity: None,
         unsaved: Default::default(),
         return_from_review_exit: None,
         review_exit_error: None,
@@ -302,7 +303,8 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         app.queue.reset(vec![file]);
         app.queue.current = Some(0);
         app.loading = true;
-        app.resume_preloaded = initial_resume;
+        app.resume_preloaded = initial_resume.map(|(at, _)| at);
+        app.resume_identity = initial_resume.map(|(_, identity)| identity);
     }
     APP.with(|cell| *cell.borrow_mut() = Some(app));
     crate::startup::mark("shell_controls_ready");

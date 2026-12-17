@@ -596,6 +596,11 @@ impl Button<'_> {
             // "Cancel sleep timer · pauses in 42 min": the full sentence is
             // the accessible name; the face shows the countdown and a cross.
             let detail = caption.split_once(" · ").map_or(caption, |(_, d)| d);
+            let detail = if detail.starts_with("pauses when") {
+                "at file end"
+            } else {
+                detail.strip_prefix("pauses in ").unwrap_or(detail)
+            };
             p.mono([11, 0, 44, h], "SLEEP", 10, ACCENT, LEFT);
             p.label([54, 0, w - 54 - 26, h], detail, 13, 600, fg, LEFT);
             p.label([w - 26, 0, 16, h], "✕", 12, 600, MUTED, CENTER);

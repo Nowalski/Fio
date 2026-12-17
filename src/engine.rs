@@ -382,7 +382,14 @@ impl crate::playback_stats::PlaybackStatsSource for Player {
 }
 
 pub enum Command {
-    Open(u64, crate::media::Source, bool, Option<f64>),
+    /// Tag, source, start paused, and a saved resume time with the file
+    /// identity it was recorded for.
+    Open(
+        u64,
+        crate::media::Source,
+        bool,
+        Option<(f64, crate::core::Identity)>,
+    ),
     Stop,
     Seek(f64),
     IndexReady(u64, Option<Index>),

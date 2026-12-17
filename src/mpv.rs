@@ -612,12 +612,16 @@ impl Player {
     pub fn open_identified(
         &self,
         p: &Path,
-        resume: Option<f64>,
+        resume: Option<(f64, crate::core::Identity)>,
         pause: bool,
     ) -> Result<(i64, Option<crate::core::Identity>), String> {
         let metadata =
             crate::media::explicit_metadata(p).ok_or("Choose an existing local media file.")?;
         let identity = crate::core::Identity::from_metadata(&metadata);
+        // A saved time applies only to the exact bytes it was recorded for.
+        let resume = resume
+            .filter(|(_, saved)| identity == Some(*saved))
+            .map(|(at, _)| at);
         Ok((self.open_checked(p, resume, pause)?, identity))
     }
     fn open_checked(&self, p: &Path, resume: Option<f64>, pause: bool) -> Result<i64, String> {
