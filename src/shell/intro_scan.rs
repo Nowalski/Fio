@@ -71,6 +71,14 @@ impl App {
                 false,
             ),
         ];
+        if self.chapter_intro_range().is_some() {
+            rows.push((
+                INTRO_FROM_CHAPTER,
+                "Use current chapter as intro…".into(),
+                true,
+                false,
+            ));
+        }
         if !self.info.chapter_boundaries_reliable && !self.info.chapters.is_empty() {
             rows.push((
                 0,
@@ -118,6 +126,15 @@ impl App {
             rows.push((0, note.into(), false, false));
         }
         rows
+    }
+
+    pub(super) fn chapter_intro_range(&self) -> Option<(f64, f64)> {
+        crate::chapter_meta::current_range(
+            &self.info.chapters,
+            self.state.position,
+            self.state.duration,
+            self.info.chapter_boundaries_reliable,
+        )
     }
 
     pub(super) fn cancel_intro_scan(&mut self, notify: bool) {
@@ -198,7 +215,7 @@ impl App {
                 unsafe {
                     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
                 }
-                let result = scan_episode_intro(&path, identity, duration, &aborted);
+                let result = scan_episode_intro(&path, identity, duration, &aborted, !automatic);
                 let _ = send.try_send(result);
                 unsafe {
                     PostMessageW(owner as HWND, READY, 0, 0);
@@ -312,6 +329,7 @@ fn scan_episode_intro(
     identity: core::Identity,
     duration: f64,
     cancel: &AtomicBool,
+    allow_mapped: bool,
 ) -> Result<Option<Guess>, &'static str> {
     let deadline = Instant::now() + Duration::from_secs(30);
     let active = || !cancel.load(Ordering::Acquire) && Instant::now() < deadline;
@@ -322,7 +340,7 @@ fn scan_episode_intro(
             "Intro scan took too long. You can mark an intro manually."
         }
     };
-    let candidates = episode_folder::discover(path, active)
+    let candidates = episode_folder::discover(path, allow_mapped, active)
         .map_err(|message| if active() { message } else { interruption() })?;
     if candidates[0].identity() != identity {
         return Err("The current episode changed on disk. Reopen it before scanning.");
@@ -341,7 +359,7 @@ fn scan_episode_intro(
             }
             continue;
         };
-        match decode_episode_pcm(api.clone(), &file.path, cancel, deadline) {
+        match decode_episode_pcm(api.clone(), &file.path, cancel, deadline, allow_mapped) {
             Ok(episode) if episode.duration_ms >= intro_match::MIN_RUNTIME_MS => {
                 if !decoded
                     .iter()
@@ -413,7 +431,13 @@ mod tests {
         let negative = corpus.join("no-match/Unrelated S01E09.mkv");
         let normal = AtomicBool::new(false);
         let inspect = |p: &Path| {
-            scan_episode_intro(p, core::Identity::of(p).expect("fixture"), 120., &normal)
+            scan_episode_intro(
+                p,
+                core::Identity::of(p).expect("fixture"),
+                120.,
+                &normal,
+                false,
+            )
         };
         let picked = inspect(&positive)
             .expect("native positive scan")
@@ -432,6 +456,7 @@ mod tests {
                 core::Identity::of(&positive).unwrap(),
                 120.,
                 &AtomicBool::new(true),
+                false,
             )
             .is_err()
         );

@@ -52,6 +52,24 @@ pub(crate) fn opening(
     })
 }
 
+/// Prefill a user-selected range, not an automatic intro classification.
+#[cfg(any(windows, target_os = "linux"))]
+pub(crate) fn current_range(
+    rows: &[(f64, String)],
+    at: f64,
+    duration: f64,
+    reliable: bool,
+) -> Option<(f64, f64)> {
+    if !reliable || !at.is_finite() || !duration.is_finite() {
+        return None;
+    }
+    let i = rows.partition_point(|(t, _)| *t <= at).checked_sub(1)?;
+    let from = rows[i].0;
+    let until = rows.get(i + 1)?.0;
+    (from >= 0. && until <= duration && (2. ..=120.).contains(&(until - from)))
+        .then_some((from, until))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,6 +103,23 @@ mod tests {
         let reliable = prepare(&mut unordered, true);
         assert!(!reliable);
         assert!(opening(&unordered, 22., reliable).is_none());
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn generic_chapter_can_prefill_but_does_not_classify_an_intro() {
+        let rows = [
+            (0., "Chapter 1".into()),
+            (179.5, "Chapter 2".into()),
+            (239.4, "Chapter 3".into()),
+        ];
+        assert_eq!(
+            current_range(&rows, 181., 2700., true),
+            Some((179.5, 239.4))
+        );
+        assert!(opening(&rows, 2700., true).is_none());
+        assert!(current_range(&rows, 243., 2700., true).is_none());
+        assert!(current_range(&rows, 181., 2700., false).is_none());
     }
 
     #[test]

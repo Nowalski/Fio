@@ -47,7 +47,14 @@ versions or CPUs is implied.
   position. Bitmap or authored styles may ignore these adjustments.
 - **C** shows chapters and bookmarks. **B** stores a bookmark for the exact
   local cut. **Skip intro** appears for explicitly named opening chapters with
-  a bounded end, not from guesses about pictures or soundtrack repetition.
+  a bounded end.
+- **C → Find intro using episodes in this folder…** compares the start of up
+  to five episodes of the same season (names like `S01E09`) and proposes a
+  repeated section. **Use current chapter as intro…** drafts the playing
+  chapter instead. Nothing is skipped until you choose **Use as intro**; the
+  range applies to this file only and is not saved. Scans run only when you
+  ask, also on network or FUSE mounts, read audio through a private pipe, and
+  are off in private playback.
 - The playback menu includes aspect, rotation, speed and save-frame controls.
   **F1** shows shortcut help; **Ctrl+Q** closes Fio.
 - **Ctrl+F** (or **Search subtitle lines** under **S**) searches the lines of a
@@ -67,8 +74,8 @@ versions or CPUs is implied.
   Offsets reset for each file.
 
 There is no Windows MSI self-updater, Windows taskbar integration, Frame Lab
-comparison, video scopes, scene-marker editor or automatic intro suggestion in
-this Linux build. It does not promise content warnings, automatic
+comparison, video scopes or scene-marker editor in this Linux build, and
+intro scans never start on their own. It does not promise content warnings, automatic
 scene classification, HDR output accuracy or frame-perfect review parity.
 
 ## Privacy

@@ -181,7 +181,7 @@
                     <child>
                       <object class="GtkLabel" id="headline">
                         <property name="visible">True</property>
-                        <property name="label">Windows + Linux AI-powered Media Editor</property>
+                        <property name="label">Windows + Linux Media Player</property>
                         <property name="xalign">0</property>
                         <property name="halign">center</property>
                         <property name="ellipsize">end</property>
@@ -988,6 +988,73 @@
                 <property name="visible">True</property>
                 <property name="label">Go</property>
                 <property name="tooltip-text">Go to the selected chapter</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Intro</property>
+            <property name="xalign">0</property>
+            <property name="margin-top">6</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkButton" id="intro_find">
+                <property name="visible">True</property>
+                <property name="label">Find intro using episodes in this folder…</property>
+                <property name="tooltip-text">Compare the start of nearby episodes of this season. Nothing is skipped until you choose.</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="intro_chapter">
+                <property name="visible">True</property>
+                <property name="label">Use current chapter as intro…</property>
+                <property name="tooltip-text">Draft the intro from the chapter that is playing</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="intro_note">
+                <property name="visible">False</property>
+                <property name="xalign">0</property>
+                <property name="wrap">True</property>
+                <property name="max-width-chars">40</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkButton" id="intro_use">
+                    <property name="visible">False</property>
+                    <property name="label">Use as intro</property>
+                    <property name="tooltip-text">Show Skip intro for this range in this file</property>
+                      </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="intro_clear">
+                    <property name="visible">False</property>
+                    <property name="label">Forget intro</property>
+                    <property name="tooltip-text">Stop offering Skip intro for this file</property>
+                      </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="intro_cancel">
+                    <property name="visible">False</property>
+                    <property name="label">Cancel scan</property>
+                    <property name="tooltip-text">Stop comparing episodes</property>
+                      </object>
+                </child>
               </object>
             </child>
           </object>
