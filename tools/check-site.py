@@ -31,7 +31,7 @@ def verify(browser, url, width, height, reduced, js=True):
     page.on("pageerror",lambda error:errors.append(str(error)))
     page.on("response",lambda response:responses.append((response.status,response.url)))
     assert page.goto(url,wait_until="networkidle").ok
-    assert page.get_by_role("heading",name="Watch closely.").is_visible()
+    assert page.get_by_role("heading",name="Windows + Linux AI-powered Media Editor").is_visible()
     assert page.locator(".availability").first.inner_text().startswith("0.1.5 for Windows 11 x64")
     if js:
         assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth"),width
