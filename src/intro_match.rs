@@ -226,10 +226,32 @@ impl Fft {
     }
 }
 
-fn active_match(a: &Shape, b: &Shape) -> bool {
+/// The two words the coarse lag scan reads, packed apart from the 80-byte
+/// band vector so that O(frames²) loop stays in cache.
+#[derive(Clone, Copy)]
+struct Key {
+    activity: u32,
+    dominant: u32,
+}
+
+impl Key {
+    fn of(s: &Shape) -> Self {
+        Self {
+            activity: s.activity,
+            dominant: s.dominant,
+        }
+    }
+}
+
+#[inline]
+fn keys_match(a: Key, b: Key) -> bool {
     (a.dominant & b.activity != 0)
         && (b.dominant & a.activity != 0)
         && (a.activity ^ b.activity).count_ones() <= 5
+}
+
+fn active_match(a: &Shape, b: &Shape) -> bool {
+    keys_match(Key::of(a), Key::of(b))
 }
 
 fn refined_match(a: &Shape, b: &Shape) -> bool {
@@ -276,7 +298,7 @@ impl Run {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct PairList {
     items: Vec<Pair>,
     crowded: bool,
@@ -384,6 +406,10 @@ fn find_pair(
     }
     let low = -((a.len() - min) as isize);
     let high = (b.len() - min) as isize;
+    let (ka, kb): (Vec<_>, Vec<_>) = (
+        a.iter().map(Key::of).collect(),
+        b.iter().map(Key::of).collect(),
+    );
     for (n, lag) in (low..=high).enumerate() {
         if n % 16 == 0 && !keep_going() {
             return Err(Error::Cancelled);
@@ -391,9 +417,9 @@ fn find_pair(
         let start_a = (-lag).max(0) as usize;
         let start_b = lag.max(0) as usize;
         let mut run = Run::default();
-        for (i, (x, y)) in a[start_a..].iter().zip(&b[start_b..]).enumerate() {
+        for (i, (&x, &y)) in ka[start_a..].iter().zip(&kb[start_b..]).enumerate() {
             let pos = start_a + i;
-            if active_match(x, y) {
+            if keys_match(x, y) {
                 run.add(pos);
             } else if run.hits != 0 && pos + 1 - run.end >= GAP_FRAMES {
                 refine(std::mem::take(&mut run), lag, a, b, min, max, &mut out);
@@ -463,7 +489,11 @@ pub(crate) fn suggest_from_folder(
             agreement_percent: s.agreement_percent,
         })
     };
-    match suggest_intro(episodes, config, &keep_going)? {
+    // Each episode is fingerprinted and paired with the anchor at most once,
+    // however many subgroups are compared below.
+    let mut memo = Memo::new(episodes.len());
+    let everyone: Vec<usize> = (0..episodes.len()).collect();
+    match suggest_group(episodes, &everyone, config, &keep_going, &mut memo)? {
         Outcome::Candidate(s) => return Ok(proposal(s, episodes.len())),
         Outcome::Ambiguous => return Ok(None),
         Outcome::NoMatch if !(4..=5).contains(&episodes.len()) => return Ok(None),
@@ -476,14 +506,8 @@ pub(crate) fn suggest_from_folder(
         if !keep_going() {
             return Err(Error::Cancelled);
         }
-        let group: Vec<_> = episodes
-            .iter()
-            .copied()
-            .enumerate()
-            .filter(|(i, _)| *i != omitted)
-            .map(|(_, value)| value)
-            .collect();
-        match suggest_intro(&group, config, &keep_going)? {
+        let group: Vec<usize> = everyone.iter().copied().filter(|&i| i != omitted).collect();
+        match suggest_group(episodes, &group, config, &keep_going, &mut memo)? {
             Outcome::Ambiguous => return Ok(None),
             Outcome::NoMatch => continue,
             Outcome::Candidate(response) if response.agreement_percent >= 84 => {
@@ -516,11 +540,51 @@ pub(crate) fn suggest_from_folder(
 /// Positive detection is only a suggestion: similar theme music, recaps, and
 /// title sequences are indistinguishable without review. Ambiguity fails closed.
 /// Intervals are approximate at the 64ms fingerprint cadence.
+#[cfg(test)]
 pub fn suggest_intro(
     episodes: &[Episode<'_>],
     config: &Config,
     keep_going: impl Fn() -> bool,
 ) -> Result<Outcome, Error> {
+    let everyone: Vec<usize> = (0..episodes.len()).collect();
+    suggest_group(
+        episodes,
+        &everyone,
+        config,
+        &keep_going,
+        &mut Memo::new(episodes.len()),
+    )
+}
+
+/// Per-episode work that doesn't depend on which subgroup is compared:
+/// fingerprints (or why an episode is unusable) and each episode's pair
+/// search against the anchor, episode 0. Results are deterministic, so
+/// reusing them gives the same outcome as recomputing.
+struct Memo {
+    shapes: Vec<Option<Option<Vec<Shape>>>>,
+    pairs: Vec<Option<PairList>>,
+}
+
+impl Memo {
+    fn new(n: usize) -> Self {
+        Self {
+            shapes: (0..n).map(|_| None).collect(),
+            pairs: (0..n).map(|_| None).collect(),
+        }
+    }
+}
+
+/// `group` lists indices into `all`; `group[0]` must be the anchor, 0.
+fn suggest_group(
+    all: &[Episode<'_>],
+    group: &[usize],
+    config: &Config,
+    keep_going: &impl Fn() -> bool,
+    memo: &mut Memo,
+) -> Result<Outcome, Error> {
+    debug_assert!(group.first().is_none_or(|&anchor| anchor == 0));
+    let episodes: Vec<Episode<'_>> = group.iter().map(|&i| all[i]).collect();
+    let episodes = episodes.as_slice();
     if !(MIN_EPISODES..=MAX_EPISODES).contains(&episodes.len()) {
         return Err(Error::EpisodeCount);
     }
@@ -550,21 +614,31 @@ pub fn suggest_intro(
 
     let min = config.min_match_ms.div_ceil(HOP_MS) as usize;
     let max = (config.max_match_ms / HOP_MS) as usize;
-    let mut fft = Fft::new();
-    let mut shapes = Vec::with_capacity(episodes.len());
-    for pcm in &prefixes {
-        let mut f = Vec::with_capacity(pcm.len() / HOP);
-        for (i, frame) in pcm.windows(WINDOW).step_by(HOP).enumerate() {
-            if i % 16 == 0 && !keep_going() {
-                return Err(Error::Cancelled);
+    let Memo {
+        shapes: shape_memo,
+        pairs: pair_memo,
+    } = memo;
+    let mut fft = None;
+    for (pcm, &id) in prefixes.iter().zip(group) {
+        if shape_memo[id].is_none() {
+            let fft = fft.get_or_insert_with(Fft::new);
+            let mut f = Vec::with_capacity(pcm.len() / HOP);
+            for (i, frame) in pcm.windows(WINDOW).step_by(HOP).enumerate() {
+                if i % 16 == 0 && !keep_going() {
+                    return Err(Error::Cancelled);
+                }
+                f.push(fft.fingerprint(frame));
             }
-            f.push(fft.fingerprint(frame));
+            shape_memo[id] = Some((f.len() >= min && distinctive(&f)).then_some(f));
         }
-        if f.len() < min || !distinctive(&f) {
+        if matches!(shape_memo[id], Some(None)) {
             return Ok(Outcome::NoMatch);
         }
-        shapes.push(f);
     }
+    let shapes: Vec<&[Shape]> = group
+        .iter()
+        .filter_map(|&id| shape_memo[id].as_ref()?.as_deref())
+        .collect();
 
     // Detect repeated exact samples without depending on filenames or persisting a fingerprint.
     // A short matching snippet is not enough to conclude the inputs are duplicates.
@@ -585,8 +659,15 @@ pub fn suggest_intro(
         lags: vec![0],
         quality: 100,
     }];
-    for next in &shapes[1..] {
-        let pair = find_pair(&shapes[0], next, min, max, &keep_going)?;
+    for (next, &id) in shapes[1..].iter().zip(&group[1..]) {
+        let pair = match &pair_memo[id] {
+            Some(pair) => pair.clone(),
+            None => {
+                let pair = find_pair(shapes[0], next, min, max, keep_going)?;
+                pair_memo[id] = Some(pair.clone());
+                pair
+            }
+        };
         if pair.crowded || pair.too_long {
             return Ok(Outcome::Ambiguous);
         }

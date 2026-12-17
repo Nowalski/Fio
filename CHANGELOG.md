@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased - subtitle search, sleep timer and black-bar crop on Windows
+
+- Search the lines of a local SRT or WebVTT subtitle file with Ctrl+F and play from any line. Embedded, ASS/SSA and picture subtitles are labeled as unsupported.
+- Sleep timer (Z): pause after a set time or when the current file ends. A visible badge cancels it. It only pauses Fio.
+- Crop black bars (C): review the measured picture area, then apply a crop for the open file; Reset restores the full frame. Unrotated video only.
+- Reopening a recent file no longer checks it on the window's thread, so an unreachable drive can't freeze the player. A changed file still starts at the beginning.
+- Fixes: a damaged settings file no longer blocks saving; failed exports leave no partial file; one failed playback option no longer stops the engine; notices now appear in fullscreen and the mini player; Space after clicking a button plays or pauses; auto-advance no longer takes focus from a text field.
+- Debian: subtitles added after a file opens now appear in the menu, and bookmark selection is kept when the list refreshes. These Windows features are not in the Debian build.
+
 ## 0.1.7 - automatic intro suggestions on Windows
 
 - Fio now looks for matching intros automatically when an eligible local episode opens. Review suggestions under Chapters (Ctrl+J); Fio never saves or skips automatically.

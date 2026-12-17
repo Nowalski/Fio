@@ -1153,9 +1153,17 @@ impl App {
                 CUE_LOAD if self.loaded => {
                     PostMessageW(self.hwnd, PICK, ADD_CAPTION, 0);
                 }
+                SUB_SEARCH => self.notify("Open a video to search its subtitle lines."),
                 CROP_WINDOW if self.crop_available() || self.crop_applied() => {
                     self.toggle(Drawer::Crop)
                 }
+                CROP_WINDOW => self.notify(if self.compare.is_some() {
+                    "Comparison always shows the full frame."
+                } else if self.loaded && self.info.motion_video() {
+                    "Crop is available only for unrotated video."
+                } else {
+                    "Open a video to crop black bars."
+                }),
                 CROP_DETECT => self.crop_detect(),
                 CROP_APPLY => self.crop_apply(),
                 CROP_RESET => self.crop_reset(true),
