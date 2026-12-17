@@ -81,8 +81,16 @@ versions or CPUs is implied.
   measurements. The Windows pointer readout and PQ measurement aren't
   included yet.
 
-There is no Windows MSI self-updater, Windows taskbar integration, Frame Lab
-comparison or scene-marker editor in this Linux build, and
+- **L** (or **Frame Lab: compare with…** in the playback menu) opens a second
+  local video as B. A keeps the audio and timeline; B is muted, follows A and
+  shows the exact frame while paused. **W** switches between side by side and
+  a wipe with a movable divider. **B −1 frame / +1 frame** and **B −10 ms /
+  +10 ms** shift B, **Reset** puts it back, **Swap** exchanges A and B and
+  **Close B** leaves Frame Lab. Timecoded notes and exports are Windows-only
+  for now.
+
+There is no Windows MSI self-updater, Windows taskbar integration or
+scene-marker editor in this Linux build, and
 intro scans never start on their own. It does not promise content warnings, automatic
 scene classification, HDR output accuracy or frame-perfect review parity.
 

@@ -67,6 +67,7 @@ unsafe extern "C" {
     pub fn gtk_gl_area_set_auto_render(area: Ptr, state: i32);
     pub fn gtk_gl_area_queue_render(area: Ptr);
     pub fn gtk_label_set_text(l: Ptr, text: Str);
+    pub fn gtk_button_set_label(b: Ptr, text: Str);
     pub fn gtk_label_get_text(l: Ptr) -> Str;
     pub fn gtk_image_set_from_icon_name(img: Ptr, name: Str, size: i32);
     pub fn gtk_image_set_pixel_size(img: Ptr, size: i32);
@@ -172,6 +173,11 @@ unsafe extern "C" {
     pub fn cairo_set_source_surface(cr: Ptr, s: Ptr, x: f64, y: f64);
     pub fn cairo_paint(cr: Ptr);
     pub fn cairo_translate(cr: Ptr, x: f64, y: f64);
+    pub fn cairo_rectangle(cr: Ptr, x: f64, y: f64, w: f64, h: f64);
+    pub fn cairo_clip(cr: Ptr);
+    pub fn cairo_reset_clip(cr: Ptr);
+    pub fn cairo_set_source_rgba(cr: Ptr, r: f64, g: f64, b: f64, a: f64);
+    pub fn cairo_fill(cr: Ptr);
     pub fn cairo_scale(cr: Ptr, x: f64, y: f64);
     pub fn cairo_surface_destroy(s: Ptr);
 }

@@ -71,6 +71,8 @@ struct Context {
     color_pixels: usize,
     last_color: Option<u64>,
     changed_samples: u64,
+    /// Frame Lab wipe: paint only right of this fraction of the width.
+    clip_from: Option<f64>,
 }
 impl Context {
     fn new(p: &Player, area: Ptr, gl: bool) -> Result<Box<Self>, String> {
@@ -125,6 +127,7 @@ impl Context {
                 color_pixels: 0,
                 last_color: None,
                 changed_samples: 0,
+                clip_from: None,
             });
             if !area.is_null() {
                 let data = ptr::from_mut(this.as_mut()).cast();
@@ -281,8 +284,23 @@ impl Context {
                     );
                     self.sample_strip(pixels);
                 }
+                let seam = self.clip_from.map(|from| {
+                    let lw = f64::from(w) / f64::from(scale);
+                    let lh = f64::from(h) / f64::from(scale);
+                    let x = (lw * from.clamp(0., 1.)).round();
+                    cairo_rectangle(cr, x, 0., lw - x, lh);
+                    cairo_clip(cr);
+                    (x, lh)
+                });
                 cairo_set_source_surface(cr, self.surface, 0., 0.);
                 cairo_paint(cr);
+                // A thin seam so the wipe position is visible on flat pictures.
+                if let Some((x, lh)) = seam {
+                    cairo_reset_clip(cr);
+                    cairo_set_source_rgba(cr, 0.51, 0.96, 0.85, 0.9);
+                    cairo_rectangle(cr, x - 1., 0., 2., lh);
+                    cairo_fill(cr);
+                }
             }
             Ok(())
         }
@@ -347,6 +365,14 @@ impl Surface {
         }
         p.set("hwdec", "no")?;
         Ok(Self(Context::new(p, cpu, false)?))
+    }
+    /// A second, software-only surface (Frame Lab's B) in its own area.
+    pub fn software(p: &Player, area: Ptr) -> Result<Self, String> {
+        p.set("hwdec", "no")?;
+        Ok(Self(Context::new(p, area, false)?))
+    }
+    pub fn set_clip(&mut self, from: Option<f64>) {
+        self.0.clip_from = from;
     }
     pub fn test_color(&mut self) {
         self.0.sample = true;

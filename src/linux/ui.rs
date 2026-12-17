@@ -85,6 +85,15 @@ const CLICKS: &[&str] = &[
     "help",
     "jump_chapter",
     "scopes",
+    "compare",
+    "lab_mode",
+    "lab_b_back",
+    "lab_b_fwd",
+    "lab_b_minus",
+    "lab_b_plus",
+    "lab_reset",
+    "lab_swap",
+    "lab_close",
     "intro_find",
     "intro_chapter",
     "intro_use",
@@ -119,8 +128,16 @@ const COMBOS: &[&str] = &[
     "sleep",
     "cue_results",
 ];
-const RANGES: &[&str] = &["seek", "volume", "size", "subpos"];
-const FILES: &[&str] = &["open", "folder", "append", "save", "screenshot", "add_sub"];
+const RANGES: &[&str] = &["seek", "volume", "size", "subpos", "lab_divider"];
+const FILES: &[&str] = &[
+    "open",
+    "folder",
+    "append",
+    "save",
+    "screenshot",
+    "add_sub",
+    "compare",
+];
 unsafe extern "C" fn clicked(_: Ptr, d: Ptr) {
     emit(Action::Click(CLICKS[d as usize]));
 }
@@ -225,6 +242,8 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         113 if ctrl => "quit",
         102 if ctrl => "search_subs",
         105 if ctrl && cfg!(target_os = "linux") => "scopes",
+        108 if cfg!(target_os = "linux") && !ctrl => "compare",
+        119 if cfg!(target_os = "linux") && !ctrl => "lab_mode",
         0xff1b => "escape",
         0xffbe => "help",
         0xffc8 => "full",
@@ -467,6 +486,8 @@ impl Ui {
             ui.bounds("size", 50., 220., 5., 10.);
             ui.bounds("subpos", 10., 100., 1., 5.);
             ui.bounds("seek", 0., 1., 0.1, 0.5);
+            ui.bounds("lab_divider", 0., 1., 0.01, 0.1);
+            gtk_range_set_value(ui.w("lab_divider"), 0.5);
             gtk_scale_add_mark(ui.w("volume"), 100., 3, null());
             ui.choices(
                 "aspect",
@@ -513,6 +534,9 @@ impl Ui {
                 gtk_label_set_text(w, val.as_ptr());
             }
         }
+    }
+    pub fn button_label(&self, id: &str, text: &str) {
+        unsafe { gtk_button_set_label(self.w(id), c(text).as_ptr()) }
     }
     pub fn title(&self, text: &str) {
         self.label("title", text);
@@ -654,6 +678,7 @@ impl Ui {
             "save" => (c"Save queue", 1, Some(c"Fio.fioqueue")),
             "screenshot" => (c"Save current frame", 1, Some(c"Frame.png")),
             "add_sub" => (c"Open subtitle file", 0, None),
+            "compare" => (c"Choose video B for Frame Lab", 0, None),
             _ => (c"Open media", 0, None),
         };
         unsafe {
