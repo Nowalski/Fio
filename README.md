@@ -2,16 +2,21 @@
 
 <img src="site/favicon.svg" width="72" height="72" alt="">
 
-# Fio 0.1.8
+# Fio
 
-**Windows + Linux Media Editor**
+**A local media player and frame review toolkit**
 
 A free, open-source media player for Windows and Debian.<br>
 Clean when you just want to watch. Frame-precise when you want to see what changed.
 
-**[Get started →](#download)** · [Website](https://nowalski.github.io/Fio/) · [What's new](#new-in-018) · [Benchmarks](bench/PEER_PLAYERS.md) · [Bug tracker](https://github.com/Nowalski/Fio/issues)
+<a href="https://github.com/Nowalski/Fio/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/Nowalski/Fio?label=stable&amp;color=168d78"></a>
+<a href="https://github.com/Nowalski/Fio/releases"><img alt="Total GitHub release asset downloads" src="https://img.shields.io/github/downloads/Nowalski/Fio/total?label=asset%20downloads&amp;color=168d78"></a>
+<a href="https://github.com/Nowalski/Fio/actions/workflows/pr-validation.yml"><img alt="CI: pull request checks" src="https://img.shields.io/badge/CI-pull%20request%20checks-168d78"></a>
+<a href="LICENSE"><img alt="License: GPL 3.0 or later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-168d78"></a>
 
-<sub>Windows 11 x64 · Debian 13 amd64 · GPL-3.0-or-later · Private mode, no account or analytics</sub>
+**[Download Fio](#download)** · [Website](https://nowalski.github.io/Fio/) · [Quick start](QUICKSTART.md) · [Benchmarks](bench/PEER_PLAYERS.md) · [Report a bug](https://github.com/Nowalski/Fio/issues)
+
+<sub>Windows 11 x64 · Debian 13 amd64 · No account, ads or analytics</sub>
 
 <br>
 
@@ -21,9 +26,11 @@ Clean when you just want to watch. Frame-precise when you want to see what chang
 
 ## Download
 
+Choose a package below, or open the [latest stable release](https://github.com/Nowalski/Fio/releases/latest) for all assets. The download badge counts release asset requests, not unique users or installs.
+
 | Platform | Get Fio 0.1.8 | Notes |
 | --- | --- | --- |
-| **Windows 11 x64** | [Installer (MSI)](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-win64-Portable.zip) | Every feature below. Playback runtime included; no codec packs needed. |
+| **Windows 11 x64** | [Installer (MSI)](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-win64-Portable.zip) | Full Windows feature set. Playback runtime included; no codec pack needed. |
 | **Debian 13 amd64** | [Debian package](https://github.com/Nowalski/Fio/releases/download/v0.1.8/fio-player_0.1.8_amd64.deb) | A native GTK app using your system libmpv. Frame Lab, scopes and some other Windows tools aren't included. [Linux guide](docs/linux.md) |
 | macOS | — | No build yet. |
 
