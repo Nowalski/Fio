@@ -2,6 +2,8 @@
 //! state stay on this thread. Media discovery and image decoding are isolated.
 mod ffi;
 #[cfg(target_os = "linux")]
+mod hwdec;
+#[cfg(target_os = "linux")]
 mod intro;
 #[cfg(target_os = "linux")]
 mod lab;
@@ -70,6 +72,8 @@ struct Desktop {
     last_motion: Instant,
     last_clock: Instant,
     tools: tools::Tools,
+    #[cfg(target_os = "linux")]
+    hwdec: bool,
     #[cfg(target_os = "linux")]
     introscan: intro::IntroState,
     #[cfg(target_os = "linux")]
@@ -185,6 +189,8 @@ pub fn run() -> Result<(), String> {
         last_clock: start,
         tools: Default::default(),
         #[cfg(target_os = "linux")]
+        hwdec: model::hardware_decoding(private),
+        #[cfg(target_os = "linux")]
         introscan: Default::default(),
         #[cfg(target_os = "linux")]
         scopes: Default::default(),
@@ -193,6 +199,8 @@ pub fn run() -> Result<(), String> {
         #[cfg(target_os = "linux")]
         lab_pending: None,
     };
+    #[cfg(target_os = "linux")]
+    app.hwdec_apply()?;
     app.sleep_choices();
     app.offsets_ui();
     app.crop_ui();
@@ -1030,7 +1038,12 @@ impl Desktop {
                         self.open(Source::Stream(s.clone()), None, self.paused)?;
                     }
                 }
-                "more" | "queue" | "help" => self.ui.pop(op),
+                "more" => {
+                    #[cfg(target_os = "linux")]
+                    self.hwdec_label();
+                    self.ui.pop(op);
+                }
+                "queue" | "help" => self.ui.pop(op),
                 "marks" if self.can_seek() => self.ui.pop(op),
                 "captions" if self.loaded => self.ui.pop(op),
                 "shift_left" | "shift_right" => {
@@ -1108,6 +1121,8 @@ impl Desktop {
                     self.apply_subs()?;
                     self.color_subs(Color::White)?;
                 }
+                #[cfg(target_os = "linux")]
+                "hwdec" => self.hwdec_toggle()?,
                 #[cfg(target_os = "linux")]
                 "scopes" => {
                     self.ui.dismiss();

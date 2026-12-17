@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Linux: opt-in hardware decoding in the playback menu, with software decoding as the fallback. The playback menu now scrolls in short windows instead of cutting off its last items.
 - Linux: Frame Lab (L). Open a second video as B beside the playing one, side by side or as a wipe with a movable divider (W). B follows A, holds the exact frame while paused, and can be shifted by a frame or 10 ms. Swap A and B, or close B and keep playing.
 - Linux: video scopes (Ctrl+I) with the RGB parade, waveform, vectorscope and histogram.
 - Linux: intro detection under Chapters. Find an intro from nearby episodes or use the current chapter; Skip intro appears only after you accept the range.
