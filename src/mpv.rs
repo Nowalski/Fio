@@ -140,10 +140,10 @@ impl Drop for OwnedNode<'_> {
 }
 
 macro_rules! bindings{
-    ($($f:ident($($t:ty),*) -> $o:ty;)+) => {
+    ($($(#[$m:meta])* $f:ident($($t:ty),*) -> $o:ty;)+) => {
         pub struct Api {
             _dll:Library,
-            $(pub $f:unsafe extern "C" fn($($t),*)->$o,)+
+            $($(#[$m])* pub $f:unsafe extern "C" fn($($t),*)->$o,)+
         }
         impl Api {
             pub fn load()->Result<Arc<Self>,String> {
@@ -193,7 +193,10 @@ bindings! {
     mpv_render_context_update(Handle)->u64;
     mpv_render_context_render(Handle,*mut Param)->i32;
     mpv_render_context_report_swap(Handle)->();
+    // Linux software-frame scheduling only.
+    #[cfg_attr(windows, allow(dead_code))]
     mpv_render_context_get_info(Handle,Param)->i32;
+    #[cfg_attr(windows, allow(dead_code))]
     mpv_get_time_us(Handle)->i64;
     mpv_render_context_free(Handle)->();
 }
