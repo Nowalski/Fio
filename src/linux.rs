@@ -1033,6 +1033,12 @@ impl Desktop {
                 "more" | "queue" | "help" => self.ui.pop(op),
                 "marks" if self.can_seek() => self.ui.pop(op),
                 "captions" if self.loaded => self.ui.pop(op),
+                "shift_left" | "shift_right" => {
+                    let left = op == "shift_left";
+                    if !self.lab_step_divider(if left { -0.02 } else { 0.02 }) {
+                        self.handle(Action::Click(if left { "prev" } else { "next" }))?;
+                    }
+                }
                 "prev" if self.current.is_some_and(|i| i > 0) => {
                     self.open_index(self.current.unwrap_or(1) - 1, false)?
                 }

@@ -84,10 +84,11 @@ versions or CPUs is implied.
 - **L** (or **Frame Lab: compare with…** in the playback menu) opens a second
   local video as B. A keeps the audio and timeline; B is muted, follows A and
   shows the exact frame while paused. **W** switches between side by side and
-  a wipe with a movable divider. **B −1 frame / +1 frame** and **B −10 ms /
-  +10 ms** shift B, **Reset** puts it back, **Swap** exchanges A and B and
-  **Close B** leaves Frame Lab. Timecoded notes and exports are Windows-only
-  for now.
+  a wipe with a movable divider; Shift+Left / Shift+Right move the divider.
+  Minus / plus shift B by 10 ms, Shift+minus / Shift+plus by one frame, and
+  0 or **Reset** puts it back. **Swap** exchanges A and B and **Close B** leaves Frame
+  Lab. Where A + offset falls outside B's length, B goes dark instead of
+  holding a stale frame. Timecoded notes and exports are Windows-only for now.
 
 There is no Windows MSI self-updater, Windows taskbar integration or
 scene-marker editor in this Linux build, and

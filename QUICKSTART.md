@@ -87,7 +87,7 @@ Press **P** or choose **More → Picture and viewing look** for Cinema and video
 
 Press L. Type a time such as `01:02.500` and jump. Comma steps backward, period steps forward. N starts a note. Add it, then export notes for that file before closing. More → Export all notes saves a JSON report across files, with filenames, not folder paths. It excludes unsubmitted text. Ctrl+S saves a video frame, not the whole UI.
 
-**Compare two cuts:** open A, press B, choose a video for B. It opens paused and side by side. Press **Space** or **Play both** to play or pause both clips with A’s audio only. **W** toggles a full-size wipe. Drag the divider or use Shift+Left / Shift+Right to nudge it. Step A and check the B timestamp. B picks the frame covering the target, not necessarily the same frame number. Minus / plus move B by 10 ms. **End comparison** returns to A without stopping playback. Outside B's duration, that side goes dark instead of showing a stale frame.
+**Compare two cuts:** open A, press B, choose a video for B. It opens paused and side by side. Press **Space** or **Play both** to play or pause both clips with A’s audio only. **W** toggles a full-size wipe. Drag the divider or use Shift+Left / Shift+Right to nudge it. Step A and check the B timestamp. B picks the frame covering the target, not necessarily the same frame number. Minus / plus move B by 10 ms; Shift+minus / Shift+plus move it by one frame. **End comparison** returns to A without stopping playback. Outside B's duration, that side goes dark instead of showing a stale frame.
 
 ### Storage
 

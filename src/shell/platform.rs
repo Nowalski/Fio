@@ -503,6 +503,8 @@ impl App {
                     self.set("speed", &v.to_string());
                 }
             }
+            VK_OEM_MINUS | VK_SUBTRACT if shift && self.compare.is_some() => self.pair_frame(-1.),
+            VK_OEM_PLUS | VK_ADD if shift && self.compare.is_some() => self.pair_frame(1.),
             VK_OEM_MINUS | VK_SUBTRACT => self.action(OFFSET_MINUS),
             VK_OEM_PLUS | VK_ADD => self.action(OFFSET_PLUS),
             VK_OEM_2 | VK_F1 => self.action(HELP),

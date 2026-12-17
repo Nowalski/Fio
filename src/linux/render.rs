@@ -73,6 +73,8 @@ struct Context {
     changed_samples: u64,
     /// Frame Lab wipe: paint only right of this fraction of the width.
     clip_from: Option<f64>,
+    /// Frame Lab: B is outside its own timeline, so paint black, not a stale frame.
+    dark: bool,
 }
 impl Context {
     fn new(p: &Player, area: Ptr, gl: bool) -> Result<Box<Self>, String> {
@@ -128,6 +130,7 @@ impl Context {
                 last_color: None,
                 changed_samples: 0,
                 clip_from: None,
+                dark: false,
             });
             if !area.is_null() {
                 let data = ptr::from_mut(this.as_mut()).cast();
@@ -292,7 +295,11 @@ impl Context {
                     cairo_clip(cr);
                     (x, lh)
                 });
-                cairo_set_source_surface(cr, self.surface, 0., 0.);
+                if self.dark {
+                    cairo_set_source_rgba(cr, 0., 0., 0., 1.);
+                } else {
+                    cairo_set_source_surface(cr, self.surface, 0., 0.);
+                }
                 cairo_paint(cr);
                 // A thin seam so the wipe position is visible on flat pictures.
                 if let Some((x, lh)) = seam {
@@ -373,6 +380,10 @@ impl Surface {
     }
     pub fn set_clip(&mut self, from: Option<f64>) {
         self.0.clip_from = from;
+    }
+    /// Returns true when the state changed and the area needs a redraw.
+    pub fn set_dark(&mut self, dark: bool) -> bool {
+        std::mem::replace(&mut self.0.dark, dark) != dark
     }
     pub fn test_color(&mut self) {
         self.0.sample = true;
