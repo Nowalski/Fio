@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased - subtitle search, sleep timer and black-bar crop
+## 0.1.8 - subtitle search, sleep timer and black-bar crop
 
 - Search the lines of a local SRT or WebVTT subtitle file with Ctrl+F and play from any line. Embedded, ASS/SSA and picture subtitles are labeled as unsupported.
 - Sleep timer (Z): pause after a set time or when the current file ends. A visible badge cancels it. It only pauses Fio.
