@@ -1,7 +1,7 @@
 # Fio on Linux
 
-This native GTK 3 desktop build targets **Debian 13 amd64**, using the system's
-libmpv 0.38+ (client API 2.3 or later), GTK, Cairo, OpenGL and sound stack.
+Fio has a native GTK 3 desktop app for Linux. The official `.deb` is built and
+tested for **Debian 13 amd64**. It uses the system's libmpv 0.38+ (client API 2.3 or later), GTK, Cairo, OpenGL and sound stack.
 Fio does not ship a private codec pack on Linux. The graphical session can use
 X11 or Wayland. The Linux package uses software decoding and
 a Cairo display surface by default. Available formats depend on the installed
@@ -13,11 +13,15 @@ Do not confuse `fio-player` with the unrelated `fio` disk benchmark.
 
 ## Install an official package
 
-Check the SHA-256 against the same release, then use the distribution package
-manager with the exact filename. For example, after replacing VERSION:
+Download the `.deb` and checksums from the [same release](https://github.com/Nowalski/Fio/releases/latest). Replace `VERSION` with the version you downloaded and run:
 
 ```sh
-sha256sum -c fio-player_VERSION_amd64.deb.sha256
+sha256sum fio-player_VERSION_amd64.deb
+```
+
+Compare the printed hash with the entry in the release checksums. Only install if they match:
+
+```sh
 sudo apt install ./fio-player_VERSION_amd64.deb
 fio-player
 ```

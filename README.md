@@ -6,7 +6,7 @@
 
 **A local media player and frame review toolkit**
 
-A free, open-source media player for Windows and Debian.<br>
+A free, open-source media player for Windows and Linux.<br>
 Clean when you just want to watch. Frame-precise when you want to see what changed.
 
 <a href="https://github.com/Nowalski/Fio/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/Nowalski/Fio?label=stable&amp;color=168d78"></a>
@@ -16,7 +16,7 @@ Clean when you just want to watch. Frame-precise when you want to see what chang
 
 **[Download Fio](#download)** · [Website](https://nowalski.github.io/Fio/) · [Quick start](QUICKSTART.md) · [Benchmarks](bench/PEER_PLAYERS.md) · [Report a bug](https://github.com/Nowalski/Fio/issues)
 
-<sub>Windows 11 x64 · Debian 13 amd64 · No account, ads or analytics</sub>
+<sub>Windows · Linux · No account, ads or analytics</sub>
 
 <br>
 
@@ -31,7 +31,7 @@ Choose a package below, or open the [latest stable release](https://github.com/N
 | Platform | Get Fio 0.1.8 | Notes |
 | --- | --- | --- |
 | **Windows 11 x64** | [Installer (MSI)](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-win64-Portable.zip) | Full Windows feature set. Playback runtime included; no codec pack needed. |
-| **Debian 13 amd64** | [Debian package](https://github.com/Nowalski/Fio/releases/download/v0.1.8/fio-player_0.1.8_amd64.deb) | A native GTK app using your system libmpv. Frame Lab, scopes and some other Windows tools aren't included. [Linux guide](docs/linux.md) |
+| **Linux** | [Debian 13 amd64 (.deb)](https://github.com/Nowalski/Fio/releases/download/v0.1.8/fio-player_0.1.8_amd64.deb) | A native GTK app using your system libmpv. The official package is tested on Debian 13 amd64; other distributions are not verified. Frame Lab, scopes and some other Windows tools aren't included. [Linux guide](docs/linux.md) |
 | macOS | — | No build yet. |
 
 [Release notes](https://github.com/Nowalski/Fio/releases/tag/v0.1.8) · [Checksums](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-SHA256SUMS.txt) · [Corresponding source](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-Corresponding-Source.zip)
@@ -42,7 +42,7 @@ Choose a package below, or open the [latest stable release](https://github.com/N
 
 - **Windows installer:** a per-user MSI. It adds a Start Menu entry and offers an optional Desktop shortcut you can deselect during setup.
 - **Windows portable:** extract the whole ZIP into a new folder and run `FioPlayer.exe`.
-- **Debian:** compare `sha256sum fio-player_0.1.8_amd64.deb` with the checksums file, then run `sudo apt install ./fio-player_0.1.8_amd64.deb`. See the [Linux guide](docs/linux.md).
+- **Linux (.deb for Debian 13 amd64):** compare `sha256sum fio-player_0.1.8_amd64.deb` with the checksums file, then run `sudo apt install ./fio-player_0.1.8_amd64.deb`. See the [Linux guide](docs/linux.md).
 - **Warnings:** the Windows downloads are unsigned, so Windows may show a reputation warning.
 - **Updates:** in an installed Windows copy, **More → Check for updates** looks for a release only when you ask. It downloads a release only when its signed approval matches the file, and **Install and close Fio** then opens the normal Windows Installer. Nothing runs automatically. From 0.1.3 or earlier, install 0.1.4 or later manually first. [How update verification works](docs/windows-updates.md)
 
@@ -50,7 +50,7 @@ Choose a package below, or open the [latest stable release](https://github.com/N
 
 ## New in 0.1.8
 
-Three viewing tools, on Windows and Debian alike. Nothing is uploaded, and nothing changes until you choose.
+Three viewing tools for Windows and Linux. Nothing is uploaded, and nothing changes until you choose.
 
 <table>
 <tr>
@@ -62,7 +62,7 @@ Three viewing tools, on Windows and Debian alike. Nothing is uploaded, and nothi
 
 ## What Fio can do
 
-| | Windows | Debian |
+| | Windows | Linux |
 | --- | :---: | :---: |
 | **Playback** | | |
 | Subtitle search, size, position, colour and timing | ✓ | ✓ |
@@ -88,7 +88,7 @@ Three viewing tools, on Windows and Debian alike. Nothing is uploaded, and nothi
 | Verified in-app updates | ✓ | |
 | Private mode (`--private`) | ✓ | ✓ |
 
-The [quick start](QUICKSTART.md) covers each one in detail.
+See the [Windows quick start](QUICKSTART.md) or the [Linux guide](docs/linux.md). The Linux column describes the official Debian 13 amd64 build.
 
 ## Frame Lab and scopes
 
@@ -143,7 +143,7 @@ cd Fio
 
 Cargo downloads the locked Rust dependencies on the first build. The script does not fetch a playback DLL, install a system codec, change default apps or publish a binary. Keep the media DLL and its notices beside the executable.
 
-**Debian 13.** See [Build and verify](docs/linux.md#build-and-verify) in the Linux guide.
+**Linux.** See [Build and verify](docs/linux.md#build-and-verify) in the Linux guide for the tested Debian 13 setup.
 
 <details>
 <summary><b>Windows keyboard shortcuts</b></summary>
