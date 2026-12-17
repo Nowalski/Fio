@@ -277,6 +277,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
             return 1;
         }
         48 | 0xffb0 => "lab_reset",
+        100 if cfg!(target_os = "linux") && !shift => "hold_start",
         44 => "frame_back",
         46 => "frame_forward",
         109 => "mute",
@@ -293,6 +294,21 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
     };
     emit(Action::Click(op));
     1
+}
+/// Releasing D (or leaving the window) ends hold-for-2x.
+#[cfg(target_os = "linux")]
+unsafe extern "C" fn key_up(_: Ptr, e: Ptr, _: Ptr) -> i32 {
+    let mut k = 0;
+    unsafe { gdk_event_get_keyval(e, &mut k) };
+    if matches!(k, 100 | 68) {
+        emit(Action::Click("hold_end"));
+    }
+    0
+}
+#[cfg(target_os = "linux")]
+unsafe extern "C" fn focus_out(_: Ptr, _: Ptr, _: Ptr) -> i32 {
+    emit(Action::Click("hold_end"));
+    0
 }
 unsafe extern "C" fn dropped(_: Ptr, _: Ptr, _: i32, _: i32, s: Ptr, _: u32, _: u32, _: Ptr) {
     unsafe {
@@ -490,7 +506,12 @@ impl Ui {
             #[cfg(not(target_os = "linux"))]
             gtk_widget_set_visible(ui.w("scopes"), 0);
             signal(win, c"key-press-event", key as *const (), 0);
-            gtk_widget_add_events(win, (1 << 2) | (1 << 8) | (1 << 21) | (1 << 23));
+            #[cfg(target_os = "linux")]
+            {
+                signal(win, c"key-release-event", key_up as *const (), 0);
+                signal(win, c"focus-out-event", focus_out as *const (), 0);
+            }
+            gtk_widget_add_events(win, (1 << 2) | (1 << 8) | (1 << 9) | (1 << 21) | (1 << 23));
             signal(win, c"motion-notify-event", motion as *const (), 0);
             signal(win, c"button-press-event", mouse as *const (), 0);
             signal(win, c"scroll-event", scroll as *const (), 0);

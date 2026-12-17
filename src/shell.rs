@@ -29,6 +29,7 @@ mod actions;
 mod crop_ui;
 mod cue_search;
 mod decode;
+mod hold_speed;
 mod hud;
 mod intro_scan;
 mod lab_drop;
@@ -288,6 +289,8 @@ struct App {
     cues: cue_search::Cues,
     crop: crop_ui::CropView,
     sleep: sleep::Sleep,
+    /// Speed to restore when the hold-for-2x key is released.
+    hold_speed: Option<f64>,
     picture: crate::picture::Recipe,
     picture_sent: crate::picture::Recipe,
     picture_problem: Option<&'static str>,
