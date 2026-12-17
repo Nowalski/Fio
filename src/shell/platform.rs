@@ -147,7 +147,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
     } else {
         first_local_file(&args.files)
     };
-    let initial_resume = first.as_ref().and_then(|p| settings.initial_resume(p));
+    let initial_resume = first.as_ref().and_then(|p| settings.resume_candidate(p));
     if first.is_some() {
         let mut client = RECT::default();
         GetClientRect(hwnd, &mut client);
@@ -275,6 +275,9 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         hover: None,
         preview: Default::default(),
         intro_scan: Default::default(),
+        cues: Default::default(),
+        crop: Default::default(),
+        sleep: Default::default(),
         time_view: Default::default(),
         toast: None,
         fail: None,
@@ -286,7 +289,9 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         last_scrub: None,
         mark: (None, None),
         last_fps_width: 0,
+        painted_transport: [i64::MIN; 4],
         resume_preloaded: None,
+        resume_identity: None,
         unsaved: Default::default(),
         return_from_review_exit: None,
         review_exit_error: None,
@@ -298,7 +303,8 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         app.queue.reset(vec![file]);
         app.queue.current = Some(0);
         app.loading = true;
-        app.resume_preloaded = initial_resume;
+        app.resume_preloaded = initial_resume.map(|(at, _)| at);
+        app.resume_identity = initial_resume.map(|(_, identity)| identity);
     }
     APP.with(|cell| *cell.borrow_mut() = Some(app));
     crate::startup::mark("shell_controls_ready");
@@ -407,7 +413,7 @@ impl App {
                 ENTRY => self.action(NOTE),
                 URL_FIELD => self.action(CONNECT_STREAM),
                 LIST | NOTES => self.action(id),
-                x if (OPEN..=LAST_BUTTON).contains(&x) => self.action(id),
+                x if (OPEN..=LAST_BUTTON).contains(&x) || x == SLEEP_BADGE => self.action(id),
                 _ => self.fullscreen(),
             }
             return true;
@@ -439,7 +445,12 @@ impl App {
         {
             self.hud_reveal(false);
         }
-        if k == VK_SPACE && (OPEN..=LAST_BUTTON).contains(&id) {
+        // Space presses a button reached by keyboard. After a mouse click the
+        // button keeps focus without a ring; Space then means play/pause.
+        if k == VK_SPACE
+            && ((OPEN..=LAST_BUTTON).contains(&id) || id == SLEEP_BADGE)
+            && GetPropW(h, w!("FioPointer")).is_null()
+        {
             return false;
         }
         let c = char::from_u32(k as u32).unwrap_or_default();
@@ -449,6 +460,7 @@ impl App {
                 'O' => OPEN,
                 'L' => ADD,
                 'J' => CHAPTERS,
+                'F' => SUB_SEARCH,
                 'I' => SCOPES_WINDOW,
                 'B' => BOOKMARK_ADD,
                 'K' => BOOKMARKS_MENU,
@@ -510,6 +522,8 @@ impl App {
                 'P' => PICTURE_WINDOW,
                 'V' => SOUND_WINDOW,
                 'X' => FRAME_WINDOW,
+                'C' => CROP_WINDOW,
+                'Z' => SLEEP_MENU,
                 'R' => LOOP,
                 '0' => RESET_ZOOM,
                 _ => return false,
@@ -618,6 +632,8 @@ impl App {
                         self.cmd(&["seek", &t.to_string(), "absolute+keyframes"]);
                         self.last_scrub = Some(Instant::now());
                     }
+                    // The clock shows the drag target, also while paused.
+                    self.sync_labels();
                     self.footer();
                 }
                 Some(Drag::Volume) => self.volume_to(presentation::volume_at(x - vx, vw)),
@@ -833,6 +849,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
         }
         intro_scan::READY => {
             mutate(App::intro_ready);
+            return 0;
+        }
+        cue_search::READY => {
+            if mutate(App::cue_loaded).is_none() {
+                PostMessageW(hwnd, cue_search::READY, 0, 0);
+            }
             return 0;
         }
         pq_ui::READY => {
@@ -1099,6 +1121,16 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                     }
                 } else if id == ENTRY && notice == EN_SETFOCUS && a.loaded {
                     a.pause_for_review();
+                } else if id == CUE_QUERY {
+                    if notice == EN_CHANGE {
+                        a.cue_filter();
+                    }
+                } else if id == CUE_ROWS {
+                    if notice == LBN_DBLCLK {
+                        a.cue_play_selected();
+                    } else if notice == LBN_SELCHANGE && a.drawer == Drawer::Transcript {
+                        a.layout_tool();
+                    }
                 } else if matches!(id, LIST | NOTES) {
                     if notice == LBN_DBLCLK {
                         a.action(id);
@@ -1115,7 +1147,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             if handled.is_none()
                 && id != 0
                 && notice == BN_CLICKED
-                && !matches!(id, SEARCH | ENTRY | TIME | LIST | NOTES)
+                && !matches!(
+                    id,
+                    SEARCH | ENTRY | TIME | LIST | NOTES | CUE_QUERY | CUE_ROWS
+                )
             {
                 PostMessageW(hwnd, WM_COMMAND, w, l);
             }
@@ -1163,6 +1198,11 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             KillTimer(hwnd, w);
             if w == preview::TIMER {
                 mutate(App::preview_time);
+            } else if w == sleep::TIMER {
+                // A re-entrant borrow must not silently drop the one-shot timer.
+                if mutate(App::sleep_tick).is_none() {
+                    SetTimer(hwnd, sleep::TIMER, 50, None);
+                }
             } else if w == TIMER_CLOSE {
                 PostQuitMessage(2);
             } else if w == TIMER_NATIVE_TRANSPORT {
@@ -1174,6 +1214,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 mutate(|a| {
                     a.toast = None;
                     a.partial(0, 0, a.w, 56);
+                    if a.hud_open() {
+                        InvalidateRect(a.hud.hwnd, null(), 0);
+                    }
                     a.repaint_tool();
                 });
             }

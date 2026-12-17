@@ -75,7 +75,6 @@ impl Node {
             .then(|| unsafe { CStr::from_ptr(ptr) }.to_str().ok())
             .flatten()
     }
-    #[cfg(windows)]
     fn preview_bytes(&self, expected: usize) -> Option<&[u8]> {
         if self.format != 9 {
             return None;
@@ -180,6 +179,7 @@ bindings! {
     mpv_set_option_string(Handle,*const c_char,*const c_char)->i32;
     mpv_command(Handle,*const *const c_char)->i32;
     mpv_command_ret(Handle,*const *const c_char,*mut Node)->i32;
+    mpv_command_async(Handle,u64,*const *const c_char)->i32;
     mpv_get_property_string(Handle,*const c_char)->*mut c_char;
     mpv_get_property(Handle,*const c_char,c_int,*mut c_void)->i32;
     mpv_free(*mut c_void)->();
@@ -387,7 +387,7 @@ impl Player {
     /// Own just the useful BGR0 picture pixels. VO margins still determine
     /// cursor geometry, but are not retained with the scope sample.
     #[cfg(windows)]
-    pub fn scope_picture(&self, bounds: crate::scopes::Bounds) -> Option<Vec<u8>> {
+    pub fn scope_picture(&self, bounds: crate::scopes::Bounds, out: &mut Vec<u8>) -> Option<()> {
         let (w, h) = (bounds.width, bounds.height);
         if w < 2 || h < 2 || w.checked_mul(h)? > crate::scopes::MAX_VIEW_PIXELS {
             return None;
@@ -408,7 +408,7 @@ impl Player {
             return None;
         }
         let data = node.item("data")?.preview_bytes(stride.checked_mul(h)?)?;
-        bounds.picture_rows(data, stride)
+        bounds.picture_rows_into(data, stride, out)
     }
     #[cfg(windows)]
     pub fn preview_picture(&self) -> Result<(i32, i32, Vec<u8>), String> {
@@ -442,6 +442,53 @@ impl Player {
             out.extend_from_slice(&row[..w * 4]);
         }
         Ok((w as i32, h as i32, out))
+    }
+    /// Measure black bars in the decoded picture currently shown. Rotated
+    /// pictures are refused (see `letterbox::source_crop`).
+    pub fn letterbox_frame(&self) -> Result<crate::letterbox::Measured, &'static str> {
+        if !self.get("video-crop").is_empty() {
+            return Err("Reset the crop to measure the full frame again.");
+        }
+        let size = |key| {
+            self.number(key)
+                .filter(|v| (1.0..=65_536.).contains(v))
+                .map(|v| v as u32)
+        };
+        let geometry = crate::letterbox::Geometry {
+            source_w: size("width").ok_or("No decoded picture to measure yet.")?,
+            source_h: size("height").ok_or("No decoded picture to measure yet.")?,
+            display_w: size("dwidth").ok_or("No decoded picture to measure yet.")?,
+            display_h: size("dheight").ok_or("No decoded picture to measure yet.")?,
+            rotation: self.number("video-params/rotate").unwrap_or_default() as i64,
+        };
+        if geometry.rotation.rem_euclid(360) != 0 {
+            return Err("Crop is available only for unrotated video.");
+        }
+        let mut result: Node = unsafe { std::mem::zeroed() };
+        self.command_inner(&["screenshot-raw", "video", "bgr0"], Some(&mut result))
+            .map_err(|_| "Couldn't read the current frame. Try again after it appears.")?;
+        let result = OwnedNode(&self.api, result);
+        let node = &result.1;
+        let field = |key| usize::try_from(node.item(key)?.integer()?).ok();
+        let unreadable = "The current frame has an unexpected format.";
+        let (w, h, stride) = (
+            field("w").ok_or(unreadable)?,
+            field("h").ok_or(unreadable)?,
+            field("stride").ok_or(unreadable)?,
+        );
+        if node.item("format").and_then(Node::as_str) != Some("bgr0")
+            || w.checked_mul(h)
+                .is_none_or(|n| n > crate::letterbox::MAX_PIXELS)
+            || !(w * 4..=w * 4 + 4096).contains(&stride)
+        {
+            return Err(unreadable);
+        }
+        let data = node
+            .item("data")
+            .and_then(|d| d.preview_bytes(stride.checked_mul(h)?))
+            .ok_or(unreadable)?;
+        let profile = crate::letterbox::Profile::measure(data, w, h, stride).ok_or(unreadable)?;
+        Ok(crate::letterbox::Measured { profile, geometry })
     }
     #[cfg(windows)]
     pub fn with_pq_picture<T>(
@@ -513,6 +560,22 @@ impl Player {
     pub fn command(&self, args: &[&str]) -> Result<(), String> {
         self.command_inner(args, None)
     }
+    /// Queue a command without waiting for it. Completion arrives as an
+    /// MPV_EVENT_COMMAND_REPLY (5) carrying `reply` as its userdata.
+    #[cfg(windows)]
+    pub fn command_async(&self, reply: u64, args: &[&str]) -> Result<(), String> {
+        let strings = args
+            .iter()
+            .map(|s| CString::new(*s))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| "Invalid command data")?;
+        let mut ptrs: Vec<*const c_char> = strings.iter().map(|x| x.as_ptr()).collect();
+        ptrs.push(ptr::null());
+        // libmpv copies the arguments before this returns.
+        self.api
+            .check(unsafe { (self.api.mpv_command_async)(self.raw, reply, ptrs.as_ptr()) })
+            .map_err(|e| format!("{}: {e}", args.first().unwrap_or(&"command")))
+    }
     fn command_inner(&self, args: &[&str], result: Option<&mut Node>) -> Result<(), String> {
         let strings = args
             .iter()
@@ -564,12 +627,16 @@ impl Player {
     pub fn open_identified(
         &self,
         p: &Path,
-        resume: Option<f64>,
+        resume: Option<(f64, crate::core::Identity)>,
         pause: bool,
     ) -> Result<(i64, Option<crate::core::Identity>), String> {
         let metadata =
             crate::media::explicit_metadata(p).ok_or("Choose an existing local media file.")?;
         let identity = crate::core::Identity::from_metadata(&metadata);
+        // A saved time applies only to the exact bytes it was recorded for.
+        let resume = resume
+            .filter(|(_, saved)| identity == Some(*saved))
+            .map(|(at, _)| at);
         Ok((self.open_checked(p, resume, pause)?, identity))
     }
     fn open_checked(&self, p: &Path, resume: Option<f64>, pause: bool) -> Result<i64, String> {

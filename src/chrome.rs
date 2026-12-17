@@ -137,12 +137,23 @@ pub const DECODE_OVERLAY: usize = 222;
 pub const HDR_MEASURE: usize = 223;
 pub const SOUND_RECONNECT: usize = 224;
 pub const PREF_AUTO_INTRO: usize = 225;
+pub const CUE_QUERY: usize = 226;
+pub const CUE_ROWS: usize = 227;
+pub const CUE_GO: usize = 228;
+pub const CUE_LOAD: usize = 229;
 pub const SCENE_REVERT_DRAFT: usize = 230;
 pub const SCENE_PREVIEW_START: usize = 231;
 pub const SCENE_TARGET_NOW: usize = 232;
 pub const SCENE_PREVIEW_TARGET: usize = 233;
 pub const SCENE_EDIT_FEEDBACK: usize = 234;
-pub const LAST_TOOL_CONTROL: usize = SCENE_EDIT_FEEDBACK;
+pub const CROP_DETECT: usize = 235;
+pub const CROP_APPLY: usize = 236;
+pub const CROP_RESET: usize = 237;
+pub const LAST_TOOL_CONTROL: usize = CROP_RESET;
+/// A player-window control outside the tool range. Shown only while a sleep
+/// timer is armed; activating it cancels the timer.
+pub const SLEEP_BADGE: usize = 238;
+pub const LAST_CONTROL: usize = SLEEP_BADGE;
 pub const BUTTONS: &[(usize, &str)] = &[
     (OPEN, "Open files  (Ctrl+O)"),
     (QUEUE, "Play queue  (Q)"),
@@ -254,6 +265,12 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (DECODE_CPU, "Use CPU"),
     (DECODE_OVERLAY, "Show video overlay"),
     (HDR_MEASURE, "Measure source nits"),
+    (CUE_GO, "Play from this line"),
+    (CUE_LOAD, "Load SRT or WebVTT…"),
+    (CROP_DETECT, "Detect bars in this frame"),
+    (CROP_APPLY, "Apply crop"),
+    (CROP_RESET, "Reset crop"),
+    (SLEEP_BADGE, "Cancel sleep timer"),
 ];
 pub const BLACK: u32 = 0x06080c;
 pub const BG: u32 = 0x10141b;
@@ -306,6 +323,51 @@ pub fn font(face: &str, h: i32, bold: i32, dpi: i32) -> HFONT {
             wide(face).as_ptr(),
         )
     }
+}
+/// Painted labels reuse GDI fonts instead of creating and deleting one per
+/// text run. A UI uses a handful of faces, sizes and DPIs; beyond the cap a
+/// font is created for the caller to delete as before.
+pub(crate) struct SharedFont {
+    pub handle: HFONT,
+    owned: bool,
+}
+impl Drop for SharedFont {
+    fn drop(&mut self) {
+        if self.owned {
+            unsafe {
+                DeleteObject(self.handle);
+            }
+        }
+    }
+}
+pub(crate) fn shared_font(face: &str, h: i32, bold: i32, dpi: i32) -> SharedFont {
+    type Key = (String, i32, i32, i32);
+    thread_local! {
+        static FONTS: std::cell::RefCell<Vec<(Key, HFONT)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    FONTS.with_borrow_mut(|fonts| {
+        if let Some((_, handle)) = fonts
+            .iter()
+            .find(|((f, a, b, c), _)| f == face && (*a, *b, *c) == (h, bold, dpi))
+        {
+            return SharedFont {
+                handle: *handle,
+                owned: false,
+            };
+        }
+        let handle = font(face, h, bold, dpi);
+        if handle.is_null() || fonts.len() >= 128 {
+            return SharedFont {
+                handle,
+                owned: !handle.is_null(),
+            };
+        }
+        fonts.push(((face.to_owned(), h, bold, dpi), handle));
+        SharedFont {
+            handle,
+            owned: false,
+        }
+    })
 }
 pub fn rect(dpi: i32, x: i32, y: i32, w: i32, h: i32) -> RECT {
     RECT {
@@ -517,13 +579,12 @@ impl Canvas {
             {
                 return;
             }
-            let f = font(face, size, weight, self.dpi);
-            let old = SelectObject(self.dc, f);
+            let f = shared_font(face, size, weight, self.dpi);
+            let old = SelectObject(self.dc, f.handle);
             SetTextColor(self.dc, rgb(col));
             SetBkMode(self.dc, TRANSPARENT as _);
             DrawTextW(self.dc, label.as_ptr(), -1, &mut bounds, flags);
             SelectObject(self.dc, old);
-            DeleteObject(f);
         }
     }
     pub fn logo(&self, x: i32, y: i32, size: i32, back: u32) {

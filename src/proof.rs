@@ -59,7 +59,10 @@ impl Harness {
                 Notice::Shot(_) => "shot",
                 Notice::PictureRejected(e) => return Err(e.into()),
                 Notice::Loaded(..) => "loaded",
-                Notice::LiveDecode(..) | Notice::DecodeMode(..) | Notice::AudioReconnected(..) => {
+                Notice::LiveDecode(..)
+                | Notice::DecodeMode(..)
+                | Notice::AudioReconnected(..)
+                | Notice::Letterbox(..) => {
                     continue;
                 }
             };
@@ -141,11 +144,15 @@ impl Harness {
                     }
                 }
                 shots.push(self.shot(&format!("{prefix}-burst"))?);
-                if std::env::args_os().any(|a| a == "--matrix") {
+                // A clip shorter than the 200 ms tail margin has no matrix.
+                let span = ((self.state.duration * 1000.) as u32)
+                    .checked_sub(200)
+                    .filter(|&n| n > 0);
+                if let Some(span) = span.filter(|_| std::env::args_os().any(|a| a == "--matrix")) {
                     let mut seed = 0xF107_1234u32;
                     for i in 0..100 {
                         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-                        let ms = seed % ((self.state.duration * 1000.) as u32 - 200);
+                        let ms = seed % span;
                         let start = Instant::now();
                         self.engine.send(Command::Seek(ms as f64 / 1000.));
                         self.wait("restart")?;

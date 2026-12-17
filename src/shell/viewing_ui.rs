@@ -164,6 +164,8 @@ impl App {
             Ok(items) => {
                 let saved = items.iter().any(|b| b.millis == millis);
                 self.viewing.reading = Some((key, items));
+                // Show the new timeline mark now, even while paused.
+                self.footer();
                 self.notify(if saved {
                     "Bookmark saved for this video."
                 } else {
@@ -196,6 +198,7 @@ impl App {
         match key.change(|items| items.retain(|x| x.millis != millis)) {
             Ok(next) => {
                 self.viewing.reading = Some((key.clone(), next));
+                self.footer();
                 self.notify("Bookmark removed.");
             }
             Err(_) => self.notify("Couldn't remove this bookmark. Try again."),

@@ -38,6 +38,8 @@ mod intro_match;
 #[cfg(windows)]
 mod intro_pcm;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod letterbox;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod media;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod mpv;
@@ -57,10 +59,14 @@ mod scopes;
 mod seek_index;
 #[cfg(windows)]
 mod shell;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod sleep_clock;
 #[cfg(windows)]
 mod source_pq;
 #[cfg(windows)]
 mod startup;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod subtitle_cues;
 #[cfg(windows)]
 mod update;
 #[cfg(windows)]

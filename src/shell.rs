@@ -26,6 +26,8 @@ use windows_sys::{
     core::w,
 };
 mod actions;
+mod crop_ui;
+mod cue_search;
 mod decode;
 mod hud;
 mod intro_scan;
@@ -43,6 +45,7 @@ mod preview;
 mod review_close;
 mod scopes_ui;
 mod session;
+mod sleep;
 mod timeline;
 mod tool;
 mod viewing_ui;
@@ -77,6 +80,8 @@ enum Drawer {
     Scenes,
     Scopes,
     Decode,
+    Transcript,
+    Crop,
 }
 #[derive(Copy, Clone)]
 enum Drag {
@@ -233,6 +238,13 @@ const INTRO_FIND: usize = 421;
 const INTRO_CANCEL: usize = 422;
 const INTRO_REVIEW: usize = 423;
 const PIN_WINDOW: usize = 424;
+const SLEEP_MENU: usize = 430;
+const SLEEP_OFF: usize = 431;
+const SLEEP_END: usize = 432;
+const SLEEP_EXTEND: usize = 433;
+const SLEEP_PRESET: usize = 434;
+const SUB_SEARCH: usize = 441;
+const CROP_WINDOW: usize = 442;
 const TBM_GETPOS: u32 = WM_USER;
 const DECODE_TOOL: usize = 418;
 const TOGGLE_CAPTIONS: usize = 419;
@@ -272,6 +284,9 @@ struct App {
     decode: decode::View,
     hdr: pq_ui::HdrView,
     intro_scan: intro_scan::IntroScan,
+    cues: cue_search::Cues,
+    crop: crop_ui::CropView,
+    sleep: sleep::Sleep,
     picture: crate::picture::Recipe,
     picture_sent: crate::picture::Recipe,
     picture_problem: Option<&'static str>,
@@ -333,7 +348,10 @@ struct App {
     last_scrub: Option<Instant>,
     mark: (Option<f64>, Option<f64>),
     last_fps_width: i32,
+    painted_transport: [i64; 4],
     resume_preloaded: Option<f64>,
+    /// The identity `resume_preloaded` was saved for; confirmed on load.
+    resume_identity: Option<core::Identity>,
     unsaved: std::collections::HashSet<PathBuf>,
     return_from_review_exit: Option<Drawer>,
     review_exit_error: Option<&'static str>,
@@ -504,6 +522,12 @@ impl App {
             SetTimer(self.hwnd, ETIP, 3600, None);
         }
         self.partial(0, 0, self.w, 60);
+        if self.full.is_some() && !self.closing {
+            self.hud_reveal(false);
+            unsafe {
+                InvalidateRect(self.hud.hwnd, null(), 0);
+            }
+        }
         self.repaint_tool();
     }
 }

@@ -184,10 +184,19 @@ fn worker(owner: usize, mail: &Mail, ready: mpsc::Receiver<()>) {
             Err(Failed::Cancelled) => "timeline_preview_decode_cancelled",
             Err(_) => "timeline_preview_fallback",
         });
-        if image.is_err() {
-            // Close any interrupted operation before starting a new one.
-            // Keep that work on this lane, never on the GUI thread.
-            decoder = None;
+        match &image {
+            // A newer hover cancelled this one. Keep the warm instance, but
+            // make the next request reload with an entry-ID check so events
+            // from the interrupted seek can't be taken for the new one.
+            Err(Failed::Cancelled) => {
+                if let Some(d) = decoder.as_mut() {
+                    d.generation = None;
+                }
+            }
+            // Close any failed operation before starting a new one. Keep
+            // that work on this lane, never on the GUI thread.
+            Err(_) => decoder = None,
+            Ok(_) => {}
         }
         if !active() {
             continue;

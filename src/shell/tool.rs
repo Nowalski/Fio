@@ -30,8 +30,8 @@ fn scene_shift(window_height: i32) -> i32 {
 // Close button in the client header replaces the tool-window's tiny glyph.
 const STYLE: u32 = WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_CLIPCHILDREN;
 const EX: u32 = WS_EX_TOOLWINDOW | WS_EX_CONTROLPARENT;
-const LISTS: [usize; 4] = [LIST, NOTES, SHORTCUT_LIST, SCENE_ROWS];
-const EDITS: [usize; 8] = [
+const LISTS: [usize; 5] = [LIST, NOTES, SHORTCUT_LIST, SCENE_ROWS, CUE_ROWS];
+const EDITS: [usize; 9] = [
     SEARCH,
     TIME,
     ENTRY,
@@ -40,6 +40,7 @@ const EDITS: [usize; 8] = [
     SCENE_FROM,
     SCENE_UNTIL,
     SCENE_TARGET,
+    CUE_QUERY,
 ];
 
 #[derive(Clone, Copy)]
@@ -53,10 +54,10 @@ pub(super) struct Tool {
     pub hwnd: HWND,
     pub font: HFONT,
     dpi: i32,
-    width: i32,
-    height: i32,
+    pub(super) width: i32,
+    pub(super) height: i32,
     returning: HWND,
-    positions: [Option<Position>; 18],
+    positions: [Option<Position>; 20],
 }
 
 impl Drawer {
@@ -80,6 +81,8 @@ impl Drawer {
             Self::Scenes => 15,
             Self::Scopes => 16,
             Self::Decode => 17,
+            Self::Transcript => 18,
+            Self::Crop => 19,
             Self::None => return None,
         })
     }
@@ -104,6 +107,8 @@ impl Drawer {
             Self::Scenes => "Scene markers",
             Self::Scopes => "Video scopes",
             Self::Decode => "Live decode and bitrate",
+            Self::Transcript => "Subtitle search",
+            Self::Crop => "Crop black bars",
             Self::None => "",
         }
     }
@@ -128,6 +133,8 @@ impl Drawer {
             Self::Scenes => "PLAYBACK   /   TIMELINE TOOLS",
             Self::Scopes => "REVIEW   /   HDR INSPECTOR",
             Self::Decode => "PLAYBACK   /   LIVE SIGNAL",
+            Self::Transcript => "PLAYBACK   /   SUBTITLE TEXT",
+            Self::Crop => "PLAYBACK   /   PRESENTATION",
             Self::None => "",
         }
     }
@@ -152,6 +159,8 @@ impl Drawer {
             Self::Scenes => (594, 583),
             Self::Scopes => (528, 710),
             Self::Decode => (546, 488),
+            Self::Transcript => (520, 600),
+            Self::Crop => (456, 392),
             Self::None => (436, 420),
         }
     }
@@ -217,6 +226,8 @@ impl Drawer {
                 HDR_MEASURE,
             ],
             Self::Decode => &[DECODE_GPU, DECODE_CPU, DECODE_OVERLAY],
+            Self::Transcript => &[CUE_QUERY, CUE_ROWS, CUE_LOAD, CUE_GO],
+            Self::Crop => &[CROP_DETECT, CROP_APPLY, CROP_RESET],
             Self::Scenes => &[
                 SCENE_ROWS,
                 SCENE_NEW,
@@ -274,6 +285,8 @@ impl Drawer {
             Self::Scopes => SCOPE_QUAD,
             Self::Scenes => SCENE_LABEL,
             Self::Decode => DECODE_OVERLAY,
+            Self::Transcript => CUE_QUERY,
+            Self::Crop => CROP_DETECT,
             Self::None => 0,
         }
     }
@@ -341,7 +354,7 @@ pub(super) unsafe fn create_lists(parent: HWND, module: HINSTANCE) {
         let rows = LBS_OWNERDRAWFIXED
             | LBS_NOTIFY
             | LBS_NOINTEGRALHEIGHT
-            | if matches!(id, SHORTCUT_LIST | SCENE_ROWS) {
+            | if matches!(id, SHORTCUT_LIST | SCENE_ROWS | CUE_ROWS) {
                 LBS_HASSTRINGS
             } else {
                 LBS_NODATA
@@ -560,6 +573,7 @@ impl App {
                 (SCENE_FROM, "Starting at (mm:ss.fff)"),
                 (SCENE_UNTIL, "Ending at (mm:ss.fff)"),
                 (SCENE_TARGET, "Jump to (mm:ss.fff)"),
+                (CUE_QUERY, "Search words in subtitle lines"),
             ] {
                 let h = CreateWindowExW(
                     0,
@@ -583,6 +597,7 @@ impl App {
                     match id {
                         TIME | SCENE_FROM | SCENE_UNTIL | SCENE_TARGET => 24,
                         SCENE_LABEL => 80,
+                        CUE_QUERY => 120,
                         URL_FIELD => 4096,
                         _ => 512,
                     },
@@ -686,6 +701,9 @@ impl App {
                 self.scopes.mode = SCOPE_QUAD;
             }
             self.layout_tool();
+            if changed && next == Drawer::Transcript {
+                self.cue_sync_source();
+            }
             if changed && next == Drawer::Queue && self.tool.positions[0].is_none() {
                 let list = self.ctrl(LIST);
                 let selected = SendMessageW(list, LB_GETCURSEL, 0, 0);
@@ -944,6 +962,11 @@ impl App {
                     (i + if shift { n - 1 } else { 1 }) % n
                 });
                 SetFocus(visible[next]);
+                // The note field's EN_SETFOCUS reaches the player while this
+                // key handler holds the app, so apply its pause here.
+                if visible[next] == self.ctrl(ENTRY) && self.loaded {
+                    self.pause_for_review();
+                }
             }
             return true;
         }
@@ -959,6 +982,7 @@ impl App {
                 URL_FIELD => self.action(CONNECT_STREAM),
                 SCENE_ROWS => self.scene_select(usize::try_from(self.selected(SCENE_ROWS)).ok()),
                 SCENE_LABEL | SCENE_FROM | SCENE_UNTIL | SCENE_TARGET => self.scene_save(false),
+                CUE_QUERY | CUE_ROWS => self.cue_play_selected(),
                 LIST | NOTES => self.action(id),
                 SHORTCUT_LIST | LEGAL_TEXT => {}
                 CLOSE => self.close_tool(true),
@@ -970,6 +994,10 @@ impl App {
                 }
                 _ => {}
             }
+            return true;
+        }
+        if key == VK_DOWN && id == CUE_QUERY {
+            self.cue_query_down();
             return true;
         }
         if key == VK_DELETE && matches!(id, LIST | NOTES) {
@@ -1000,6 +1028,7 @@ impl App {
         match (self.drawer, id) {
             (Drawer::Queue, SEARCH) => Some((MARGIN, 236, width)),
             (Drawer::Network, URL_FIELD) => Some((MARGIN, 110, width)),
+            (Drawer::Transcript, CUE_QUERY) => Some((MARGIN, 104, width)),
             (Drawer::Lab, TIME) => Some((MARGIN, 200, width - 75)),
             (Drawer::Lab, ENTRY) => Some((MARGIN, 261, width - 75)),
             (Drawer::Scenes, SCENE_LABEL) => Some((MARGIN, SCENE_NAME_Y + shift, width - 154)),
@@ -1055,7 +1084,7 @@ impl App {
                 self.tool.dpi = dpi;
             }
             let mut seen = [false; LAST_TOOL_CONTROL + 1];
-            let mut put = |id: usize, x, y, width: i32, height: i32, active| {
+            let mut put = |id: usize, x: i32, y: i32, width: i32, height: i32, active: bool| {
                 let c = self.ctrl(id);
                 let r = if let Some((x, y, width)) = self.tool_field(id) {
                     rect(dpi, x + 6, y + 6, width - 12, 20)
@@ -1066,6 +1095,11 @@ impl App {
                 let change = (IsWindowEnabled(c) != 0) != active
                     || (GetWindowLongPtrW(c, GWLP_USERDATA) != 0) != selected;
                 if change {
+                    // Disabling the focused control would leave keyboard focus
+                    // nowhere; keep it on this tool so Tab and Esc still work.
+                    if !active && GetFocus() == c {
+                        SetFocus(hwnd);
+                    }
                     SetWindowLongPtrW(c, GWLP_USERDATA, isize::from(selected));
                     EnableWindow(c, i32::from(active));
                 }
@@ -1741,6 +1775,8 @@ impl App {
                         put(id, xx, yy, ww, 36, enabled);
                     }
                 }
+                Drawer::Transcript => self.layout_cue_tool(&mut put),
+                Drawer::Crop => self.layout_crop_tool(&mut put),
                 Drawer::None => {}
             }
             for id in (OPEN..=LAST_BUTTON)
@@ -2219,6 +2255,8 @@ impl App {
                 self.paint_hdr_source(p, x, h - pq_ui::FOOTER, a);
             }
             Drawer::Decode => self.paint_decode_tool(p, x, a),
+            Drawer::Transcript => self.paint_cue_tool(p, x, a),
+            Drawer::Crop => self.paint_crop_tool(p, x, a),
             Drawer::Scenes => {
                 let shift = scene_shift(h);
                 let half = (a - 14) / 2;
@@ -2363,6 +2401,7 @@ impl App {
                     "Decode choices apply to this session. The active decoder is shown above."
                 }
                 Drawer::Queue => "Enter plays the selected item   ·   Esc closes this window",
+                Drawer::Transcript => "Enter plays the selected line   ·   ↓ moves to results",
                 Drawer::Lab if self.compare.is_some() => {
                     "A is the audio source   ·   Space toggles both clips"
                 }
@@ -2380,6 +2419,7 @@ impl App {
                 | Drawer::Framing
                 | Drawer::Captions
                 | Drawer::Scopes
+                | Drawer::Crop
                 | Drawer::None => "",
                 Drawer::Shortcuts => unreachable!(),
             });
@@ -2458,6 +2498,21 @@ impl App {
                         RIGHT,
                     );
                 }
+            } else if id == CUE_ROWS {
+                if let Some((cue, active)) = self.cue_row(i) {
+                    if active {
+                        p.fill(0, y, 3, h, ACCENT);
+                    }
+                    p.mono([10, y, 86, h], &stamp(cue.start, false), 12, ACCENT, LEFT);
+                    p.label(
+                        [96, y, w - 106, h],
+                        &cue.text,
+                        14,
+                        if active { 650 } else { 400 },
+                        TEXT,
+                        LEFT,
+                    );
+                }
             } else if id == NOTES {
                 if let Some(n) = self.journal.get(self.queue.playing()).get(i) {
                     p.mono([8, y, 94, h], &stamp(n.at, true), 12, ACCENT, LEFT);
@@ -2494,6 +2549,8 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("P", "Picture and viewing look"),
     ("V", "Sound and volume"),
     ("X", "Matte framing (no stretching)"),
+    ("C", "Crop black bars (review first)"),
+    ("Z", "Sleep timer"),
     ("Ctrl+B", "Bookmark the current local video time"),
     ("Ctrl+K", "Open bookmarks for the current video"),
     ("Alt+M", "More commands"),
@@ -2510,6 +2567,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("R", "Repeat this file"),
     ("Ctrl+I", "Video scopes and HDR inspector"),
     ("A  /  S  /  Ctrl+J", "Audio / subtitles / chapters"),
+    ("Ctrl+F", "Search subtitle lines (SRT, WebVTT)"),
     ("", "TIMELINE & FRAME LAB"),
     ("Alt+T", "Timeline commands"),
     ("Scroll  /  Shift+Scroll", "Zoom or pan the timeline"),
@@ -2615,6 +2673,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 Drawer::Scopes => (400, 500),
                 Drawer::Scenes => (514, 552),
                 Drawer::Decode => (455, 472),
+                Drawer::Transcript => (420, 430),
+                Drawer::Crop => (380, 380),
                 _ => (343, 363),
             };
             let mut r = rect(dpi, 0, 0, client_min.0, client_min.1);

@@ -250,7 +250,11 @@ impl App {
                             .interval
                             .saturating_sub(Duration::from_millis(25)),
                     );
-                    self.scopes.frame = Some(frame);
+                    if let Some(old) = self.scopes.frame.replace(frame)
+                        && let Some(worker) = &self.scopes.worker
+                    {
+                        worker.recycle(old);
+                    }
                     self.scopes.misses = 0;
                     self.scopes.status = "";
                     self.repaint_scope_frame();

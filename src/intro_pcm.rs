@@ -171,6 +171,10 @@ impl Pipe {
                 state.enough.store(true, Ordering::Release);
                 return Ok(pcm);
             }
+            // Grow once to the known bound instead of doubling up to it.
+            if limit > pcm.capacity() {
+                pcm.reserve_exact(limit - pcm.len());
+            }
             let mut available = 0;
             let ready = unsafe {
                 PeekNamedPipe(

@@ -407,20 +407,30 @@ impl Settings {
                 Err(e) => return Err(e.into()),
             }
         }
-        let load = fs::read(p).and_then(|bytes| {
-            let json = serde_json::from_slice::<serde_json::Value>(&bytes)?;
-            let settings: Self = serde_json::from_value(json.clone())?;
-            Ok((settings, json))
-        });
-        let (mut disk, mut original) = match load {
-            Ok(pair) => pair,
-            Err(e)
-                if e.kind() == io::ErrorKind::NotFound
-                    || (e.kind() == io::ErrorKind::InvalidData && self.clear_on_save) =>
-            {
+        let damaged = p.with_extension("json.damaged");
+        let (mut disk, mut original) = match fs::read(p) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 (Self::default(), serde_json::Value::Null)
             }
             Err(e) => return Err(e),
+            Ok(bytes) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
+                // Not JSON at all: empty, truncated or zero-filled after a
+                // power loss. It must not block every later save. Keep the
+                // bytes beside it and continue from defaults, which is also
+                // what this window loaded at startup.
+                Err(_) => {
+                    let _ = fs::rename(p, &damaged);
+                    (Self::default(), serde_json::Value::Null)
+                }
+                Ok(json) => match serde_json::from_value::<Self>(json.clone()) {
+                    Ok(settings) => (settings, json),
+                    // Valid JSON this build can't read, for example from a
+                    // newer build: never discard it, except to honor an
+                    // explicit history clear.
+                    Err(_) if self.clear_on_save => (Self::default(), serde_json::Value::Null),
+                    Err(e) => return Err(e.into()),
+                },
+            },
         };
         let baseline = self
             .baseline
@@ -475,12 +485,22 @@ impl Settings {
         disk.recent.truncate(50);
         let temp = p.with_extension(format!("{}.tmp", std::process::id()));
         merge_settings_document(&mut original, serde_json::to_value(&disk)?);
-        let save = fs::write(&temp, serde_json::to_vec_pretty(&original)?)
+        let bytes = serde_json::to_vec_pretty(&original)?;
+        let save = fs::File::create(&temp)
+            .and_then(|mut file| {
+                use std::io::Write;
+                file.write_all(&bytes)?;
+                file.sync_all()
+            })
             .and_then(|()| fs::rename(&temp, p));
         if save.is_err() {
             let _ = fs::remove_file(&temp);
         }
         save?;
+        // A set-aside copy can hold old history; clearing history clears it.
+        if self.clear_on_save || !disk.history {
+            let _ = fs::remove_file(&damaged);
+        }
         if self.clear_on_save {
             self.history_epoch = disk.history_epoch;
         }
@@ -490,15 +510,22 @@ impl Settings {
         self.baseline = Some(self.saved_preferences());
         Ok(())
     }
-    pub fn initial_resume(&self, path: &Path) -> Option<f64> {
+    /// The saved position and the file identity it belongs to, without
+    /// touching the file system: a stat here would run on the UI thread and
+    /// can stall for a network timeout. The playback worker, which already
+    /// reads the file's metadata to open it, applies the time only if the
+    /// identity still matches.
+    pub fn resume_candidate(&self, path: &Path) -> Option<(f64, Identity)> {
         if !self.history || !self.resume || !crate::media::path_in_scope(path) {
             return None;
         }
         let r = self.recent.iter().find(|r| r.path == path)?;
-        let marked = r.identity?;
-        (Identity::of(path) == Some(marked))
-            .then(|| safe_resume(r.pos, r.length))
-            .flatten()
+        Some((safe_resume(r.pos, r.length)?, r.identity?))
+    }
+    #[cfg(test)]
+    pub fn initial_resume(&self, path: &Path) -> Option<f64> {
+        let (at, marked) = self.resume_candidate(path)?;
+        (Identity::of(path) == Some(marked)).then_some(at)
     }
     /// The welcome screen never probes or opens former paths in the background.
     /// A real open rechecks the recorded identity before applying the time.
@@ -740,6 +767,40 @@ mod tests {
         std::fs::remove_dir(root).unwrap();
     }
     #[test]
+    fn truncated_settings_are_set_aside_instead_of_blocking_every_save() {
+        let root = std::env::temp_dir().join(format!("fio-damaged-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("settings.json");
+        for damaged in [&b""[..], b"{\"volume\": 4", &[0u8; 64][..]] {
+            std::fs::write(&path, damaged).unwrap();
+            let mut s = Settings::load_from(Some(&path));
+            assert_eq!(s.volume, 75.);
+            s.dark_menus = false;
+            s.write_to(&path).unwrap();
+            assert!(!Settings::load_from(Some(&path)).dark_menus);
+            assert_eq!(
+                std::fs::read(path.with_extension("json.damaged")).unwrap(),
+                damaged
+            );
+        }
+        // Readable JSON this build can't parse (a newer build's file) is
+        // never replaced by an ordinary preference change.
+        let newer = br#"{"volume": "loud", "future": {"keep": true}}"#;
+        std::fs::write(&path, newer).unwrap();
+        let mut s = Settings::load_from(Some(&path));
+        s.dark_menus = false;
+        assert!(s.write_to(&path).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), newer);
+        // Clearing history also removes a set-aside copy that may hold it.
+        assert!(path.with_extension("json.damaged").exists());
+        std::fs::write(&path, b"{}").unwrap();
+        let mut s = Settings::load_from(Some(&path));
+        s.clear_recent();
+        s.write_to(&path).unwrap();
+        assert!(!path.with_extension("json.damaged").exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
     fn stale_file_identity_does_not_resume() {
         let file = std::env::temp_dir().join(format!("fio-resume-{}.wav", std::process::id()));
         std::fs::write(&file, b"a").unwrap();
@@ -774,6 +835,24 @@ mod tests {
             assert_eq!(s.initial_resume(&file), Some(9.));
         }
         std::fs::remove_file(file).unwrap();
+    }
+    #[test]
+    fn resume_candidate_needs_no_file_access_and_carries_its_identity() {
+        // An unreachable drive must not be touched on the UI thread.
+        let offline = Path::new(r"Z:\Unplugged share\Episode 2.mkv");
+        let saved = Identity {
+            bytes: 9,
+            changed_ns: 7,
+        };
+        let mut s = Settings::default();
+        s.remember_snapshot(offline, 40., 120., Some(saved));
+        assert_eq!(s.resume_candidate(offline), Some((40., saved)));
+        assert_eq!(s.initial_resume(offline), None);
+        s.resume = false;
+        assert_eq!(s.resume_candidate(offline), None);
+        s.resume = true;
+        s.remember_snapshot(offline, 40., 120., None);
+        assert_eq!(s.resume_candidate(offline), None);
     }
     #[test]
     fn private_history() {

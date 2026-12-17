@@ -50,6 +50,21 @@
               </object>
             </child>
             <child>
+              <object class="GtkButton" id="sleep_badge">
+                <property name="visible">False</property>
+                <property name="tooltip-text">Cancel sleep timer</property>
+                <child>
+                  <object class="GtkLabel" id="sleep_text">
+                    <property name="visible">True</property>
+                    <property name="label">Sleep</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
               <object class="GtkButton" id="open">
                 <property name="visible">True</property>
                 <property name="label">Open</property>
@@ -766,6 +781,137 @@
           </object>
         </child>
         <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Crop black bars</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="crop_state">
+            <property name="visible">True</property>
+            <property name="label">Pause on a bright scene, then detect.</property>
+            <property name="xalign">0</property>
+            <property name="wrap">True</property>
+            <property name="max-width-chars">38</property>
+            <style>
+              <class name="small"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <property name="homogeneous">True</property>
+            <child>
+              <object class="GtkButton" id="crop_detect">
+                <property name="visible">True</property>
+                <property name="label">Detect</property>
+                <property name="tooltip-text">Measure black bars in the current frame</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="crop_apply">
+                <property name="visible">True</property>
+                <property name="sensitive">False</property>
+                <property name="label">Apply</property>
+                <property name="tooltip-text">Crop the measured bars for this file</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="crop_reset">
+                <property name="visible">True</property>
+                <property name="sensitive">False</property>
+                <property name="label">Reset</property>
+                <property name="tooltip-text">Show the full frame again</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Sleep timer    Z</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkComboBoxText" id="sleep">
+            <property name="visible">True</property>
+            <property name="tooltip-text">Pause playback later. Only pauses Fio.</property>
+            <property name="hexpand">1</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Audio offset</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkButton" id="audio_earlier">
+                <property name="visible">True</property>
+                <property name="label">−50 ms</property>
+                <property name="tooltip-text">Play audio earlier</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="audio_delay_text">
+                <property name="visible">True</property>
+                <property name="label">0 ms</property>
+                <property name="hexpand">1</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="audio_later">
+                <property name="visible">True</property>
+                <property name="label">+50 ms</property>
+                <property name="tooltip-text">Play audio later</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton" id="pin">
+            <property name="visible">True</property>
+            <property name="label">Keep on top</property>
+            <property name="tooltip-text">Keep this window above other windows</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
           <object class="GtkSeparator">
             <property name="visible">True</property>
             <property name="orientation">horizontal</property>
@@ -975,6 +1121,59 @@
             <property name="visible">True</property>
             <property name="tooltip-text">Choose subtitles</property>
             <property name="hexpand">1</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="search_subs">
+            <property name="visible">True</property>
+            <property name="label">Search subtitle lines    Ctrl+F</property>
+            <property name="tooltip-text">Find a line in an SRT or WebVTT file and play from it</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Subtitle timing</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkButton" id="sub_earlier">
+                <property name="visible">True</property>
+                <property name="label">−0.1 s</property>
+                <property name="tooltip-text">Show subtitles earlier</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="sub_delay_text">
+                <property name="visible">True</property>
+                <property name="label">+0.00 s</property>
+                <property name="hexpand">1</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="sub_later">
+                <property name="visible">True</property>
+                <property name="label">+0.1 s</property>
+                <property name="tooltip-text">Show subtitles later</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
           </object>
         </child>
         <child>
@@ -1207,6 +1406,16 @@
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
+            <property name="label">Search subtitles    Ctrl+F     /     Sleep timer    Z</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
             <property name="label">Fullscreen    F or F11     /     Exit    Esc</property>
             <property name="xalign">0</property>
             <style>
@@ -1221,6 +1430,67 @@
             <property name="xalign">0</property>
             <style>
               <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <style>
+          <class name="pcontent"/>
+        </style>
+      </object>
+    </child>
+  </object>
+  <object class="GtkPopover" id="search_popup">
+    <property name="visible">False</property>
+    <child>
+      <object class="GtkBox">
+        <property name="visible">True</property>
+        <property name="spacing">8</property>
+        <property name="orientation">vertical</property>
+        <property name="margin">14</property>
+        <property name="width-request">380</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Search subtitle lines</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkEntry" id="cue_query">
+            <property name="visible">True</property>
+            <property name="placeholder-text">Words in a subtitle line</property>
+            <property name="max-length">120</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="cue_status">
+            <property name="visible">True</property>
+            <property name="label"/>
+            <property name="xalign">0</property>
+            <property name="wrap">True</property>
+            <property name="max-width-chars">46</property>
+            <style>
+              <class name="small"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkComboBoxText" id="cue_results">
+            <property name="visible">True</property>
+            <property name="tooltip-text">Matching lines</property>
+            <property name="hexpand">1</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="cue_play">
+            <property name="visible">True</property>
+            <property name="sensitive">False</property>
+            <property name="label">Play from this line</property>
+            <style>
+              <class name="soft"/>
             </style>
           </object>
         </child>

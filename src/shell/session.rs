@@ -184,6 +184,9 @@ impl App {
                 return;
             }
             SendMessageW(list, LB_SETCOUNT, count, 0);
+            if count == 0 && matches!(GetFocus(), f if f == list || f == self.ctrl(EXPORT)) {
+                SetFocus(self.tool.hwnd);
+            }
             EnableWindow(self.ctrl(EXPORT), i32::from(count > 0));
             EnableWindow(list, i32::from(count > 0));
             InvalidateRect(list, null(), 0);
@@ -256,14 +259,16 @@ impl App {
             .demo
             .as_ref()
             .is_some_and(|sample| sample.contains(&file));
-        self.resume_preloaded = resume
-            .then(|| self.settings.initial_resume(&file))
+        let saved = resume
+            .then(|| self.settings.resume_candidate(&file))
             .flatten();
+        self.resume_preloaded = saved.map(|(at, _)| at);
+        self.resume_identity = saved.map(|(_, identity)| identity);
         self.engine.send(Command::Open(
             self.source_generation,
             crate::media::Source::File(file.clone()),
             paused,
-            self.resume_preloaded,
+            saved,
         ));
         unsafe {
             SetWindowTextW(
@@ -278,7 +283,11 @@ impl App {
                 .map(String::as_str)
                 .unwrap_or_default();
             SetWindowTextW(self.ctrl(ENTRY), wide(draft).as_ptr());
-            SetFocus(self.hwnd);
+            // An automatic advance must not pull focus out of a field the
+            // user is typing in; later letters would become shortcuts.
+            if !self.tool_contains(GetFocus()) {
+                SetFocus(self.hwnd);
+            }
         }
         self.layout();
     }
@@ -296,8 +305,21 @@ impl App {
         self.shape = Default::default();
         self.aspect = Default::default();
         self.sync_aspect();
+        self.crop_forget();
+        self.cues_forget();
         self.purge_viewing();
-        self.drag = None;
+        // A timeline drag can reach the end and advance the queue while the
+        // button is still down. Release capture, or later clicks never reach
+        // the controls.
+        if self.drag.take().is_some() {
+            unsafe {
+                ReleaseCapture();
+            }
+        }
+        // "When this file ends" belongs to the file it was set for.
+        if self.sleep.armed() && !self.closing {
+            self.sleep_file_changed();
+        }
         self.hover = None;
         self.time_view = Default::default();
         self.live_clock = Default::default();
@@ -313,6 +335,7 @@ impl App {
         self.queue_finish.clear();
         self.pan = (0., 0.);
         self.resume_preloaded = None;
+        self.resume_identity = None;
     }
     pub(super) fn connect_stream(&mut self, retry: bool) {
         if self.dead || self.closing {
@@ -541,12 +564,15 @@ impl App {
                 | Notice::PictureRejected(_)
                 | Notice::LiveDecode(..)
                 | Notice::DecodeMode(..)
-                | Notice::AudioReconnected(..) => {}
+                | Notice::AudioReconnected(..)
+                | Notice::Letterbox(..) => {}
             }
         }
         if let Some(e) = error {
             if exited {
-                self.compare = None;
+                if self.compare.take().is_some_and(|b| b.wipe) {
+                    self.clear_clip();
+                }
                 self.sync_picture();
                 self.sync_aspect();
                 self.layout();
@@ -585,7 +611,10 @@ impl App {
         if (change_volume || reconnect_available) && self.drawer == Drawer::Sound {
             self.layout_tool();
         }
+        // An end-of-file sleep timer consumes this end: stay on this file.
+        let slept = end && self.sleep_at_end();
         if end
+            && !slept
             && self.settings.auto_next
             && !self.repeat
             && self.compare.is_none()
@@ -596,6 +625,9 @@ impl App {
         }
         self.update_scene_cue();
         self.maybe_find_intro();
+        if self.drawer == Drawer::Transcript {
+            self.cue_follow();
+        }
         if self.decode.overlay {
             self.sync_decode_view();
         }
@@ -609,8 +641,12 @@ impl App {
             // has placed the source title. Place or remove the Live action.
             self.layout();
         } else if !live || live_tick || transport_changed {
-            self.sync_labels();
-            self.footer();
+            let key = self.transport_key();
+            if live || transport_changed || key != self.painted_transport {
+                self.painted_transport = key;
+                self.sync_labels();
+                self.footer();
+            }
         }
         if matches!(self.drawer, Drawer::Lab | Drawer::Doctor) {
             self.refresh_live_tool();
@@ -649,6 +685,15 @@ impl App {
                         _ => continue,
                     }
                     self.source_identity = identity;
+                    // The worker skipped a saved time recorded for other bytes.
+                    if let Some(saved) = self.resume_identity.take()
+                        && identity != Some(saved)
+                        && self.resume_preloaded.take().is_some()
+                    {
+                        self.notify(
+                            "This file changed since it was saved. Starting at the beginning.",
+                        );
+                    }
                     self.loaded = true;
                     self.fail = None;
                     // Keep the warming video host mounted until its first
@@ -666,8 +711,13 @@ impl App {
                         self.rejoin_pause = None;
                         self.info = *info;
                         self.sync_picture();
-                        if matches!(self.drawer, Drawer::Picture | Drawer::Sound) {
+                        self.crop_sync();
+                        if matches!(self.drawer, Drawer::Picture | Drawer::Sound | Drawer::Crop) {
                             self.layout_tool();
+                        }
+                        if self.drawer == Drawer::Transcript {
+                            // A loaded or newly selected subtitle file.
+                            self.cue_sync_source();
                         }
                         self.sync_mode();
                         if self.info.motion_video() {
@@ -681,8 +731,12 @@ impl App {
                         }
                         if relayout {
                             self.layout();
-                        } else if self.drawer == Drawer::Doctor {
-                            self.refresh_live_tool();
+                        } else {
+                            // Chapter marks may have changed.
+                            self.footer();
+                            if self.drawer == Drawer::Doctor {
+                                self.refresh_live_tool();
+                            }
                         }
                     }
                 }
@@ -709,6 +763,7 @@ impl App {
                     }
                 }
                 Notice::LiveDecode(tag, samples) => self.receive_decode(tag, samples),
+                Notice::Letterbox(tag, measured) => self.crop_measured(tag, measured),
                 Notice::DecodeMode(tag, hardware, ok) => self.decode_mode_result(tag, hardware, ok),
                 Notice::AudioReconnected(tag, result) => {
                     if self.audio_reconnect == Some(tag) {

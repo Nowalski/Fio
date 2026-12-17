@@ -56,6 +56,14 @@ Choose **More → Open network stream** or press **Ctrl+U**. Paste the direct HT
 
 The volume slider shows its percentage and goes directly from 0–150%. Past the 100% mark can be loud or clip. Fio never starts above 100% and does not adjust Windows volume. Press **V** for a larger slider and a mute-safe **Reset to 100%**. Choose **Aspect ratio** in the video menu to correct the displayed width-to-height ratio; choose **Original** to return to the file's ratio. Press **X** for **Matte framing**, which fits the whole unstretched picture into a different frame. Either control is viewing-only.
 
+### Subtitle search, sleep timer and black bars
+
+On Debian these are in the player too: **Ctrl+F** or **Captions → Search subtitle lines**, and **Z** or **More** for the sleep timer, **Crop black bars** (Detect, Apply, Reset), audio offset and **Keep on top**. **Captions → Subtitle timing** shifts subtitles in 0.1 s steps. The Windows details below apply to both.
+
+- **Ctrl+F** (or **S → Search subtitle lines…**) lists the lines of the subtitle file in use. Type words to filter; accents and case don't matter, and every word must appear. Press Enter or double-click a line to play from it; the current line stays highlighted. Search reads local **SRT** and **WebVTT** files, including ones Fio loaded automatically beside the video. Embedded tracks, styled ASS/SSA files and picture-based subtitles (PGS, VobSub, DVB) are named as unsupported instead of guessed; if such a track is on screen and an SRT or WebVTT file is also loaded, Fio searches that file and labels it as not the subtitles on screen. Nothing is uploaded or stored.
+- **Z** (or **Playback options → Sleep timer**) pauses Fio after 15 minutes to 2 hours, or when the current file ends instead of moving to the next one. A **Sleep** badge in the top bar shows the time left; click it or choose **Cancel sleep timer** to stop it. In fullscreen the badge appears during the final minute. The timer only pauses Fio and is not saved; Windows power settings are unchanged.
+- **C** (or **Aspect ratio → Crop black bars…**) measures black bars in the current frame (pause on a bright scene for best results) and shows the picture area it would keep before anything changes. Choose **Apply crop** to fill more of the window with the picture, never stretched, and **Reset crop** to return to the full frame. Detecting again on another scene can only keep more picture. The crop is for the open file only, and resets on the next file. Snapshots and scopes use the cropped view. Rotated video and comparisons always show the full frame.
+
 ## Intros, bookmarks and scene markers
 
 - With a clearly labeled, bounded intro chapter, Fio offers **Skip intro** while that part plays.

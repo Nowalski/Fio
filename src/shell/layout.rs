@@ -197,6 +197,10 @@ impl App {
             let visual_change = (GetWindowLongPtrW(c, GWLP_USERDATA) != 0) != active
                 || (IsWindowEnabled(c) != 0) != enabled;
             if visual_change {
+                // A disabled focus target would leave keys with no owner.
+                if !enabled && GetFocus() == c {
+                    SetFocus(self.hwnd);
+                }
                 SetWindowLongPtrW(c, GWLP_USERDATA, active as _);
                 EnableWindow(c, i32::from(enabled));
             }
@@ -309,7 +313,7 @@ impl App {
                 b.engine
                     .send(Command::Resize(vw.max(1) as _, vh.max(1) as _));
             }
-            let mut seen = [false; URL_FIELD + 1];
+            let mut seen = [false; LAST_CONTROL + 1];
             let mut place = |id, x, y, w, h, enabled| {
                 self.show(id, x, y, w, h, enabled);
                 seen[id] = true;
@@ -429,7 +433,9 @@ impl App {
                 .map(|a| a.0)
                 .chain([SEARCH, LIST, TIME, ENTRY, NOTES, URL_FIELD])
             {
-                if !tool::is_control(id) && !matches!(id, SCENE_SKIP | SCENE_CONTINUE) && !seen[id]
+                if !tool::is_control(id)
+                    && !matches!(id, SCENE_SKIP | SCENE_CONTINUE | SLEEP_BADGE)
+                    && !seen[id]
                 {
                     ShowWindow(self.ctrl(id), SW_HIDE);
                 }
@@ -440,6 +446,7 @@ impl App {
             self.sync_labels();
             self.layout_hud_plate();
             self.layout_scene_cue();
+            self.layout_sleep();
             self.sync_decode_view();
             self.repaint();
         }
@@ -604,7 +611,12 @@ impl App {
                 music.as_deref().unwrap_or(&title)
             };
             p.label(
-                [112, 0, self.last_fps_width - 120, TOP],
+                [
+                    112,
+                    0,
+                    self.sleep_title_limit(self.last_fps_width - 8) - 112,
+                    TOP,
+                ],
                 txt,
                 14,
                 500,

@@ -1,0 +1,365 @@
+"""Windows-only QA for subtitle search, the sleep timer and the letterbox crop.
+
+Launches only the given Fio build with --private --mute and a throwaway
+USERPROFILE/LOCALAPPDATA. Uses generated fixtures only. Captures only the
+tested Fio windows (examples/capture_fio.rs), never the desktop. Drives the
+real command router through WM_COMMAND, as menus and shortcuts do.
+
+    python bench/viewing_tools_windows.py --exe FioPlayer.exe \
+        --capture capture_fio.exe --ffmpeg ffmpeg.exe --out <scratch dir>
+"""
+import argparse
+import json
+import os
+import struct
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+import win32con as c
+import win32gui as gui
+import win32process as proc
+
+# Control and command IDs from src/chrome.rs and src/shell.rs.
+CLOCK, PLAY, SCREENSHOT = 113, 109, 312
+CUE_QUERY, CUE_ROWS, CUE_GO = 226, 227, 228
+CROP_DETECT, CROP_APPLY, CROP_RESET = 235, 236, 237
+SLEEP_BADGE = 238
+SLEEP_END, SLEEP_FIRST_PRESET = 432, 434
+SUB_SEARCH, CROP_WINDOW, SCOPES_WINDOW = 441, 442, 399
+LB_GETCOUNT = 0x018B
+
+SRT = """1
+00:00:01,000 --> 00:00:02,000
+Alpha line
+
+2
+00:00:04,000 --> 00:00:05,500
+Beta <i>café</i> &amp; tea
+
+3
+00:00:06,000 --> 00:00:07,000
+Gamma
+"""
+
+
+def wait(pred, label, timeout=10.0, interval=0.02):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        value = pred()
+        if value:
+            return value
+        time.sleep(interval)
+    raise AssertionError(f"timed out: {label}")
+
+
+def windows(pid, cls):
+    found = []
+
+    def each(h, _):
+        if (proc.GetWindowThreadProcessId(h)[1] == pid and gui.IsWindowVisible(h)
+                and gui.GetClassName(h) == cls):
+            found.append(h)
+
+    gui.EnumWindows(each, None)
+    return found
+
+
+def fixtures(ffmpeg, root):
+    root.mkdir(parents=True, exist_ok=True)
+    clip = root / "Fio QA letterbox.mp4"
+    second = root / "Fio QA second.mp4"
+    # A 2.39:1 picture in a 16:9 frame: 92-pixel bars above and below.
+    run = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
+    subprocess.run(run + [
+        "-f", "lavfi", "-i",
+        "color=c=0x7890b0:s=1280x536:r=25:d=8,pad=w=1280:h=720:x=0:y=92:color=black",
+        "-f", "lavfi", "-i", "sine=f=440:d=8", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-shortest", str(clip)], check=True)
+    subprocess.run(run + [
+        "-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=3", "-c:v", "libx264",
+        "-pix_fmt", "yuv420p", str(second)], check=True)
+    (root / "Fio QA letterbox.srt").write_text(SRT, encoding="utf-8")
+    return clip, second
+
+
+class Fio:
+    def __init__(self, exe, profile, files, paused=True, private=True):
+        args = [str(exe), "--mute"] + (["--private"] if private else []) + (
+            ["--pause"] if paused else [])
+        self.p = subprocess.Popen(args + [str(f) for f in files], cwd=profile,
+                                  env=dict(os.environ, USERPROFILE=str(profile),
+                                           LOCALAPPDATA=str(profile)))
+        self.h = wait(lambda: (windows(self.p.pid, "Fio.Cinema.1") or [0])[0], "player window")
+
+    def command(self, action):
+        gui.PostMessage(self.h, c.WM_COMMAND, action, 0)
+
+    def text(self, cid, host=None):
+        return gui.GetWindowText(gui.GetDlgItem(host or self.h, cid))
+
+    def tool(self, caption):
+        def found():
+            for h in windows(self.p.pid, "Fio.Tools.1"):
+                if gui.GetWindowText(h).startswith(caption):
+                    return h
+            return 0
+        return wait(found, f"tool '{caption}'")
+
+    def close(self):
+        if self.p.poll() is None:
+            gui.PostMessage(self.h, c.WM_CLOSE, 0, 0)
+            try:
+                self.p.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                self.p.kill()
+                self.p.wait()
+                raise
+        assert self.p.returncode == 0, f"exit code {self.p.returncode}"
+
+
+def capture(tool_exe, h, pid, kind=None):
+    args = [str(tool_exe), str(h), str(pid)] + ([kind] if kind else [])
+    raw = subprocess.run(args, check=True, capture_output=True).stdout
+    w, hh = struct.unpack("<II", raw[:8])
+    return w, hh, raw[8:]
+
+
+def save_png(image, path):
+    from PIL import Image
+
+    w, h, data = image
+    Image.frombuffer("RGBA", (w, h), data, "raw", "BGRA", 0, 1).convert("RGB").save(path)
+
+
+def _size(path):
+    """Image size once the file is completely written, else None."""
+    from PIL import Image
+
+    try:
+        with Image.open(path) as image:
+            image.load()
+            return image.size
+    except OSError:
+        return None
+
+
+def lit_span(image):
+    """Widest run of lit pixels along the middle row and column of a BGRA
+    capture, i.e. the visible picture width and height in device pixels."""
+    w, h, data = image
+
+    def lit(x, y):
+        i = (y * w + x) * 4
+        b, g, r = data[i], data[i + 1], data[i + 2]
+        return (54 * r + 183 * g + 19 * b) >> 8 > 40
+
+    def span(points):
+        best = run = 0
+        for p in points:
+            run = run + 1 if lit(*p) else 0
+            best = max(best, run)
+        return best
+
+    # The middle of the client picture area (the window frame is small).
+    return (span((x, h // 2) for x in range(w)), span((w // 2, y) for y in range(h)))
+
+
+def subtitle_search(exe, capture_exe, profile, clip, out, report):
+    fio = Fio(exe, profile, [clip])
+    try:
+        wait(lambda: "00:08" in fio.text(CLOCK), "clip loaded")
+        fio.command(SUB_SEARCH)
+        tool = fio.tool("Subtitle search")
+        rows = gui.GetDlgItem(tool, CUE_ROWS)
+        wait(lambda: gui.SendMessage(rows, LB_GETCOUNT, 0, 0) == 3, "three cues listed")
+        time.sleep(0.3)
+        save_png(capture(capture_exe, tool, fio.p.pid, "tool"), out / "subtitle-search-all.png")
+        gui.SendMessage(gui.GetDlgItem(tool, CUE_QUERY), c.WM_SETTEXT, 0, "CAFE")
+        wait(lambda: gui.SendMessage(rows, LB_GETCOUNT, 0, 0) == 1, "accent-folded match")
+        fio.command(CUE_GO)
+        clock = wait(lambda: (t := fio.text(CLOCK)).startswith("00:04") and t, "jumped to cue")
+        time.sleep(0.4)
+        save_png(capture(capture_exe, tool, fio.p.pid, "tool"), out / "subtitle-search-match.png")
+        gui.SendMessage(gui.GetDlgItem(tool, CUE_QUERY), c.WM_SETTEXT, 0, "missing words")
+        wait(lambda: gui.SendMessage(rows, LB_GETCOUNT, 0, 0) == 0, "no match")
+        report["subtitle_search"] = {"listed": 3, "query": "CAFE", "matches": 1,
+                                     "clock_after_jump": clock, "no_match_rows": 0}
+    finally:
+        fio.close()
+
+
+def crop(exe, capture_exe, profile, clip, out, report):
+    fio = Fio(exe, profile, [clip])
+    try:
+        wait(lambda: "00:08" in fio.text(CLOCK), "clip loaded")
+        time.sleep(0.6)
+        before = lit_span(capture(capture_exe, fio.h, fio.p.pid))
+        fio.command(CROP_WINDOW)
+        tool = fio.tool("Crop black bars")
+        assert not gui.IsWindowEnabled(gui.GetDlgItem(tool, CROP_APPLY))
+        fio.command(CROP_DETECT)
+        wait(lambda: gui.IsWindowEnabled(gui.GetDlgItem(tool, CROP_APPLY)), "crop proposal")
+        time.sleep(0.3)
+        save_png(capture(capture_exe, tool, fio.p.pid, "tool"), out / "crop-proposal.png")
+        fio.command(CROP_APPLY)
+        wait(lambda: gui.IsWindowEnabled(gui.GetDlgItem(tool, CROP_RESET)), "crop applied")
+        time.sleep(0.6)
+        player = capture(capture_exe, fio.h, fio.p.pid)
+        save_png(player, out / "crop-applied-player.png")
+        cropped = lit_span(player)
+        tool_image = capture(capture_exe, tool, fio.p.pid, "tool")
+        save_png(tool_image, out / "crop-applied-tool.png")
+        caption = gui.GetWindowText(tool)
+        # A snapshot (Ctrl+S) records what is shown: the cropped picture.
+        exports = Path(profile) / "Fio Exports"
+        fio.command(SCREENSHOT)
+        shot = wait(lambda: next(exports.glob("Frame-*.png"), None) if exports.exists() else None,
+                    "cropped snapshot")
+        snapshot = wait(lambda: _size(shot), "snapshot written")
+        fio.command(CROP_RESET)
+        wait(lambda: not gui.IsWindowEnabled(gui.GetDlgItem(tool, CROP_RESET)), "crop reset")
+        time.sleep(0.6)
+        after = lit_span(capture(capture_exe, fio.h, fio.p.pid))
+        ratio = lambda s: s[0] / max(1, s[1])
+        report["crop"] = {"before": before, "cropped": cropped, "reset": after,
+                          "ratios": [round(ratio(s), 3) for s in (before, cropped, after)],
+                          "tool_capture": tool_image[:2], "accessible_caption": caption,
+                          "snapshot_size": snapshot}
+        assert snapshot == (1280, 536), report["crop"]
+        assert "1280 × 536" in caption and "applied" in caption, caption
+        # The picture keeps its 2.39:1 shape, grows once bars are cropped,
+        # and Reset returns to the original presentation.
+        for span in (before, cropped, after):
+            assert abs(ratio(span) - 1280 / 536) < 0.08, report["crop"]
+        assert cropped[0] > before[0] * 1.03 or cropped[1] > before[1] * 1.03, report["crop"]
+        assert abs(after[0] - before[0]) <= 3 and abs(after[1] - before[1]) <= 3, report["crop"]
+    finally:
+        fio.close()
+
+
+def scopes(exe, capture_exe, profile, clip, out, report):
+    """Scopes keep sampling while playing (recycled frame buffers)."""
+    fio = Fio(exe, profile, [clip], paused=False)
+    try:
+        wait(lambda: "00:08" in fio.text(CLOCK), "clip loaded")
+        fio.command(SCOPES_WINDOW)
+        tool = fio.tool("Video scopes")
+        time.sleep(4)
+        image = capture(capture_exe, tool, fio.p.pid, "tool")
+        save_png(image, out / "scopes-playing.png")
+        w, h, data = image
+        # The waveform/vector plots light up from the picture's colour.
+        lit = sum(1 for i in range(0, len(data), 4 * 17) if data[i + 1] > 150)
+        assert fio.p.poll() is None
+        report["scopes"] = {"capture": [w, h], "lit_samples": lit}
+        assert lit > 50, report["scopes"]
+    finally:
+        fio.close()
+
+
+def sleep_timer(exe, capture_exe, profile, clip, second, out, report):
+    # Control: without the timer the queue advances to the second file.
+    fio = Fio(exe, profile, [clip, second], paused=False)
+    try:
+        wait(lambda: "Fio QA second" in gui.GetWindowText(fio.h), "auto-advance", timeout=20)
+    finally:
+        fio.close()
+    fio = Fio(exe, profile, [clip, second])
+    try:
+        wait(lambda: "00:08" in fio.text(CLOCK), "clip loaded")
+        badge = gui.GetDlgItem(fio.h, SLEEP_BADGE)
+        fio.command(SLEEP_FIRST_PRESET)
+        armed = wait(lambda: gui.IsWindowVisible(badge) and gui.GetWindowText(badge), "badge")
+        assert armed == "Cancel sleep timer · pauses in 15 min", armed
+        time.sleep(0.4)
+        save_png(capture(capture_exe, fio.h, fio.p.pid), out / "sleep-badge-player.png")
+        fio.command(SLEEP_BADGE)
+        wait(lambda: not gui.IsWindowVisible(badge), "badge cancel")
+        fio.command(SLEEP_END)
+        at_end = wait(lambda: gui.IsWindowVisible(badge) and gui.GetWindowText(badge), "end badge")
+        fio.command(PLAY)
+        wait(lambda: not gui.IsWindowVisible(badge), "timer consumed at end", timeout=20)
+        time.sleep(1.5)
+        title = gui.GetWindowText(fio.h)
+        assert "Fio QA letterbox" in title, title
+        report["sleep"] = {"timed_badge": armed, "end_badge": at_end, "control_advanced": True,
+                           "title_after_end": title, "play_label": fio.text(PLAY)}
+    finally:
+        fio.close()
+
+
+def resume(exe, ffmpeg, root, report):
+    """Saved positions resume only on the identical file, on both the
+    startup and the queue path. Uses its own throwaway (non-private) profile."""
+    clip = root / "Fio QA resume.mp4"
+    subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                    "testsrc2=s=320x180:r=25:d=40", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    str(clip)], check=True)
+    other = root / "Fio QA second.mp4"
+    seen = {}
+    with tempfile.TemporaryDirectory(prefix="fio-qa-resume-") as profile:
+        fio = Fio(exe, profile, [clip], private=False)
+        try:
+            wait(lambda: "00:40" in fio.text(CLOCK), "resume clip loaded")
+            for _ in range(4):
+                gui.PostMessage(fio.h, c.WM_KEYDOWN, c.VK_RIGHT, 1)
+                gui.PostMessage(fio.h, c.WM_KEYUP, c.VK_RIGHT, 0xC0000001)
+                time.sleep(0.25)
+            wait(lambda: fio.text(CLOCK).startswith("00:20"), "seeked to 20 s")
+        finally:
+            fio.close()
+        for route, files in (("startup", [clip]), ("queue", [clip, other])):
+            fio = Fio(exe, profile, files, private=False)
+            try:
+                seen[route] = wait(lambda: (t := fio.text(CLOCK)).startswith("00:20") and t,
+                                   f"resumed via {route}")
+            finally:
+                fio.close()
+        # New bytes at the same path: the old time must not be applied.
+        with clip.open("ab") as f:
+            f.write(b"\0" * 64)
+        for route, files in (("startup_changed", [clip]), ("queue_changed", [clip, other])):
+            fio = Fio(exe, profile, files, private=False)
+            try:
+                wait(lambda: "00:40" in fio.text(CLOCK), "changed clip loaded")
+                time.sleep(1.0)
+                seen[route] = fio.text(CLOCK)
+                assert seen[route].startswith("00:00"), seen
+            finally:
+                fio.close()
+    report["resume"] = seen
+
+
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument("--exe", type=Path, required=True)
+    a.add_argument("--capture", type=Path, required=True)
+    a.add_argument("--ffmpeg", type=Path, required=True)
+    a.add_argument("--out", type=Path, required=True)
+    args = a.parse_args()
+    clip, second = fixtures(args.ffmpeg, args.out / "fixtures")
+    report = {"exe": str(args.exe.name)}
+    with tempfile.TemporaryDirectory(prefix="fio-qa-profile-") as profile:
+        subtitle_search(args.exe, args.capture, profile, clip, args.out, report)
+        crop(args.exe, args.capture, profile, clip, args.out, report)
+        scopes(args.exe, args.capture, profile, clip, args.out, report)
+        sleep_timer(args.exe, args.capture, profile, clip, second, args.out, report)
+        # Private runs may only leave compiled shader and GPU driver caches,
+        # plus the snapshot this test explicitly exported.
+        written = sorted(str(p.relative_to(profile)) for p in Path(profile).rglob("*")
+                         if p.is_file() and "ShaderCache" not in p.parts
+                         and "Fio Exports" not in p.parts
+                         and "NVIDIA" not in p.parts and "AMD" not in p.parts
+                         and "Intel" not in p.parts)
+    report["private_profile_files"] = written
+    assert not written, written
+    resume(args.exe, args.ffmpeg, args.out / "fixtures", report)
+    text = json.dumps(report, indent=2, ensure_ascii=False)
+    (args.out / "viewing-tools.json").write_text(text + "\n", encoding="utf-8")
+    print(text.encode("ascii", "backslashreplace").decode())
+
+
+if __name__ == "__main__":
+    main()
