@@ -1,6 +1,6 @@
 # Fio Player · Windows quick start
 
-Install the Windows MSI, or extract every file in the [portable ZIP](https://github.com/Nowalski/Fio/releases/tag/v0.1.5) before running **FioPlayer.exe**. Keep the runtime libraries beside the executable. The MSI is not Authenticode-signed, and Fio never installs updates automatically. Fio itself needs no account, browser, or server for local playback. [Build from source](README.md#build-on-windows).
+Install the Windows MSI, or extract every file in the [portable ZIP](https://github.com/Nowalski/Fio/releases/latest) before running **FioPlayer.exe**. Keep the runtime libraries beside the executable. The MSI is not Authenticode-signed, and Fio never installs updates automatically. Fio itself needs no account, browser, or server for local playback. [Build from source](README.md#build-from-source). Using Linux? See the [Linux guide](docs/linux.md) for the Debian 13 amd64 package and Linux controls.
 
 ### 15-second demo
 
@@ -58,7 +58,7 @@ The volume slider shows its percentage and goes directly from 0–150%. Past the
 
 ### Subtitle search, sleep timer and black bars
 
-On Debian these are in the player too: **Ctrl+F** or **Captions → Search subtitle lines**, and **Z** or **More** for the sleep timer, **Crop black bars** (Detect, Apply, Reset), audio offset and **Keep on top**. **Captions → Subtitle timing** shifts subtitles in 0.1 s steps. The Windows details below apply to both.
+The Linux build also includes subtitle search, a sleep timer, black-bar crop, audio and caption timing offsets, and **Keep on top**. See the [Linux guide](docs/linux.md#everyday-playback) for its controls; the shortcuts and menu paths below are for Windows.
 
 - **Ctrl+F** (or **S → Search subtitle lines…**) lists the lines of the subtitle file in use. Type words to filter; accents and case don't matter, and every word must appear. Press Enter or double-click a line to play from it; the current line stays highlighted. Search reads local **SRT** and **WebVTT** files, including ones Fio loaded automatically beside the video. Embedded tracks, styled ASS/SSA files and picture-based subtitles (PGS, VobSub, DVB) are named as unsupported instead of guessed; if such a track is on screen and an SRT or WebVTT file is also loaded, Fio searches that file and labels it as not the subtitles on screen. Nothing is uploaded or stored.
 - **Z** (or **Playback options → Sleep timer**) pauses Fio after 15 minutes to 2 hours, or when the current file ends instead of moving to the next one. A **Sleep** badge in the top bar shows the time left; click it or choose **Cancel sleep timer** to stop it. In fullscreen the badge appears during the final minute. The timer only pauses Fio and is not saved; Windows power settings are unchanged.
