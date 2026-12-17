@@ -295,6 +295,63 @@ pub fn text(hwnd: HWND) -> String {
         String::from_utf16_lossy(&buf[..n as usize])
     }
 }
+/// Corner radius, in device pixels, that overlay buttons draw with
+/// (`9 dp`). Their window region must use the same curve.
+pub fn overlay_radius(dpi: i32) -> f32 {
+    9. * dpi as f32 / 96.
+}
+
+/// Horizontal span `[left, right)` of each pixel row that a rounded
+/// rectangle touches, symmetric left/right and top/bottom. A pixel is kept
+/// when the antialiased shape covers any part of it, so the region never
+/// cuts into the drawn edge (`CreateRoundRectRgn` rounds each corner a
+/// little differently and clips the outer border pixels).
+pub fn rounded_spans(w: i32, h: i32, radius: f32) -> Vec<(i32, i32)> {
+    let r = radius.min(w as f32 / 2.).min(h as f32 / 2.).max(0.);
+    (0..h)
+        .map(|y| {
+            // Distance from the corner circle's center to the nearest edge
+            // of this pixel row, measured from the closer of top/bottom.
+            let row = y.min(h - 1 - y) as f32;
+            let dy = (r - (row + 1.)).max(0.);
+            let inset = if dy > 0. {
+                (r - (r * r - dy * dy).max(0.).sqrt()).floor() as i32
+            } else {
+                0
+            };
+            (inset, w - inset)
+        })
+        .collect()
+}
+
+/// Window region for a rounded overlay. Win32 owns the region once
+/// `SetWindowRgn` succeeds.
+pub fn rounded_region(w: i32, h: i32, radius: f32) -> HRGN {
+    unsafe {
+        let region = CreateRectRgn(0, 0, 0, 0);
+        if region.is_null() {
+            return region;
+        }
+        let spans = rounded_spans(w, h, radius);
+        let mut y = 0;
+        while y < spans.len() {
+            // Merge equal consecutive rows into one rectangle.
+            let mut end = y + 1;
+            while end < spans.len() && spans[end] == spans[y] {
+                end += 1;
+            }
+            let (l, r) = spans[y];
+            let band = CreateRectRgn(l, y as i32, r, end as i32);
+            if !band.is_null() {
+                CombineRgn(region, region, band, RGN_OR);
+                DeleteObject(band);
+            }
+            y = end;
+        }
+        region
+    }
+}
+
 pub fn px(n: i32, dpi: i32) -> i32 {
     (n * dpi + 48) / 96
 }
@@ -789,4 +846,28 @@ pub unsafe fn draw_button(item: &DRAWITEMSTRUCT) {
     buffered(item.hDC, dpi, item.rcItem, |p| {
         button.draw(p, item.rcItem.right, item.rcItem.bottom)
     });
+}
+
+#[cfg(test)]
+mod region_tests {
+    use super::rounded_spans;
+
+    #[test]
+    fn rounded_spans_are_symmetric_and_match_the_drawn_radius() {
+        let spans = rounded_spans(200, 46, 9.);
+        assert_eq!(spans.len(), 46);
+        for (y, &(l, r)) in spans.iter().enumerate() {
+            assert_eq!(l, 200 - r, "row {y} left/right");
+            assert_eq!(spans[45 - y], (l, r), "row {y} top/bottom");
+        }
+        // Straight sides in the middle, corners rounded at the ends.
+        assert_eq!(spans[23], (0, 200));
+        assert!(spans[0].0 > 2 && spans[0].0 < 9, "{:?}", spans[0]);
+        assert!(spans[8].0 <= 1, "{:?}", spans[8]);
+        // Insets only shrink toward the middle.
+        assert!(spans.windows(2).take(22).all(|p| p[1].0 <= p[0].0));
+        // Radius larger than the box is capped, and a zero radius is square.
+        assert_eq!(rounded_spans(10, 4, 50.).len(), 4);
+        assert!(rounded_spans(10, 4, 0.).iter().all(|&s| s == (0, 10)));
+    }
 }
