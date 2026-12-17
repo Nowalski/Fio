@@ -22,6 +22,7 @@ impl Button<'_> {
             | COPY
             | PREF_COMPACT..=PREF_CLEAR
             | PREF_RESUME
+            | PREF_AUTO_INTRO
             | OPEN_SAVED
             | SAVE_SAVED
             | CONNECT_STREAM
@@ -121,7 +122,7 @@ impl Button<'_> {
                 | WIPE
                 | PREF_COMPACT
                 ..=PREF_CLEAR
-                    | PREF_RESUME
+                    | PREF_RESUME | PREF_AUTO_INTRO
                     | CONTINUE
                     | RECENT_HOME
                     | SKIP_FILE
@@ -158,7 +159,12 @@ impl Button<'_> {
             )
         } else if pressed {
             (0x24504d, 0xd1fff4)
-        } else if self.active && !matches!(id, PREF_COMPACT..=PREF_HISTORY | PREF_RESUME) {
+        } else if self.active
+            && !matches!(
+                id,
+                PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO
+            )
+        {
             (if self.hover { 0x215049 } else { 0x173a38 }, ACCENT)
         } else if self.hover {
             (
@@ -270,7 +276,10 @@ impl Button<'_> {
                 fill(&mut img, &dot, &flat(ACCENT));
             }
         }
-        if matches!(id, PREF_COMPACT..=PREF_HISTORY | PREF_RESUME) {
+        if matches!(
+            id,
+            PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO
+        ) {
             let x = w - 47. * s;
             let y = (h - 18. * s) / 2.;
             let outside = if disabled {
@@ -594,8 +603,10 @@ impl Button<'_> {
             }
             return;
         }
-        if matches!(self.id, PREF_COMPACT..=PREF_HISTORY | PREF_RESUME)
-            && let Some((title, status)) = caption.rsplit_once("    ")
+        if matches!(
+            self.id,
+            PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO
+        ) && let Some((title, status)) = caption.rsplit_once("    ")
         {
             let detail = match self.id {
                 PREF_COMPACT => "Use the mini player for audio.",
@@ -604,6 +615,7 @@ impl Button<'_> {
                 PREF_HW => "Use the GPU. Applies after reopening Fio.",
                 PREF_HISTORY => "Keep a list of files you opened on this PC.",
                 PREF_RESUME => "Continue from your last position.",
+                PREF_AUTO_INTRO => "Compare nearby episodes on this PC.",
                 _ => "",
             };
             let disabled = self.state & ODS_DISABLED != 0;

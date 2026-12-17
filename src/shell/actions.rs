@@ -1157,7 +1157,7 @@ impl App {
                 PIN_WINDOW => self.toggle_window_pin(),
                 PREFERENCES => self.toggle(Drawer::Preferences),
                 PREF_COMPACT | PREF_DARK | PREF_NEXT | PREF_HW | PREF_HISTORY | PREF_CLEAR
-                | PREF_RESUME => self.preference(id),
+                | PREF_AUTO_INTRO | PREF_RESUME => self.preference(id),
                 VOL => self.cmd(&["cycle", "mute"]),
                 PREV | NEXT => self.move_queue(if id == PREV { -1 } else { 1 }),
                 QUEUE_SHUFFLE if self.queue.files.len() > 1 => {

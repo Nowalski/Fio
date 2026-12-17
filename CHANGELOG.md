@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7 - automatic intro suggestions on Windows
+
+- Fio now looks for matching intros automatically when an eligible local episode opens. Review suggestions under Chapters (Ctrl+J); Fio never saves or skips automatically.
+- Turn the feature off in Preferences → Playback → Find intros automatically. Manual scanning still works when automatic scanning is off. Private Mode does not scan.
+- The Debian package shares the version; automatic episode scanning is Windows-only.
+
 ## 0.1.6 preview - viewing controls
 
 - Correct a video's display ratio without resizing the player. Original restores the source; Matte framing still fits the picture without stretching or cropping.
