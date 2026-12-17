@@ -46,6 +46,9 @@ unsafe extern "C" {
     pub fn gtk_window_fullscreen(w: Ptr);
     pub fn gtk_window_unfullscreen(w: Ptr);
     pub fn gtk_widget_show(w: Ptr);
+    pub fn gtk_widget_hide(w: Ptr);
+    pub fn gtk_widget_get_visible(w: Ptr) -> i32;
+    pub fn gtk_widget_hide_on_delete(w: Ptr) -> i32;
     pub fn gtk_widget_set_visible(w: Ptr, value: i32);
     pub fn gtk_widget_set_sensitive(w: Ptr, value: i32);
     pub fn gtk_widget_destroy(w: Ptr);
@@ -168,6 +171,8 @@ unsafe extern "C" {
     pub fn cairo_surface_set_device_scale(s: Ptr, sx: f64, sy: f64);
     pub fn cairo_set_source_surface(cr: Ptr, s: Ptr, x: f64, y: f64);
     pub fn cairo_paint(cr: Ptr);
+    pub fn cairo_translate(cr: Ptr, x: f64, y: f64);
+    pub fn cairo_scale(cr: Ptr, x: f64, y: f64);
     pub fn cairo_surface_destroy(s: Ptr);
 }
 #[cfg(target_os = "linux")]

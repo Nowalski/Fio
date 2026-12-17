@@ -73,8 +73,16 @@ versions or CPUs is implied.
   **Audio offset** moves audio by 50 ms, and **Keep on top** floats the window.
   Offsets reset for each file.
 
+- **Ctrl+I** (or **Video scopes** in the playback menu) opens a separate
+  window with the RGB parade, waveform, vectorscope and RGB histogram of the
+  playing picture, plus mean and peak luma, the decoded format and any HDR
+  light-level tags. Samples come from libmpv's in-memory scaled picture, at
+  most about seven a second; nothing is saved. They are not source or display
+  measurements. The Windows pointer readout and PQ measurement aren't
+  included yet.
+
 There is no Windows MSI self-updater, Windows taskbar integration, Frame Lab
-comparison, video scopes or scene-marker editor in this Linux build, and
+comparison or scene-marker editor in this Linux build, and
 intro scans never start on their own. It does not promise content warnings, automatic
 scene classification, HDR output accuracy or frame-perfect review parity.
 
