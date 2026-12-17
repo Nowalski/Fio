@@ -238,6 +238,7 @@ const INTRO_FIND: usize = 421;
 const INTRO_CANCEL: usize = 422;
 const INTRO_REVIEW: usize = 423;
 const PIN_WINDOW: usize = 424;
+const INTRO_FROM_CHAPTER: usize = 425;
 const SLEEP_MENU: usize = 430;
 const SLEEP_OFF: usize = 431;
 const SLEEP_END: usize = 432;

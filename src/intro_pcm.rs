@@ -284,7 +284,7 @@ fn media_format_bytes(header: &[u8]) -> Option<&'static str> {
     }
 }
 
-fn local_format(path: &Path) -> Result<&'static str, IntroPcmError> {
+fn local_format(path: &Path, allow_mapped: bool) -> Result<&'static str, IntroPcmError> {
     let bad = IntroPcmError::UnsupportedLocalFile;
     if !crate::media::path_in_scope(path) {
         return Err(bad);
@@ -297,8 +297,9 @@ fn local_format(path: &Path) -> Result<&'static str, IntroPcmError> {
         _ => return Err(bad),
     };
     let root = [u16::from(drive), b':' as u16, b'\\' as u16, 0];
-    // Ordinary fixed or removable drives only; don't open mapped drives.
-    if !matches!(unsafe { GetDriveTypeW(root.as_ptr()) }, 2 | 3) {
+    // Allow mapped drives only on an explicit scan.
+    let kind = unsafe { GetDriveTypeW(root.as_ptr()) };
+    if !(matches!(kind, 2 | 3) || allow_mapped && kind == 4) {
         return Err(bad);
     }
     let mut checked = std::path::PathBuf::new();
@@ -529,8 +530,16 @@ pub(crate) fn decode_episode_pcm(
     path: &Path,
     cancel: &AtomicBool,
     batch_deadline: Instant,
+    allow_mapped: bool,
 ) -> Result<DecodedEpisode, IntroPcmError> {
-    decode(api, path, cancel, batch_deadline, limit_for_duration)
+    decode(
+        api,
+        path,
+        cancel,
+        batch_deadline,
+        allow_mapped,
+        limit_for_duration,
+    )
 }
 
 fn decode(
@@ -538,6 +547,7 @@ fn decode(
     path: &Path,
     cancel: &AtomicBool,
     batch_deadline: Instant,
+    allow_mapped: bool,
     with_limit: impl FnOnce(u64) -> Result<u64, IntroPcmError>,
 ) -> Result<DecodedEpisode, IntroPcmError> {
     if cancel.load(Ordering::Relaxed) {
@@ -548,7 +558,7 @@ fn decode(
     if now >= until {
         return Err(IntroPcmError::Timeout);
     }
-    let format = local_format(path)?;
+    let format = local_format(path, allow_mapped)?;
     let path = path.to_str().ok_or(IntroPcmError::UnsupportedLocalFile)?;
     let (pipe, name) = Pipe::create()?;
     let player = open_decoder(api, &name, format)?;
@@ -603,7 +613,7 @@ mod tests {
         assert_eq!(media_format_bytes(b"RIFFrandWAVE"), Some("wav"));
         assert_eq!(media_format_bytes(b"RIFFrandWEBP"), None);
         assert_eq!(
-            local_format(Path::new(r"\\not-local\m\movie.mkv")),
+            local_format(Path::new(r"\\not-local\m\movie.mkv"), true),
             Err(IntroPcmError::UnsupportedLocalFile)
         );
     }
@@ -676,7 +686,14 @@ mod tests {
         drop(wav);
         let cancel = AtomicBool::new(true);
         assert_eq!(
-            decode_episode_pcm(api.clone(), &path, &cancel, Instant::now() + DEADLINE).unwrap_err(),
+            decode_episode_pcm(
+                api.clone(),
+                &path,
+                &cancel,
+                Instant::now() + DEADLINE,
+                false
+            )
+            .unwrap_err(),
             IntroPcmError::Cancelled
         );
         cancel.store(false, Ordering::Relaxed);
@@ -685,6 +702,7 @@ mod tests {
             &path,
             &cancel,
             Instant::now() + DEADLINE,
+            false,
             |_| {
                 cancel.store(true, Ordering::Relaxed);
                 Ok(5_500)
@@ -692,9 +710,14 @@ mod tests {
         );
         assert_eq!(cancelled.unwrap_err(), IntroPcmError::Cancelled);
         cancel.store(false, Ordering::Relaxed);
-        let sample = decode(api, &path, &cancel, Instant::now() + DEADLINE, |_| {
-            Ok(5_500)
-        })
+        let sample = decode(
+            api,
+            &path,
+            &cancel,
+            Instant::now() + DEADLINE,
+            false,
+            |_| Ok(5_500),
+        )
         .unwrap();
         assert_eq!(sample.duration_ms, 12_000);
         assert!(sample.pcm.len().abs_diff(44_000) <= 400);

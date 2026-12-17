@@ -1170,6 +1170,11 @@ impl App {
                 CROP_RESET => self.crop_reset(true),
                 BOOKMARK_ADD => self.bookmark_now(self.state.position),
                 SCENE_EDITOR => self.scene_begin(),
+                INTRO_FROM_CHAPTER => {
+                    if let Some(range) = self.chapter_intro_range() {
+                        self.set_intro_draft(Some(range));
+                    }
+                }
                 INTRO_MARK => {
                     self.set_intro_draft(None);
                 }
