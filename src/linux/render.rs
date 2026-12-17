@@ -15,6 +15,33 @@ use std::{
 };
 
 pub static REDRAW: AtomicBool = AtomicBool::new(true);
+/// A software frame scheduled with [`Surface::frame_due`] has reached its time.
+pub static DUE: AtomicBool = AtomicBool::new(false);
+unsafe extern "C" fn due(_: Ptr) -> i32 {
+    DUE.store(true, Ordering::Release);
+    0 // G_SOURCE_REMOVE
+}
+/// `mpv_render_frame_info`.
+#[repr(C)]
+#[derive(Default)]
+struct FrameInfo {
+    flags: u64,
+    target_time: i64,
+}
+/// Wait until `target`, clamped so a bad timestamp can't stall the picture;
+/// `None` when the frame is due now. `now` is `mpv_get_time_us`. libmpv 0.37
+/// reports `target` in nanoseconds despite its documentation, so take
+/// whichever unit lands nearer to now.
+pub(super) fn frame_wait(target: i64, now: i64) -> Option<Duration> {
+    if target <= 0 || now <= 0 {
+        return None;
+    }
+    let us = [target, target / 1_000]
+        .into_iter()
+        .min_by_key(|t| t.abs_diff(now))?;
+    let ahead = us.checked_sub(now)?;
+    (ahead >= 1_500).then(|| Duration::from_micros(ahead.min(250_000) as u64))
+}
 unsafe extern "C" fn wake(_: Ptr) {
     REDRAW.store(true, Ordering::Release);
     // Only GLib's documented thread-safe wakeup, never GTK or mpv here.
@@ -75,6 +102,9 @@ struct Context {
     clip_from: Option<f64>,
     /// Frame Lab: B is outside its own timeline, so paint black, not a stale frame.
     dark: bool,
+    /// `--bench` only: (start, duration) of each paint on the GTK thread, in ms.
+    paint_ms: Option<Vec<(f64, f32)>>,
+    created: Instant,
 }
 impl Context {
     fn new(p: &Player, area: Ptr, gl: bool) -> Result<Box<Self>, String> {
@@ -131,6 +161,8 @@ impl Context {
                 changed_samples: 0,
                 clip_from: None,
                 dark: false,
+                paint_ms: None,
+                created: Instant::now(),
             });
             if !area.is_null() {
                 let data = ptr::from_mut(this.as_mut()).cast();
@@ -182,7 +214,9 @@ impl Context {
                 return Err("Invalid video surface.".into());
             }
             let mut size = [w, h];
-            let mut block = 1i32;
+            // Never wait for the frame's display time on the GTK thread: the
+            // main loop already scheduled this paint for that time.
+            let mut block = 0i32;
             let fmt = if cfg!(target_endian = "little") {
                 c"bgr0"
             } else {
@@ -318,7 +352,17 @@ unsafe extern "C" fn draw(_area: Ptr, context: Ptr, data: Ptr) -> i32 {
     // lives until after signal disconnection, before GTK destroys the area.
     let ctx = unsafe { &mut *data.cast::<Context>() };
     if !ctx.failed {
-        if ctx.paint(context).is_err() {
+        let began = std::time::Instant::now();
+        let painted = ctx.paint(context);
+        if let Some(times) = &mut ctx.paint_ms
+            && times.len() < 1_000_000
+        {
+            times.push((
+                began.duration_since(ctx.created).as_secs_f64() * 1000.,
+                began.elapsed().as_secs_f32() * 1000.,
+            ));
+        }
+        if painted.is_err() {
             ctx.failed = true;
         } else {
             ctx.frames = ctx.frames.saturating_add(1);
@@ -378,12 +422,47 @@ impl Surface {
         p.set("hwdec", "no")?;
         Ok(Self(Context::new(p, area, false)?))
     }
+    /// After an update callback: how long until the next software frame
+    /// should be shown. A timer then sets [`DUE`]. OpenGL keeps mpv's own
+    /// blocking timing, so it always paints now.
+    pub fn frame_due(&self) -> Option<Duration> {
+        let ctx = &self.0;
+        if ctx.gl || ctx.failed {
+            return None;
+        }
+        unsafe {
+            let flags = (ctx.api.mpv_render_context_update)(ctx.handle);
+            if flags & 1 == 0 {
+                return None;
+            }
+            let mut info = FrameInfo::default();
+            if (ctx.api.mpv_render_context_get_info)(ctx.handle, param(11, &mut info)) < 0
+                || info.flags & 1 == 0
+            {
+                return None;
+            }
+            frame_wait(info.target_time, (ctx.api.mpv_get_time_us)(ctx.handle))
+        }
+    }
+    /// Paint the scheduled frame when `wait` has passed.
+    pub fn schedule(wait: Duration) {
+        let ms = u32::try_from(wait.as_millis()).unwrap_or(250).max(1);
+        unsafe {
+            g_timeout_add(ms, due, null_mut());
+        }
+    }
     pub fn set_clip(&mut self, from: Option<f64>) {
         self.0.clip_from = from;
     }
     /// Returns true when the state changed and the area needs a redraw.
     pub fn set_dark(&mut self, dark: bool) -> bool {
         std::mem::replace(&mut self.0.dark, dark) != dark
+    }
+    pub fn time_paints(&mut self) {
+        self.0.paint_ms = Some(Vec::new());
+    }
+    pub fn paint_times(&self) -> &[(f64, f32)] {
+        self.0.paint_ms.as_deref().unwrap_or_default()
     }
     pub fn test_color(&mut self) {
         self.0.sample = true;
@@ -473,4 +552,31 @@ pub fn probe(p: &Player, path: &std::path::Path) -> Result<(), String> {
         p.get("seekable"),
         p.get("time-pos")
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frames_wait_for_their_time_but_never_long() {
+        assert_eq!(
+            frame_wait(1_040_000, 1_000_000),
+            Some(Duration::from_millis(40))
+        );
+        assert_eq!(frame_wait(1_001_000, 1_000_000), None);
+        assert_eq!(frame_wait(900_000, 1_000_000), None);
+        assert_eq!(frame_wait(0, 5_000_000), None);
+        assert_eq!(
+            frame_wait(1_300_000, 1_000_000),
+            Some(Duration::from_millis(250))
+        );
+        assert_eq!(frame_wait(i64::MIN, i64::MAX), None);
+        // libmpv 0.37: nanoseconds against a microsecond clock.
+        assert_eq!(
+            frame_wait(2_779_312_095, 2_750_248),
+            Some(Duration::from_micros(29_064))
+        );
+        assert_eq!(frame_wait(2_945_978_730, 2_955_611), None);
+    }
 }

@@ -193,6 +193,8 @@ bindings! {
     mpv_render_context_update(Handle)->u64;
     mpv_render_context_render(Handle,*mut Param)->i32;
     mpv_render_context_report_swap(Handle)->();
+    mpv_render_context_get_info(Handle,Param)->i32;
+    mpv_get_time_us(Handle)->i64;
     mpv_render_context_free(Handle)->();
 }
 
