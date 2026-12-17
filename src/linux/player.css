@@ -48,3 +48,4 @@ popover entry { caret-color: #88f3d5; }
 menuitem:hover, treeview:selected { background: #265349; color: #fff; }
 .toast, .badge { background: #223739; color: #9af1dc; border: 1px solid #345c59; padding: 5px 10px; border-radius: 8px; font-size: 9pt; font-weight: 600; }
 .toast { padding: 8px 14px; background: #152934; color: #defff6; font-size: 10.5pt; }
+.labtag { padding: 2px 9px; border-radius: 6px; background: rgba(10, 16, 25, 0.78); color: #82f4d9; font-weight: 700; font-size: 10pt; }

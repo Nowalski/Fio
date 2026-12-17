@@ -3,6 +3,8 @@
 mod ffi;
 #[cfg(target_os = "linux")]
 mod intro;
+#[cfg(target_os = "linux")]
+mod lab;
 mod model;
 mod render;
 #[cfg(target_os = "linux")]
@@ -72,6 +74,11 @@ struct Desktop {
     introscan: intro::IntroState,
     #[cfg(target_os = "linux")]
     scopes: scopes::ScopeState,
+    #[cfg(target_os = "linux")]
+    lab: Option<lab::Lab>,
+    /// After Swap: (old A, offset, wipe, B position) to reopen as B.
+    #[cfg(target_os = "linux")]
+    lab_pending: Option<(PathBuf, f64, bool, f64)>,
 }
 fn api() -> Result<std::sync::Arc<Api>, String> {
     let api = Api::load()?;
@@ -181,6 +188,10 @@ pub fn run() -> Result<(), String> {
         introscan: Default::default(),
         #[cfg(target_os = "linux")]
         scopes: Default::default(),
+        #[cfg(target_os = "linux")]
+        lab: None,
+        #[cfg(target_os = "linux")]
+        lab_pending: None,
     };
     app.sleep_choices();
     app.offsets_ui();
@@ -250,11 +261,17 @@ pub fn run() -> Result<(), String> {
         app.intro_poll();
         #[cfg(target_os = "linux")]
         app.scopes_poll();
+        #[cfg(target_os = "linux")]
+        if let Err(e) = app.lab_tick() {
+            app.toast(&e);
+        }
         if app.events()? {
             break;
         }
         if REDRAW.swap(false, Ordering::AcqRel) {
             app.surface.refresh();
+            #[cfg(target_os = "linux")]
+            app.lab_refresh();
         }
         if smoke {
             if app.loaded && app.tracks.video && app.position > 0.08 {
@@ -379,6 +396,8 @@ impl Desktop {
     }
     fn open(&mut self, source: Source, index: Option<usize>, pause: bool) -> Result<(), String> {
         self.ui.dismiss();
+        #[cfg(target_os = "linux")]
+        self.lab_close();
         self.sleep_file_changed();
         self.crop_forget();
         self.cues_forget();
@@ -879,6 +898,8 @@ impl Desktop {
             return Ok(());
         };
         match op {
+            #[cfg(target_os = "linux")]
+            "compare" => self.lab_open(path.clone())?,
             "add_sub" => {
                 if !media::is_local_caption(path) {
                     return Err("Choose a local subtitle file.".into());
@@ -935,6 +956,8 @@ impl Desktop {
                     self.subpos = v.round().clamp(10., 100.);
                     self.apply_subs()?;
                 }
+                #[cfg(target_os = "linux")]
+                "lab_divider" => self.lab_divider(v),
                 _ => (),
             },
             Action::Select(name, i) => match name {
@@ -985,7 +1008,7 @@ impl Desktop {
                 "escape" if self.fullscreen => self.fullscreen(),
                 "full" => self.fullscreen(),
                 "start_open" => self.ui.file_dialog("open"),
-                "open" | "folder" | "append" | "save" | "screenshot" | "add_sub" => {
+                "open" | "folder" | "append" | "save" | "screenshot" | "add_sub" | "compare" => {
                     self.ui.file_dialog(op)
                 }
                 "start_stream" | "stream" => {
@@ -1084,6 +1107,22 @@ impl Desktop {
                     self.ui.dismiss();
                     self.scopes_toggle();
                 }
+                #[cfg(target_os = "linux")]
+                "lab_mode" => self.lab_toggle_mode()?,
+                #[cfg(target_os = "linux")]
+                "lab_b_back" => self.lab_frame(-1.),
+                #[cfg(target_os = "linux")]
+                "lab_b_fwd" => self.lab_frame(1.),
+                #[cfg(target_os = "linux")]
+                "lab_b_minus" => self.lab_nudge(-0.010),
+                #[cfg(target_os = "linux")]
+                "lab_b_plus" => self.lab_nudge(0.010),
+                #[cfg(target_os = "linux")]
+                "lab_reset" => self.lab_reset(),
+                #[cfg(target_os = "linux")]
+                "lab_swap" => self.lab_swap()?,
+                #[cfg(target_os = "linux")]
+                "lab_close" => self.lab_close(),
                 #[cfg(target_os = "linux")]
                 "intro_find" => self.intro_find(),
                 #[cfg(target_os = "linux")]

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Linux: Frame Lab (L). Open a second video as B beside the playing one, side by side or as a wipe with a movable divider (W). B follows A, holds the exact frame while paused, and can be shifted by a frame or 10 ms. Swap A and B, or close B and keep playing.
+- Linux: video scopes (Ctrl+I) with the RGB parade, waveform, vectorscope and histogram.
+- Linux: intro detection under Chapters. Find an intro from nearby episodes or use the current chapter; Skip intro appears only after you accept the range.
+- Windows: explicit intro scans and Frame Lab drops now work on mapped network drives, and the current chapter can be used as the intro draft.
+- Windows: Skip intro, the sleep badge and the HUD have cleaner rounded corners over video.
+
 ## 0.1.8 - subtitle search, sleep timer and black-bar crop
 
 - Search the lines of a local SRT or WebVTT subtitle file with Ctrl+F and play from any line. Embedded, ASS/SSA and picture subtitles are labeled as unsupported.
