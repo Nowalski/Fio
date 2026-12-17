@@ -4,7 +4,7 @@
 
 # Fio 0.1.8
 
-**Windows + Linux AI-powered Media Editor**
+**Windows + Linux Media Editor**
 
 A free, open-source media player for Windows and Debian.<br>
 Clean when you just want to watch. Frame-precise when you want to see what changed.
