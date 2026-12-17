@@ -1,0 +1,413 @@
+//! Scene markers for the GTK shell, in the same JSON format as Windows.
+//! A marker is a local annotation for this exact file, not a content
+//! detector: warnings stay off until the viewer picks a mode, and a manual
+//! jump only moves when its button is pressed.
+use super::{
+    Desktop, Source,
+    model::{self, clock},
+};
+use crate::viewing::{self, Kind, MarkerAction, Range, Warnings};
+use std::path::{Path, PathBuf};
+
+/// Leave a range a moment before its end so a skip can't land inside it.
+const EDGE: f64 = 0.25;
+
+#[derive(Default)]
+pub(super) struct Scenes {
+    ranges: Vec<Range>,
+    store: Option<PathBuf>,
+    /// Markers were read for the open file.
+    read: bool,
+    mode: Warnings,
+    start: Option<f64>,
+    /// The warning that was skipped automatically; not again until left.
+    skipped: Option<usize>,
+    note: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Cue {
+    /// Offer a Skip scene button that seeks to the end.
+    Ask(f64),
+    /// Seek to the end now, once per visit of marker `usize`.
+    Skip(usize, f64),
+    /// Offer a button that jumps to a chosen time.
+    Jump(f64),
+}
+
+pub(super) fn mode_from(i: u8) -> Warnings {
+    match i {
+        1 => Warnings::Ask,
+        2 => Warnings::Skip,
+        _ => Warnings::Off,
+    }
+}
+
+fn mode_index(mode: Warnings) -> u8 {
+    match mode {
+        Warnings::Off => 0,
+        Warnings::Ask => 1,
+        Warnings::Skip => 2,
+    }
+}
+
+pub(super) fn cue(ranges: &[Range], mode: Warnings, at: f64) -> Option<Cue> {
+    ranges
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| at >= r.start && at < r.end - EDGE)
+        .find_map(|(i, r)| match (r.kind, mode, r.action) {
+            (Kind::Warning, Warnings::Ask, _) => Some(Cue::Ask(r.end)),
+            (Kind::Warning, Warnings::Skip, _) => Some(Cue::Skip(i, r.end)),
+            (Kind::Action, _, Some(MarkerAction::Jump { to })) => Some(Cue::Jump(to)),
+            _ => None,
+        })
+}
+
+fn row_label(r: &Range) -> String {
+    let kind = match r.kind {
+        Kind::Action => match r.action {
+            Some(MarkerAction::Jump { to }) => format!("Jump to {}", clock(to)),
+            None => "Manual jump".into(),
+        },
+        kind => kind.label().into(),
+    };
+    format!(
+        "{}–{}  ·  {kind}  ·  {}",
+        clock(r.start),
+        clock(r.end),
+        r.label
+    )
+}
+
+/// Intro ranges replace one another; other markers are kept.
+fn with_intro(ranges: &[Range], intro: Option<(f64, f64)>) -> Vec<Range> {
+    let mut next: Vec<Range> = ranges
+        .iter()
+        .filter(|r| r.kind != Kind::Intro)
+        .cloned()
+        .collect();
+    if let Some((start, end)) = intro {
+        next.push(Range {
+            kind: Kind::Intro,
+            start,
+            end,
+            label: "Intro".into(),
+            action: None,
+        });
+    }
+    next
+}
+
+impl Desktop {
+    fn scene_file(&self) -> Option<&Path> {
+        match &self.source {
+            Some(Source::File(path)) => Some(path),
+            _ => None,
+        }
+    }
+
+    pub(super) fn scenes_init(&mut self) {
+        self.scenes.mode = mode_from(model::scene_warnings(self.private));
+        self.ui.choices(
+            "scene_warnings",
+            &["Off", "Warn and let me skip", "Skip automatically"],
+            Some(mode_index(self.scenes.mode).into()),
+        );
+        self.scenes_ui();
+    }
+
+    /// A new source starts with no markers until its own are read.
+    pub(super) fn scenes_forget(&mut self) {
+        let mode = self.scenes.mode;
+        self.scenes = Scenes {
+            mode,
+            ..Default::default()
+        };
+        self.scenes_ui();
+    }
+
+    /// Read this file's markers once its length is known.
+    pub(super) fn scenes_load(&mut self) {
+        if self.scenes.read || !self.loaded || !self.duration.is_finite() || self.duration <= 0. {
+            return;
+        }
+        let Some(file) = self.scene_file().map(Path::to_path_buf) else {
+            return;
+        };
+        self.scenes.read = true;
+        self.scenes.store = model::scenes_path(&file, self.private);
+        if let Some(store) = &self.scenes.store
+            && store.exists()
+        {
+            match viewing::read_ranges(store, self.duration) {
+                Ok(ranges) => self.scenes.ranges = ranges,
+                Err(why) => self.scenes.note = why.into(),
+            }
+        }
+        let intro = self
+            .scenes
+            .ranges
+            .iter()
+            .find(|r| r.kind == Kind::Intro)
+            .map(|r| (r.start, r.end));
+        if intro.is_some() {
+            self.intro_restore(intro);
+        }
+        self.scenes_ui();
+    }
+
+    /// The skip button's target and label for the current position, after
+    /// any automatic skip has run.
+    pub(super) fn scene_cue(&mut self) -> Result<Option<(f64, String)>, String> {
+        let found = cue(&self.scenes.ranges, self.scenes.mode, self.position);
+        if !matches!(found, Some(Cue::Skip(..))) {
+            self.scenes.skipped = None;
+        }
+        Ok(match found {
+            Some(Cue::Ask(end)) => Some((end, "Skip scene".into())),
+            Some(Cue::Jump(to)) => Some((to, format!("Jump to {}", clock(to)))),
+            Some(Cue::Skip(i, end)) => {
+                if self.scenes.skipped != Some(i) {
+                    self.scenes.skipped = Some(i);
+                    self.seek(end)?;
+                    self.toast("Skipped a marked scene.");
+                }
+                None
+            }
+            None => None,
+        })
+    }
+
+    /// Validate, then keep for this file. Private playback keeps markers for
+    /// the session only.
+    fn scenes_replace(&mut self, next: Vec<Range>) -> Result<(), String> {
+        let ranges = viewing::validate_ranges(next, self.duration)?;
+        if let Some(store) = &self.scenes.store {
+            let bytes = viewing::encode_ranges(&ranges, self.duration)?;
+            model::write_private(store, &bytes)
+                .map_err(|_| "Could not save scene markers. Nothing changed.")?;
+            self.scenes.note.clear();
+        } else {
+            self.scenes.note = "Private playback: markers last until this file closes.".into();
+        }
+        self.scenes.ranges = ranges;
+        self.scenes.skipped = None;
+        self.scenes_ui();
+        Ok(())
+    }
+
+    /// Accepting or forgetting an intro updates the saved Intro marker.
+    pub(super) fn scenes_set_intro(&mut self, intro: Option<(f64, f64)>) {
+        if !self.scenes.read {
+            return;
+        }
+        let next = with_intro(&self.scenes.ranges, intro);
+        if let Err(why) = self.scenes_replace(next) {
+            self.scenes.note = why;
+            self.scenes_ui();
+        }
+    }
+
+    pub(super) fn scenes_mark_start(&mut self) {
+        if self.scenes.read && self.can_seek() {
+            self.scenes.start = Some(self.position);
+            self.scenes_ui();
+        }
+    }
+
+    pub(super) fn scenes_mark_end(&mut self) -> Result<(), String> {
+        let Some(begin) = self.scenes.start else {
+            return Err("Choose Mark start first.".into());
+        };
+        let (start, end) = if self.position >= begin {
+            (begin, self.position)
+        } else {
+            (self.position, begin)
+        };
+        let name = self.ui.entry("scene_name");
+        let label = viewing::scrub_text(&name);
+        let mut next = self.scenes.ranges.clone();
+        next.push(Range {
+            kind: Kind::Warning,
+            start,
+            end,
+            label: if label.is_empty() {
+                "Marked scene".into()
+            } else {
+                label
+            },
+            action: None,
+        });
+        self.scenes_replace(next)?;
+        self.scenes.start = None;
+        self.ui.clear_entry("scene_name");
+        self.scenes_ui();
+        self.toast("Scene marker added.");
+        Ok(())
+    }
+
+    pub(super) fn scenes_remove(&mut self) -> Result<(), String> {
+        let Some(i) = self
+            .ui
+            .selection("scene_list")
+            .filter(|&i| i < self.scenes.ranges.len())
+        else {
+            return Ok(());
+        };
+        let mut next = self.scenes.ranges.clone();
+        let removed = next.remove(i);
+        self.scenes_replace(next)?;
+        if removed.kind == Kind::Intro {
+            self.intro_restore(None);
+        }
+        Ok(())
+    }
+
+    pub(super) fn scenes_go(&mut self) -> Result<(), String> {
+        if let Some(r) = self
+            .ui
+            .selection("scene_list")
+            .and_then(|i| self.scenes.ranges.get(i))
+        {
+            let at = r.start;
+            self.seek(at)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn scenes_mode(&mut self, i: usize) {
+        let mode = mode_from(i.min(2) as u8);
+        if mode != self.scenes.mode {
+            self.scenes.mode = mode;
+            self.scenes.skipped = None;
+            if model::save_scene_warnings(self.private, mode_index(mode)).is_err() {
+                self.toast("Changed for this session. Could not save the preference.");
+            }
+        }
+    }
+
+    /// Apply a marker file to this video, replacing its current markers.
+    pub(super) fn scenes_import(&mut self, path: &Path) -> Result<(), String> {
+        if !self.scenes.read {
+            return Err("Open a local video with a known length first.".into());
+        }
+        let ranges = viewing::read_ranges(path, self.duration)?;
+        let intro = ranges
+            .iter()
+            .find(|r| r.kind == Kind::Intro)
+            .map(|r| (r.start, r.end));
+        let count = ranges.len();
+        self.scenes_replace(ranges)?;
+        self.intro_restore(intro);
+        self.toast(&format!("Imported {count} scene markers."));
+        Ok(())
+    }
+
+    /// Shareable JSON without the media path.
+    pub(super) fn scenes_export(&mut self, path: &Path) -> Result<(), String> {
+        if !path.is_absolute() || !crate::media::extension(path, &["json"]) {
+            return Err("Save with the .json extension.".into());
+        }
+        let bytes = viewing::encode_ranges(&self.scenes.ranges, self.duration)?;
+        std::fs::write(path, bytes).map_err(|_| "Could not export scene markers.")?;
+        self.toast("Scene markers exported.");
+        Ok(())
+    }
+
+    pub(super) fn scenes_ui(&self) {
+        let ready = self.scenes.read;
+        let rows: Vec<String> = self.scenes.ranges.iter().map(row_label).collect();
+        let empty = rows.is_empty();
+        self.ui.choices(
+            "scene_list",
+            &if empty {
+                vec!["No scene markers".to_string()]
+            } else {
+                rows
+            },
+            Some(0),
+        );
+        for id in ["scene_list", "scene_go", "scene_remove", "scene_export"] {
+            self.ui.enable(id, ready && !empty);
+        }
+        for id in ["scene_start", "scene_name", "scene_import"] {
+            self.ui.enable(id, ready);
+        }
+        self.ui
+            .enable("scene_end", ready && self.scenes.start.is_some());
+        self.ui.button_label(
+            "scene_start",
+            &match self.scenes.start {
+                Some(at) => format!("Start {}", clock(at)),
+                None => "Mark start".into(),
+            },
+        );
+        let note = if !ready && self.loaded {
+            "Scene markers need a local file."
+        } else {
+            &self.scenes.note
+        };
+        self.ui.label("scene_note", note);
+        self.ui.show("scene_note", !note.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn range(kind: Kind, start: f64, end: f64, action: Option<MarkerAction>) -> Range {
+        Range {
+            kind,
+            start,
+            end,
+            label: "x".into(),
+            action,
+        }
+    }
+
+    #[test]
+    fn warnings_follow_the_chosen_mode_and_jumps_wait_for_a_press() {
+        let ranges = [
+            range(Kind::Intro, 5., 40., None),
+            range(Kind::Warning, 60., 90., None),
+            range(
+                Kind::Action,
+                100.,
+                110.,
+                Some(MarkerAction::Jump { to: 300. }),
+            ),
+        ];
+        assert_eq!(cue(&ranges, Warnings::Off, 70.), None);
+        assert_eq!(cue(&ranges, Warnings::Ask, 70.), Some(Cue::Ask(90.)));
+        assert_eq!(cue(&ranges, Warnings::Skip, 70.), Some(Cue::Skip(1, 90.)));
+        assert_eq!(cue(&ranges, Warnings::Skip, 89.9), None);
+        assert_eq!(cue(&ranges, Warnings::Ask, 20.), None);
+        assert_eq!(cue(&ranges, Warnings::Off, 105.), Some(Cue::Jump(300.)));
+        assert_eq!(cue(&ranges, Warnings::Ask, 50.), None);
+    }
+
+    #[test]
+    fn one_intro_marker_and_readable_rows() {
+        let ranges = vec![
+            range(Kind::Intro, 5., 40., None),
+            range(Kind::Warning, 60., 90., None),
+        ];
+        let next = with_intro(&ranges, Some((7., 41.)));
+        assert_eq!(next.len(), 2);
+        assert!(next.iter().any(|r| r.kind == Kind::Intro && r.start == 7.));
+        assert_eq!(with_intro(&ranges, None).len(), 1);
+        assert_eq!(row_label(&ranges[1]), "01:00–01:30  ·  Warning  ·  x");
+        let jump = range(Kind::Action, 1., 2., Some(MarkerAction::Jump { to: 61. }));
+        assert_eq!(row_label(&jump), "00:01–00:02  ·  Jump to 01:01  ·  x");
+    }
+
+    #[test]
+    fn modes_round_trip() {
+        for i in 0..3 {
+            assert_eq!(mode_index(mode_from(i)), i);
+        }
+        assert_eq!(mode_from(9), Warnings::Off);
+    }
+}

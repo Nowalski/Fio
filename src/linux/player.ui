@@ -1180,6 +1180,12 @@
   <object class="GtkPopover" id="marks_popup">
     <property name="visible">False</property>
     <child>
+      <object class="GtkScrolledWindow" id="marks_scroll">
+        <property name="visible">True</property>
+        <property name="hscrollbar-policy">never</property>
+        <property name="propagate-natural-height">True</property>
+        <property name="max-content-height">560</property>
+        <child>
       <object class="GtkBox">
         <property name="visible">True</property>
         <property name="spacing">8</property>
@@ -1355,9 +1361,151 @@
             </style>
           </object>
         </child>
+        <child>
+          <object class="GtkSeparator">
+            <property name="visible">True</property>
+            <property name="orientation">horizontal</property>
+            <property name="margin-top">5</property>
+            <property name="margin-bottom">5</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Scene markers</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkComboBoxText" id="scene_list">
+                <property name="visible">True</property>
+                <property name="tooltip-text">Marked scenes in this file</property>
+                <property name="hexpand">1</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="scene_go">
+                <property name="visible">True</property>
+                <property name="label">Go</property>
+                <property name="tooltip-text">Go to the start of the selected marker</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="scene_remove">
+                <property name="visible">True</property>
+                <property name="label">Remove</property>
+                <property name="tooltip-text">Delete the selected marker</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkEntry" id="scene_name">
+            <property name="visible">True</property>
+            <property name="placeholder-text">Scene name (optional)</property>
+            <property name="max-length">80</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkButton" id="scene_start">
+                <property name="visible">True</property>
+                <property name="label">Mark start</property>
+                <property name="tooltip-text">Use the current time as the start of a warning marker</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="scene_end">
+                <property name="visible">True</property>
+                <property name="label">Mark end and add</property>
+                <property name="tooltip-text">Add a warning marker from the marked start to the current time</property>
+                <style>
+                  <class name="primary"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Warnings</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkComboBoxText" id="scene_warnings">
+                <property name="visible">True</property>
+                <property name="hexpand">1</property>
+                <property name="tooltip-text">What happens when playback reaches a warning marker</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkButton" id="scene_import">
+                <property name="visible">True</property>
+                <property name="label">Import…</property>
+                <property name="tooltip-text">Apply a Fio scene marker file (JSON) to this video</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="scene_export">
+                <property name="visible">True</property>
+                <property name="label">Export…</property>
+                <property name="tooltip-text">Save these markers as a shareable JSON file without your media path</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="scene_note">
+            <property name="visible">False</property>
+            <property name="xalign">0</property>
+            <property name="wrap">True</property>
+            <property name="max-width-chars">40</property>
+            <style>
+              <class name="small"/>
+            </style>
+          </object>
+        </child>
         <style>
           <class name="pcontent"/>
         </style>
+      </object>
+        </child>
       </object>
     </child>
   </object>

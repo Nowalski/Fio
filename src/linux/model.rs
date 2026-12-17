@@ -270,6 +270,65 @@ pub fn marks_path(p: &Path, private: bool) -> Option<PathBuf> {
         m.mtime_nsec()
     )))
 }
+/// Scene markers live beside bookmarks, keyed by the same file identity.
+#[cfg(target_os = "linux")]
+pub fn scenes_path(p: &Path, private: bool) -> Option<PathBuf> {
+    let marks = marks_path(p, private)?;
+    Some(
+        marks
+            .parent()?
+            .with_file_name("scene-markers-v2")
+            .join(marks.file_name()?),
+    )
+}
+/// Atomic replace with a private directory and file, like bookmarks.
+#[cfg(target_os = "linux")]
+pub fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| io::Error::other("No state directory."))?;
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(dir)?;
+    let temp = path.with_extension(format!("{}.part", std::process::id()));
+    let mut f = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(&temp)?;
+    let result = (|| {
+        f.write_all(data)?;
+        f.sync_all()?;
+        fs::rename(&temp, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
+}
+#[cfg(target_os = "linux")]
+pub fn scene_warnings(private: bool) -> u8 {
+    let Some(path) = state_root(private).map(|d| d.join("scene-warnings")) else {
+        return 0;
+    };
+    let mut data = Vec::new();
+    let _ = File::open(path).and_then(|f| f.take(8).read_to_end(&mut data));
+    match data.as_slice() {
+        b"ask" => 1,
+        b"skip" => 2,
+        _ => 0,
+    }
+}
+#[cfg(target_os = "linux")]
+pub fn save_scene_warnings(private: bool, mode: u8) -> io::Result<()> {
+    let value: &[u8] = match mode {
+        1 => b"ask",
+        2 => b"skip",
+        _ => b"off",
+    };
+    save_state(private, "scene-warnings", value)
+}
 pub fn read_marks(path: &Path) -> io::Result<Vec<u64>> {
     let mut data = Vec::new();
     match File::open(path) {

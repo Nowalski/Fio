@@ -94,9 +94,17 @@ versions or CPUs is implied.
   Lab. Where A + offset falls outside B's length, B goes dark instead of
   holding a stale frame. Timecoded notes and exports are Windows-only for now.
 
-There is no Windows MSI self-updater, Windows taskbar integration or
-scene-marker editor in this Linux build, and
-intro scans never start on their own. It does not promise content warnings, automatic
+- **Scene markers** live under Chapters (the bookmarks button). Choose **Mark
+  start**, then **Mark end and add** to save a warning marker for this exact
+  file; an accepted intro is saved as an Intro marker, so Skip intro comes back
+  next time. **Warnings** are off until you choose **Warn and let me skip**
+  (a Skip scene button) or **Skip automatically**. A manual-jump marker shows a
+  button and never moves by itself. **Import…** and **Export…** use the same
+  JSON as Windows, without your media path. Private playback keeps markers
+  for the session only.
+
+There is no Windows MSI self-updater or Windows taskbar integration in this
+Linux build, and intro scans never start on their own. It does not promise content warnings, automatic
 scene classification, HDR output accuracy or frame-perfect review parity.
 
 ## Privacy

@@ -69,7 +69,7 @@ mod startup;
 mod subtitle_cues;
 #[cfg(windows)]
 mod update;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod viewing;
 #[cfg(windows)]
 mod workspace;
