@@ -46,9 +46,25 @@ versions or CPUs is implied.
   a bounded end, not from guesses about pictures or soundtrack repetition.
 - The playback menu includes aspect, rotation, speed and save-frame controls.
   **F1** shows shortcut help; **Ctrl+Q** closes Fio.
+- **Ctrl+F** (or **Search subtitle lines** under **S**) searches the lines of a
+  local SRT or WebVTT file, ignoring case and accents. Choose a line to play
+  from it. Embedded, ASS/SSA and picture subtitles are named as unsupported.
+  Nothing is uploaded or stored.
+- **Z** opens the playback menu at the **Sleep timer**: pause after 15 minutes
+  to 2 hours, or when this file ends instead of moving to the next one. A
+  **Sleep** badge in the top bar shows the time left; click it to cancel. The
+  timer only pauses Fio and is not saved.
+- **Crop black bars** in the playback menu measures the current frame and shows
+  the picture area before anything changes. **Apply** fills more of the window
+  without stretching; **Reset** shows the full frame. The crop is for this file
+  only and is not offered for rotated video.
+- **S → Subtitle timing** shifts subtitles by 0.1 s, the playback menu's
+  **Audio offset** moves audio by 50 ms, and **Keep on top** floats the window.
+  Offsets reset for each file.
 
-There is no Windows MSI self-updater, Windows taskbar integration or Frame Lab
-comparison in this Linux build. It does not promise content warnings, automatic
+There is no Windows MSI self-updater, Windows taskbar integration, Frame Lab
+comparison, video scopes, scene-marker editor or automatic intro suggestion in
+this Linux build. It does not promise content warnings, automatic
 scene classification, HDR output accuracy or frame-perfect review parity.
 
 ## Privacy
