@@ -1,6 +1,6 @@
 //! Playback accepts explicit filesystem files rather than guessing from a suffix.
 //! Folder browsing stays cheap: no content is read until an item is selected.
-#![cfg_attr(target_os = "linux", allow(dead_code))]
+#![cfg_attr(any(target_os = "linux", target_os = "macos"), allow(dead_code))]
 #[cfg(windows)]
 use std::path::Prefix;
 use std::{
@@ -61,7 +61,7 @@ pub enum Source {
 
 pub const PICTURES: &[&str] = &[
     "jpg", "jpeg", "jpe", "png", "webp", "bmp", "dib", "avif", "tif", "tiff", "gif", "jxl", "apng",
-    "tga", "ico", "ppm", "pgm", "pbm",
+    "tga", "ico", "ppm", "pgm", "pbm", "qoi", "exr", "dpx", "jp2", "j2k",
 ];
 pub const AUDIO: &[&str] = &[
     "mp1", "mp2", "mp3", "flac", "m4a", "m4b", "ogg", "oga", "wav", "rf64", "opus", "aac", "wma",
@@ -72,7 +72,7 @@ pub const VIDEO: &[&str] = &[
     "mp4", "mkv", "mov", "webm", "m4v", "qt", "avi", "divx", "ts", "mts", "m2ts", "m2t", "mpg",
     "mpeg", "mpe", "m2v", "m1v", "flv", "f4v", "wmv", "asf", "mxf", "ogv", "vob", "3gp", "3g2",
     "av1", "hevc", "h265", "h264", "avc", "264", "265", "rm", "rmvb", "wtv", "dvr-ms", "nut",
-    "ivf",
+    "ivf", "obu",
 ];
 pub const LISTS: &[&str] = &["m3u", "m3u8", "pls"];
 pub const QUEUES: &[&str] = &["fioqueue"];
@@ -105,7 +105,7 @@ pub fn path_in_scope(path: &Path) -> bool {
         Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
     )
 }
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub fn path_in_scope(path: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
     path.is_absolute()
@@ -141,6 +141,13 @@ fn signature(b: &[u8]) -> bool {
         || b.starts_with(b"caff")
         || b.starts_with(b"DKIF")
         || b.starts_with(b"wvpk")
+        || b.starts_with(b"\x00\x00\x00\x0cJXL \r\n\x87\n")
+        || b.starts_with(b"\x00\x00\x00\x0cjP  \r\n\x87\n")
+        || b.starts_with(b"\x76\x2f\x31\x01")
+        || b.starts_with(b"qoif")
+            && b.get(4..14).is_some_and(|h| {
+                matches!(h[8], 3 | 4) && h[9] <= 1 && h[..4] != [0; 4] && h[4..8] != [0; 4]
+            })
     {
         return true;
     }
@@ -158,11 +165,15 @@ fn signature(b: &[u8]) -> bool {
     false
 }
 pub fn explicit_file(path: &Path) -> bool {
-    if !path_in_scope(path) || !path.is_file() {
-        return false;
+    explicit_metadata(path).is_some()
+}
+pub fn explicit_metadata(path: &Path) -> Option<std::fs::Metadata> {
+    if !path_in_scope(path) {
+        return None;
     }
+    let meta = path.metadata().ok().filter(|m| m.is_file())?;
     if file_name_is_media(path) {
-        return true;
+        return Some(meta);
     }
     if extension(
         path,
@@ -172,9 +183,9 @@ pub fn explicit_file(path: &Path) -> bool {
         ],
     ) || extension(path, CAPTIONS)
     {
-        return false;
+        return None;
     }
-    front(path).is_ok_and(|b| signature(&b))
+    front(path).is_ok_and(|b| signature(&b)).then_some(meta)
 }
 pub fn is_local_caption(path: &Path) -> bool {
     path_in_scope(path) && extension(path, CAPTIONS) && path.is_file()
@@ -495,5 +506,24 @@ mod tests {
             std::fs::remove_file(p).unwrap();
         }
         std::fs::remove_dir(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn professional_media_names_and_distinct_image_signatures() {
+    for file in ["A.qoi", "B.exr", "C.dpx", "D.jp2", "E.j2k"] {
+        assert!(is_picture(Path::new(file)));
+    }
+    assert!(extension(Path::new("sample.obu"), VIDEO));
+    assert!(signature(b"\x00\x00\x00\x0cJXL \r\n\x87\noriginal"));
+    assert!(signature(b"qoif\0\0\0\x10\0\0\0\x10\x03\x00"));
+    for candidate in [
+        b"JXL".as_slice(),
+        b"\xff\x0a",
+        b"qoif",
+        b"qoif\0\0\0\0\0\0\0\x10\x03\x00",
+    ] {
+        assert!(!signature(candidate));
     }
 }

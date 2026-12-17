@@ -1,0 +1,343 @@
+//! Local media admission, metadata and per-cut bookmarks for the Linux shell.
+use crate::{media, mpv::Player};
+use std::{
+    env,
+    fs::{self, File, OpenOptions},
+    io::{self, Read, Write},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    path::{Path, PathBuf},
+};
+
+pub fn clock(secs: f64) -> String {
+    let s = secs.clamp(0., 359_999_999.) as u64;
+    if s > 3599 {
+        format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
+    } else {
+        format!("{:02}:{:02}", s / 60, s % 60)
+    }
+}
+pub fn label(s: &str) -> String {
+    s.chars()
+        .filter(|v| !v.is_control() && !matches!(v,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
+        .take(100)
+        .collect()
+}
+pub fn file_title(p: &Path) -> String {
+    label(&p.file_name().unwrap_or_default().to_string_lossy())
+}
+
+pub fn files(paths: Vec<PathBuf>) -> (Vec<PathBuf>, usize) {
+    let mut out = vec![];
+    let mut skipped = 0;
+    for path in paths {
+        let Some(p) = media::normalize(&path) else {
+            skipped += 1;
+            continue;
+        };
+        let r = if p.is_dir() {
+            fs::read_dir(p).map(|items| {
+                let mut files = items
+                    .filter_map(Result::ok)
+                    .filter(|item| {
+                        item.file_type().is_ok_and(|t| t.is_file())
+                            && media::file_name_is_media(&item.path())
+                    })
+                    .take(20_001)
+                    .map(|item| item.path())
+                    .collect::<Vec<_>>();
+                files.sort_by_cached_key(|p| file_title(p).to_lowercase());
+                (files, 0)
+            })
+        } else if media::extension(&p, media::LISTS) {
+            fs::metadata(&p).and_then(|m| media::playlist(&p, &m))
+        } else if media::extension(&p, media::QUEUES) {
+            media::saved_queue(&p, &|| false)
+        } else if media::explicit_file(&p) {
+            Ok((vec![p], 0))
+        } else {
+            skipped += 1;
+            continue;
+        };
+        if let Ok((mut items, bad)) = r {
+            skipped += bad;
+            out.append(&mut items)
+        } else {
+            skipped += 1;
+        }
+        if out.len() > 20_000 {
+            skipped += out.len() - 20_000;
+            out.truncate(20_000);
+            break;
+        }
+    }
+    out.retain(|p| p.to_str().is_some());
+    (out, skipped)
+}
+#[derive(Default, Debug, PartialEq)]
+pub struct Track {
+    pub id: i64,
+    pub label: String,
+    pub selected: bool,
+}
+#[derive(Default, Debug, PartialEq)]
+pub struct Info {
+    pub audio: Vec<Track>,
+    pub subs: Vec<Track>,
+    pub chapters: Vec<(f64, String)>,
+    pub chapter_boundaries_reliable: bool,
+    pub video: bool,
+    pub cover: bool,
+    pub still: bool,
+}
+pub fn info(p: &Player) -> Info {
+    let mut result = Info::default();
+    p.read_node("track-list", |list| {
+        for row in list.array().iter().take(256) {
+            let Some(id) = row.item("id").and_then(|n| n.integer()) else {
+                continue;
+            };
+            let text = |key| row.item(key).and_then(|n| n.as_str()).unwrap_or_default();
+            let flag = |key| row.item(key).is_some_and(|n| n.flag());
+            let bucket = match text("type") {
+                "video" => {
+                    if flag("selected") {
+                        result.cover = flag("albumart");
+                        result.still = flag("image") && !result.cover;
+                        result.video = true;
+                    }
+                    continue;
+                }
+                "audio" => &mut result.audio,
+                "sub" => &mut result.subs,
+                _ => continue,
+            };
+            let description = ["lang", "title", "codec"]
+                .iter()
+                .map(|k| label(text(k)))
+                .filter(|v| !v.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            bucket.push(Track {
+                id,
+                label: if description.is_empty() {
+                    format!("Track {id}")
+                } else {
+                    description
+                },
+                selected: flag("selected"),
+            });
+        }
+    });
+    let mut chapters_complete = true;
+    p.read_node("chapter-list", |list| {
+        chapters_complete = list.array().len() <= 1024;
+        for (i, row) in list.array().iter().take(1024).enumerate() {
+            let Some(at) = row
+                .item("time")
+                .and_then(|n| n.real())
+                .filter(|s| s.is_finite() && *s >= 0.)
+            else {
+                chapters_complete = false;
+                continue;
+            };
+            let name = label(
+                row.item("title")
+                    .and_then(|n| n.as_str())
+                    .unwrap_or_default(),
+            );
+            result.chapters.push((
+                at,
+                if name.is_empty() {
+                    format!("Chapter {}", i + 1)
+                } else {
+                    name
+                },
+            ));
+        }
+    });
+    result.chapter_boundaries_reliable =
+        crate::chapter_meta::prepare(&mut result.chapters, chapters_complete);
+    result
+}
+/// Use the same conservative embedded-opening policy as the Windows shell.
+pub fn intro(chapters: &[(f64, String)], at: f64, duration: f64, reliable: bool) -> Option<f64> {
+    let (start, end, _) = crate::chapter_meta::opening(chapters, duration, reliable)?;
+    (at >= start && at + 0.25 < end).then_some(end)
+}
+fn state_root(private: bool) -> Option<PathBuf> {
+    if private {
+        return None;
+    }
+    #[cfg(target_os = "macos")]
+    let dir = env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .map(|p| p.join("Library/Application Support/Fio"))?;
+    #[cfg(target_os = "linux")]
+    let dir = env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| {
+            env::var_os("HOME")
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .map(|p| p.join(".local/state"))
+        })?;
+    Some(dir.join("fio-player"))
+}
+pub fn caption_color(private: bool) -> crate::caption_style::Color {
+    let Some(path) = state_root(private).map(|d| d.join("caption-color.json")) else {
+        return Default::default();
+    };
+    let mut data = Vec::new();
+    if File::open(path)
+        .and_then(|f| f.take(129).read_to_end(&mut data))
+        .is_ok()
+        && data.len() < 129
+    {
+        serde_json::from_slice(&data).unwrap_or_default()
+    } else {
+        Default::default()
+    }
+}
+pub fn save_caption_color(private: bool, color: crate::caption_style::Color) -> io::Result<()> {
+    let Some(dir) = state_root(private) else {
+        return Ok(());
+    };
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(&dir)?;
+    let temp = dir.join(format!("caption-color-{}.part", std::process::id()));
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(&temp)?;
+    let result = (|| {
+        file.write_all(&serde_json::to_vec(&color)?)?;
+        file.sync_all()?;
+        fs::rename(&temp, dir.join("caption-color.json"))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
+}
+pub fn marks_path(p: &Path, private: bool) -> Option<PathBuf> {
+    let dir = state_root(private)?;
+    let m = p.metadata().ok()?;
+    Some(dir.join("bookmarks").join(format!(
+        "{:x}-{:x}-{:x}-{:x}-{:x}.json",
+        m.dev(),
+        m.ino(),
+        m.size(),
+        m.mtime(),
+        m.mtime_nsec()
+    )))
+}
+pub fn read_marks(path: &Path) -> io::Result<Vec<u64>> {
+    let mut data = Vec::new();
+    match File::open(path) {
+        Ok(f) => {
+            if !f.metadata()?.is_file() {
+                return Err(io::Error::other("Invalid bookmark store."));
+            }
+            f.take(65_537).read_to_end(&mut data)?;
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(e),
+    };
+    let mut v: Vec<u64> = serde_json::from_slice(&data)?;
+    if data.len() > 65_536 || v.len() > 1024 {
+        return Err(io::Error::other("Invalid bookmarks."));
+    }
+    v.sort_unstable();
+    v.dedup();
+    Ok(v)
+}
+pub fn edit_marks(path: &Path, at: u64, add: bool) -> io::Result<Vec<u64>> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| io::Error::other("No state directory."))?;
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(dir)?;
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(dir.join(".writer"))?;
+    lock.try_lock()
+        .map_err(|_| io::Error::other("Bookmarks are busy."))?;
+    let mut v = read_marks(path)?;
+    if add {
+        if v.len() >= 1024 {
+            return Err(io::Error::other("Too many bookmarks."));
+        }
+        if !v.iter().any(|t| t.abs_diff(at) < 250) {
+            v.push(at);
+            v.sort_unstable();
+        }
+    } else {
+        v.retain(|&t| t != at);
+    }
+    let temp = path.with_extension(format!("{}.part", std::process::id()));
+    let mut f = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(&temp)?;
+    let result = (|| {
+        f.write_all(&serde_json::to_vec(&v)?)?;
+        f.sync_all()?;
+        fs::rename(&temp, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result?;
+    Ok(v)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn intros_need_both_a_name_and_a_bounded_end() {
+        let mut v = vec![(3., "Opening Credits".into()), (15., "Start".into())];
+        assert_eq!(intro(&v, 4., 60., true), Some(15.));
+        assert_eq!(intro(&v, 2.99, 60., true), None);
+        assert_eq!(intro(&v, 15., 60., true), None);
+        assert_eq!(intro(&v, 4., 10., true), None);
+        assert_eq!(intro(&v[..1], 4., 60., true), None);
+        v[0].1 = "Opening speech".into();
+        assert_eq!(intro(&v, 4., 60., true), None);
+        v[0].1 = "Intro".into();
+        v[1].0 = 680.;
+        assert_eq!(intro(&v, 4., 1600., true), None);
+    }
+    #[test]
+    fn marks_roundtrip_is_sorted_bounded_and_private() {
+        let dir = env::temp_dir().join(format!("fio-marks-{}", std::process::id()));
+        let p = dir.join("movie.json");
+        assert_eq!(marks_path(&p, true), None);
+        edit_marks(&p, 9900, true).unwrap();
+        edit_marks(&p, 800, true).unwrap();
+        edit_marks(&p, 850, true).unwrap();
+        assert_eq!(read_marks(&p).unwrap(), [800, 9900]);
+        edit_marks(&p, 800, false).unwrap();
+        assert_eq!(read_marks(&p).unwrap(), [9900]);
+        fs::write(&p, "rubbish").unwrap();
+        assert!(edit_marks(&p, 123, true).is_err());
+        assert_eq!(fs::read_to_string(&p).unwrap(), "rubbish");
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn clocks_and_metadata_are_plain() {
+        assert_eq!(clock(61.98), "01:01");
+        assert_eq!(clock(3723.), "1:02:03");
+        assert_eq!(label("A\n\u{202e}B"), "AB");
+    }
+}

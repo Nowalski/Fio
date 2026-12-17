@@ -1,6 +1,6 @@
-//! libmpv API. App-local 2.6+ runtime on Windows, distro libmpv 2.x on Linux.
-#![cfg_attr(target_os = "linux", allow(dead_code))]
-#[cfg(target_os = "linux")]
+//! libmpv API. App-local 2.6+ runtime on Windows, system libmpv 2.x on Unix.
+#![cfg_attr(any(target_os = "linux", target_os = "macos"), allow(dead_code))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use libloading::os::unix::Library;
 #[cfg(windows)]
 use libloading::os::windows::{
@@ -159,6 +159,8 @@ macro_rules! bindings{
                     let dll=Library::load_with_flags(path,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32).map_err(|e|format!("Could not load libmpv: {e}"))?;
                     #[cfg(target_os="linux")]
                     let dll=Library::new("libmpv.so.2").map_err(|e|format!("Install your distro's libmpv2 runtime: {e}"))?;
+                    #[cfg(target_os="macos")]
+                    let dll=crate::macos::open_mpv()?;
                     $(let $f=*dll.get::<unsafe extern "C" fn($($t),*)->$o>(stringify!($f).as_bytes()).map_err(|e|format!("Missing {}: {e}",stringify!($f)))?;)+
                     let api=Self{_dll:dll,$($f,)+}; let version=(api.mpv_client_api_version)();
                     if version>>16!=2 || (cfg!(windows) && version&65535<6) {
@@ -324,6 +326,17 @@ impl Player {
     /// previews. Never shares a playback context, output device, or config.
     #[cfg(windows)]
     pub fn new_preview(api: Arc<Api>) -> Result<Self, String> {
+        Self::new_headless(
+            api,
+            "lavfi=[scale=256:144:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1]",
+        )
+    }
+    #[cfg(windows)]
+    pub fn new_pq_probe(api: Arc<Api>) -> Result<Self, String> {
+        Self::new_headless(api, crate::source_pq::FILTER)
+    }
+    #[cfg(windows)]
+    fn new_headless(api: Arc<Api>, filter: &str) -> Result<Self, String> {
         let raw = unsafe { (api.mpv_create)() };
         if raw.is_null() {
             return Err("Could not start the preview decoder.".into());
@@ -349,10 +362,7 @@ impl Player {
             ("keep-open", "yes"),
             ("hr-seek", "yes"),
             ("hr-seek-framedrop", "no"),
-            (
-                "vf",
-                "lavfi=[scale=256:144:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1]",
-            ),
+            ("vf", filter),
         ] {
             this.opt(key, value)?;
         }
@@ -373,6 +383,32 @@ impl Player {
             "-1",
             &format!("pause=yes,start={at:.7}"),
         ])
+    }
+    /// Own just the useful BGR0 picture pixels. VO margins still determine
+    /// cursor geometry, but are not retained with the scope sample.
+    #[cfg(windows)]
+    pub fn scope_picture(&self, bounds: crate::scopes::Bounds) -> Option<Vec<u8>> {
+        let (w, h) = (bounds.width, bounds.height);
+        if w < 2 || h < 2 || w.checked_mul(h)? > crate::scopes::MAX_VIEW_PIXELS {
+            return None;
+        }
+        let mut result: Node = unsafe { std::mem::zeroed() };
+        // mpv "window" is scaled+subtitles+osd. The "scaled" flag uses
+        // the same target color pipeline and geometry, without those layers.
+        self.command_inner(&["screenshot-raw", "scaled", "bgr0"], Some(&mut result))
+            .ok()?;
+        let result = OwnedNode(&self.api, result);
+        let node = &result.1;
+        let field = |key| usize::try_from(node.item(key)?.integer()?).ok();
+        if field("w")? != w || field("h")? != h || node.item("format")?.as_str()? != "bgr0" {
+            return None;
+        }
+        let stride = field("stride")?;
+        if !(w * 4..=w * 4 + 4096).contains(&stride) {
+            return None;
+        }
+        let data = node.item("data")?.preview_bytes(stride.checked_mul(h)?)?;
+        bounds.picture_rows(data, stride)
     }
     #[cfg(windows)]
     pub fn preview_picture(&self) -> Result<(i32, i32, Vec<u8>), String> {
@@ -406,6 +442,32 @@ impl Player {
             out.extend_from_slice(&row[..w * 4]);
         }
         Ok((w as i32, h as i32, out))
+    }
+    #[cfg(windows)]
+    pub fn with_pq_picture<T>(
+        &self,
+        w: usize,
+        h: usize,
+        analyse: impl FnOnce(usize, &[u8]) -> Option<T>,
+    ) -> Option<T> {
+        if !crate::source_pq::supported_size(w, h) {
+            return None;
+        }
+        let mut result: Node = unsafe { std::mem::zeroed() };
+        self.command_inner(&["screenshot-raw", "video", "rgba64"], Some(&mut result))
+            .ok()?;
+        let result = OwnedNode(&self.api, result);
+        let node = &result.1;
+        let n = |key| usize::try_from(node.item(key)?.integer()?).ok();
+        if n("w")? != w || n("h")? != h || node.item("format")?.as_str()? != "rgba64" {
+            return None;
+        }
+        let stride = n("stride")?;
+        if !(w * 8..=w * 8 + 4096).contains(&stride) {
+            return None;
+        }
+        let data = node.item("data")?.preview_bytes(stride.checked_mul(h)?)?;
+        analyse(stride, data)
     }
     fn option_status(&self, k: &str, v: &str) -> i32 {
         let key = CString::new(k).unwrap();
@@ -442,8 +504,11 @@ impl Player {
     }
     pub fn observe(&self, id: u64, k: &str) -> Result<(), String> {
         let key = CString::new(k).unwrap();
+        // Target gamma is invalidated each playback tick. Observe its actual
+        // value, not each invalidation, to avoid querying full media info per frame.
+        let format = i32::from(k == "video-target-params/gamma");
         self.api
-            .check(unsafe { (self.api.mpv_observe_property)(self.raw, id, key.as_ptr(), 0) })
+            .check(unsafe { (self.api.mpv_observe_property)(self.raw, id, key.as_ptr(), format) })
     }
     pub fn command(&self, args: &[&str]) -> Result<(), String> {
         self.command_inner(args, None)
@@ -467,7 +532,7 @@ impl Player {
             .map_err(|e| format!("{}: {e}", args.first().unwrap_or(&"command")))
     }
     fn start(&self, args: &[&str]) -> Result<i64, String> {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             // Older distro libmpv 2.x can play files without a returned ID.
             self.command(args)?;
@@ -488,10 +553,26 @@ impl Player {
                 .ok_or_else(|| "Playback did not confirm the requested media.".into())
         }
     }
+    #[cfg(not(windows))]
     pub fn open_at(&self, p: &Path, resume: Option<f64>, pause: bool) -> Result<i64, String> {
         if !crate::media::explicit_file(p) {
             return Err("Choose an existing local media file.".into());
         }
+        self.open_checked(p, resume, pause)
+    }
+    #[cfg(windows)]
+    pub fn open_identified(
+        &self,
+        p: &Path,
+        resume: Option<f64>,
+        pause: bool,
+    ) -> Result<(i64, Option<crate::core::Identity>), String> {
+        let metadata =
+            crate::media::explicit_metadata(p).ok_or("Choose an existing local media file.")?;
+        let identity = crate::core::Identity::from_metadata(&metadata);
+        Ok((self.open_checked(p, resume, pause)?, identity))
+    }
+    fn open_checked(&self, p: &Path, resume: Option<f64>, pause: bool) -> Result<i64, String> {
         let file = p.to_str().ok_or("Invalid file name")?;
         // loadfile returns before the previous file has unloaded. Bind the
         // requested pause state to this entry so the old file's keep-open

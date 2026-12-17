@@ -2,3 +2,5 @@
 * text=auto
 # Keep mounted Linux build recipes and the hashed source lock unchanged on Windows.
 runtime/win64/** text eol=lf
+# Linux desktop-file-validate rejects CRLF entries.
+*.desktop text eol=lf

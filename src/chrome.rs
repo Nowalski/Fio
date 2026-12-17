@@ -60,7 +60,7 @@ pub const SKIP_FILE: usize = 145;
 pub const OPEN_SAVED: usize = 146;
 pub const SAVE_SAVED: usize = 147;
 pub const CONNECT_STREAM: usize = 148;
-pub const RETRY_STREAM: usize = 149;
+pub const RETRY_MEDIA: usize = 149;
 pub const UPDATE_CHECK_BUTTON: usize = 150;
 pub const UPDATE_DOWNLOAD: usize = 151;
 pub const UPDATE_FOLDER: usize = 152;
@@ -95,7 +95,24 @@ pub const QUEUE_SHUFFLE: usize = 180;
 pub const QUEUE_PLAY_NEXT: usize = 181;
 pub const QUEUE_PLAY_SELECTED: usize = 182;
 pub const REJOIN_LIVE: usize = 183;
-pub const LAST_BUTTON: usize = REJOIN_LIVE;
+pub const CAPTIONS_RESET: usize = 184;
+pub const SCENE_SKIP: usize = 185;
+pub const SCENE_CONTINUE: usize = 186;
+pub const CAPTION_COLOR_CHOICE: usize = 187;
+pub const SCENE_NEW: usize = 188;
+pub const SCENE_TYPE: usize = 189;
+pub const SCENE_START_NOW: usize = 190;
+pub const SCENE_END_NOW: usize = 191;
+pub const SCENE_SAVE_MARKER: usize = 192;
+pub const SCENE_REMOVE_MARKER: usize = 193;
+pub const SCENE_EXPORT_BUTTON: usize = 194;
+pub const SCENE_IMPORT_BUTTON: usize = 195;
+pub const SCOPE_QUAD: usize = 196;
+pub const SCOPE_PARADE: usize = 197;
+pub const SCOPE_WAVE: usize = 198;
+pub const SCOPE_VECTOR: usize = 199;
+pub const SCOPE_HIST: usize = 200;
+pub const LAST_BUTTON: usize = SCOPE_HIST;
 pub const SEARCH: usize = 201;
 pub const LIST: usize = 202;
 pub const TIME: usize = 203;
@@ -106,6 +123,25 @@ pub const BRIGHTNESS: usize = 208;
 pub const VOLUME_SLIDER: usize = 209;
 pub const LEGAL_TEXT: usize = 210;
 pub const QUEUE_UP_NEXT_TEXT: usize = 211;
+pub const CAPTION_SIZE: usize = 212;
+pub const CAPTION_POSITION: usize = 213;
+pub const CAPTION_SECOND_POSITION: usize = 214;
+pub const SCENE_ROWS: usize = 215;
+pub const SCENE_LABEL: usize = 216;
+pub const SCENE_FROM: usize = 217;
+pub const SCENE_UNTIL: usize = 218;
+pub const SCENE_TARGET: usize = 219;
+pub const DECODE_GPU: usize = 220;
+pub const DECODE_CPU: usize = 221;
+pub const DECODE_OVERLAY: usize = 222;
+pub const HDR_MEASURE: usize = 223;
+pub const SOUND_RECONNECT: usize = 224;
+pub const SCENE_REVERT_DRAFT: usize = 230;
+pub const SCENE_PREVIEW_START: usize = 231;
+pub const SCENE_TARGET_NOW: usize = 232;
+pub const SCENE_PREVIEW_TARGET: usize = 233;
+pub const SCENE_EDIT_FEEDBACK: usize = 234;
+pub const LAST_TOOL_CONTROL: usize = SCENE_EDIT_FEEDBACK;
 pub const BUTTONS: &[(usize, &str)] = &[
     (OPEN, "Open files  (Ctrl+O)"),
     (QUEUE, "Play queue  (Q)"),
@@ -155,7 +191,7 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (OPEN_SAVED, "Open saved queue…"),
     (SAVE_SAVED, "Save queue (includes file locations)"),
     (CONNECT_STREAM, "Play stream"),
-    (RETRY_STREAM, "Retry stream"),
+    (RETRY_MEDIA, "Retry file"),
     (UPDATE_CHECK_BUTTON, "Check for updates"),
     (UPDATE_DOWNLOAD, "Download verified installer"),
     (UPDATE_FOLDER, "Open installer folder"),
@@ -168,7 +204,8 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (PAIR_VIEW, "Wipe"),
     (SOUND_RESET, "Reset to 100%"),
     (SOUND_MUTE, "Mute"),
-    (FRAME_FROM_PICTURE, "Aspect framing"),
+    (SOUND_RECONNECT, "Reconnect audio output"),
+    (FRAME_FROM_PICTURE, "Matte framing"),
     (FRAME_ORIGINAL, "Original (fit to window)"),
     (FRAME_CLASSIC, "Classic · 4:3"),
     (FRAME_WIDE, "Wide · 16:9"),
@@ -190,6 +227,31 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (QUEUE_PLAY_NEXT, "Play next"),
     (QUEUE_PLAY_SELECTED, "Play selected"),
     (REJOIN_LIVE, "Rejoin live"),
+    (CAPTIONS_RESET, "Reset appearance"),
+    (CAPTION_COLOR_CHOICE, "Color: White…"),
+    (SCENE_REVERT_DRAFT, "Revert edits"),
+    (SCENE_PREVIEW_START, "Preview start"),
+    (SCENE_TARGET_NOW, "Use now for jump target"),
+    (SCENE_PREVIEW_TARGET, "Preview jump"),
+    (SCENE_NEW, "New marker"),
+    (SCENE_TYPE, "Warning…"),
+    (SCENE_START_NOW, "Set start to playback position"),
+    (SCENE_END_NOW, "Set end to playback position"),
+    (SCENE_SAVE_MARKER, "Add marker"),
+    (SCENE_REMOVE_MARKER, "Remove"),
+    (SCENE_EXPORT_BUTTON, "Export markers"),
+    (SCENE_IMPORT_BUTTON, "Import…"),
+    (SCOPE_QUAD, "Quad"),
+    (SCOPE_PARADE, "Parade"),
+    (SCOPE_WAVE, "Wave"),
+    (SCOPE_VECTOR, "Vector"),
+    (SCOPE_HIST, "RGB"),
+    (SCENE_SKIP, "Skip intro"),
+    (SCENE_CONTINUE, "Continue"),
+    (DECODE_GPU, "Prefer GPU"),
+    (DECODE_CPU, "Use CPU"),
+    (DECODE_OVERLAY, "Show video overlay"),
+    (HDR_MEASURE, "Measure source nits"),
 ];
 pub const BLACK: u32 = 0x06080c;
 pub const BG: u32 = 0x10141b;

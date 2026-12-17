@@ -49,6 +49,10 @@ fn is_branch(id: usize) -> bool {
             | SUB
             | DUAL_MENU
             | CHAPTERS
+            | ASPECT_MENU
+            | BOOKMARKS_MENU
+            | BOOKMARK_REMOVE_MENU
+            | SCENE_MENU
             | MEDIA_MENU
             | PLAYBACK_MENU
             | RECENT
@@ -105,6 +109,12 @@ unsafe fn high_contrast() -> bool {
 pub(super) fn show(hwnd: HWND, id: usize, position: Option<POINT>) {
     if tracking() {
         return;
+    }
+    if matches!(
+        id,
+        BOOKMARKS_MENU | CONTEXT_MENU | MORE | PLAYBACK_MENU | TIMELINE_MENU
+    ) {
+        mutate(App::refresh_bookmarks);
     }
     let Some((items, dark, button, dpi, target, generation)) = inspect(|a| {
         let target = (id == TIMELINE_MENU).then(|| a.timeline_target(position));
@@ -285,6 +295,14 @@ fn media_action(id: usize) -> bool {
         || (CAP..CAP + 128).contains(&id)
         || (CHAP..CHAP + 512).contains(&id)
         || (DUAL_TRACK..DUAL_TRACK + 128).contains(&id)
+        || (ASPECT_ORIGINAL..=ASPECT_SQUARE).contains(&id)
+        || (SCENE_IMPORT..=SCENE_KIND_ACTION).contains(&id)
+        || matches!(
+            id,
+            SCENE_EXPORT_BUTTON | INTRO_MARK | INTRO_FIND | INTRO_CANCEL | INTRO_REVIEW
+        )
+        || (BOOKMARK_JUMP..BOOKMARK_REMOVE + crate::viewing::MAX_BOOKMARKS).contains(&id)
+        || id == BOOKMARK_ADD
         || matches!(
             id,
             PLAY | GO_START

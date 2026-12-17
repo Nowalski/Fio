@@ -132,6 +132,7 @@ impl App {
     }
     pub(super) fn pref_value(&self, id: usize) -> bool {
         match id {
+            SCOPE_QUAD..=SCOPE_HIST => self.scopes.mode == id,
             PREF_COMPACT => self.settings.compact_audio,
             PREF_DARK => self.settings.dark_menus,
             PREF_NEXT => self.settings.auto_next,

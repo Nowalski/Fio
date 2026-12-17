@@ -8,6 +8,19 @@ fn separator() -> MenuItem {
     (0, String::new(), false, false)
 }
 impl App {
+    fn pin_menu_item(&self) -> MenuItem {
+        let label = if self.full.is_some() {
+            "Keep on top (windowed only)"
+        } else {
+            "Keep on top"
+        };
+        (
+            PIN_WINDOW,
+            label.into(),
+            self.full.is_none(),
+            self.pin_window,
+        )
+    }
     pub(super) fn menu(&self, id: usize) -> Vec<MenuItem> {
         let enabled = |id, name: &str| (id, name.into(), self.loaded, false);
         let toggle = |id, name: &str, checked| (id, name.into(), true, checked);
@@ -35,6 +48,7 @@ impl App {
                     self.timeline_enabled(),
                     false,
                 ),
+                normal(DECODE_TOOL, "Live decode and bitrate…"),
                 separator(),
                 (
                     PICTURE_WINDOW,
@@ -43,15 +57,40 @@ impl App {
                     false,
                 ),
                 (
-                    FRAME_WINDOW,
-                    "Aspect framing…\tX".into(),
-                    self.loaded && self.info.width > 0 && !self.info.cover,
+                    ASPECT_MENU,
+                    "Aspect ratio  ›".into(),
+                    self.available_aspect(),
                     false,
+                ),
+                (
+                    SCOPES_WINDOW,
+                    "Video scopes + HDR inspector\tCtrl+I".into(),
+                    self.scope_available(),
+                    self.drawer == Drawer::Scopes,
                 ),
                 (
                     PLAYBACK_MENU,
                     "Playback options  >".into(),
                     self.loaded,
+                    false,
+                ),
+                (
+                    CHAPTERS,
+                    "Chapters  ›\tCtrl+J".into(),
+                    self.timeline_enabled()
+                        && (!self.info.chapters.is_empty() || self.local_viewing()),
+                    false,
+                ),
+                (
+                    BOOKMARKS_MENU,
+                    "Bookmarks  ›\tCtrl+K".into(),
+                    self.local_viewing() && !self.private,
+                    false,
+                ),
+                (
+                    SCENE_MENU,
+                    "Scene markers  ›".into(),
+                    self.local_viewing(),
                     false,
                 ),
                 enabled(AUDIO, "Audio tracks  ›\tA"),
@@ -71,6 +110,7 @@ impl App {
                     self.loaded && !self.mini,
                     false,
                 ),
+                self.pin_menu_item(),
                 normal(QUEUE, "Play queue\tQ"),
                 separator(),
                 normal(OPEN, "Open media…\tCtrl+O"),
@@ -138,19 +178,44 @@ impl App {
             SUB => {
                 let mut items = vec![
                     enabled(ADD_CAPTION, "Load subtitles…"),
+                    (
+                        TOGGLE_CAPTIONS,
+                        "Temporarily hide subtitles\tH".into(),
+                        self.info
+                            .subs
+                            .iter()
+                            .any(|track| track.selected || track.secondary),
+                        self.captions_hidden,
+                    ),
                     separator(),
-                    toggle(SUB_OFF, "Off", !self.info.subs.iter().any(|s| s.selected)),
+                    toggle(
+                        SUB_OFF,
+                        "Off",
+                        !self.info.subs.iter().any(|s| s.selected || s.secondary),
+                    ),
                 ];
                 for (i, t) in self.info.subs.iter().enumerate() {
                     items.push((CAP + i, t.label.clone(), !t.secondary, t.selected));
                 }
                 items.extend([
                     separator(),
-                    enabled(CAPTION_TUNING, "Subtitle timing and text size"),
+                    normal(CAPTIONS_WINDOW, "Appearance: size, position and color…"),
+                    enabled(CAPTION_TUNING, "Subtitle timing"),
                     enabled(DUAL_MENU, "Second subtitle (top)"),
                 ]);
                 items
             }
+            CAPTION_COLOR_CHOICE => crate::caption_style::Color::ALL
+                .iter()
+                .enumerate()
+                .map(|(i, color)| {
+                    toggle(
+                        CAPTION_COLOR + i,
+                        color.label(),
+                        self.settings.captions.color == *color,
+                    )
+                })
+                .collect(),
             CAPTION_TUNING => vec![
                 (
                     0,
@@ -167,10 +232,6 @@ impl App {
                     self.state.delay.abs() > 0.0001,
                     false,
                 ),
-                separator(),
-                normal(SCALE_UP, "Larger text"),
-                normal(SCALE_DOWN, "Smaller text"),
-                normal(CAPTION_SIZE_RESET, "Reset subtitle size"),
             ],
             DUAL_MENU => {
                 let mut items = vec![toggle(
@@ -219,19 +280,173 @@ impl App {
                 ]);
                 items
             }
+            ASPECT_MENU => {
+                use presentation::Shape::*;
+                let enabled = self.available_aspect();
+                let mut result = [
+                    (ASPECT_ORIGINAL, Original),
+                    (ASPECT_CLASSIC, Classic),
+                    (ASPECT_WIDE, Wide),
+                    (ASPECT_SCOPE, Scope),
+                    (ASPECT_SQUARE, Square),
+                ]
+                .into_iter()
+                .map(|(id, shape)| {
+                    (
+                        id,
+                        shape.label().into(),
+                        enabled,
+                        self.aspect == shape && self.effective_shape() == Original,
+                    )
+                })
+                .collect::<Vec<_>>();
+                result.extend([
+                    separator(),
+                    (
+                        FRAME_WINDOW,
+                        "Matte framing…\tX".into(),
+                        enabled,
+                        self.effective_shape() != Original,
+                    ),
+                ]);
+                result
+            }
             CHAPTERS => {
-                if self.info.chapters.is_empty() {
-                    vec![(0, "No chapters".into(), false, false)]
+                if self.info.chapters.is_empty() || !self.timeline_enabled() {
+                    let mut items =
+                        vec![(0, "No embedded chapters in this media".into(), false, false)];
+                    if self.local_viewing() {
+                        items.push(separator());
+                        items.extend(self.intro_chapter_actions());
+                    }
+                    items
                 } else {
+                    let current = self
+                        .info
+                        .chapters
+                        .partition_point(|(at, _)| *at <= self.state.position + 0.005)
+                        .checked_sub(1);
                     self.info
                         .chapters
                         .iter()
                         .enumerate()
-                        .map(|(i, (t, s))| {
-                            (CHAP + i, format!("{}   {s}", stamp(*t, false)), true, false)
+                        .map(|(i, (t, label))| {
+                            (
+                                CHAP + i,
+                                format!("{}   {label}", stamp(*t, false)),
+                                *t < self.state.duration,
+                                current == Some(i),
+                            )
                         })
+                        .chain(self.local_viewing().then_some(separator()))
+                        .chain(self.intro_chapter_actions())
                         .collect()
                 }
+            }
+            BOOKMARKS_MENU | BOOKMARK_REMOVE_MENU => {
+                let remove = id == BOOKMARK_REMOVE_MENU;
+                let ok = self.local_viewing() && !self.private;
+                let mut items = Vec::new();
+                if !remove {
+                    items.push((BOOKMARK_ADD, "Save current time\tCtrl+B".into(), ok, false));
+                    if ok && !self.bookmarks().is_empty() {
+                        items.push(separator());
+                    }
+                }
+                if ok {
+                    for (i, mark) in self.bookmarks().iter().enumerate() {
+                        items.push((
+                            if remove {
+                                BOOKMARK_REMOVE + i
+                            } else {
+                                BOOKMARK_JUMP + i
+                            },
+                            mark.label.clone(),
+                            mark.at() < self.state.duration,
+                            false,
+                        ));
+                    }
+                }
+                if self.bookmarks().is_empty() {
+                    items.push((
+                        0,
+                        if self.private {
+                            "Private playback does not read bookmarks"
+                        } else if !ok {
+                            "Open a local video to use bookmarks"
+                        } else {
+                            "No bookmarks saved for this video"
+                        }
+                        .into(),
+                        false,
+                        false,
+                    ));
+                } else if !remove {
+                    items.extend([
+                        separator(),
+                        normal(BOOKMARK_REMOVE_MENU, "Remove a bookmark  ›"),
+                    ]);
+                }
+                items
+            }
+            SCENE_MENU => {
+                use crate::viewing::Warnings;
+                let ok = self.local_viewing();
+                let loaded = ok && self.has_scene_ranges();
+                let warnings = loaded && self.has_warning_ranges();
+                vec![
+                    (SCENE_EDITOR, "Edit scene markers…".into(), ok, false),
+                    (
+                        SCENE_EXPORT_BUTTON,
+                        "Export scene markers".into(),
+                        loaded,
+                        false,
+                    ),
+                    (
+                        SCENE_IMPORT,
+                        "Import local scene markers…".into(),
+                        ok,
+                        false,
+                    ),
+                    (SCENE_UNLOAD, "Hide for this session".into(), loaded, false),
+                    separator(),
+                    (
+                        SCENE_OFF,
+                        "Warnings off".into(),
+                        warnings,
+                        self.warning_mode() == Warnings::Off,
+                    ),
+                    (
+                        SCENE_ASK,
+                        "Warn and let me skip".into(),
+                        warnings,
+                        self.warning_mode() == Warnings::Ask,
+                    ),
+                    (
+                        SCENE_AUTO,
+                        "Skip marked scenes automatically".into(),
+                        warnings,
+                        self.warning_mode() == Warnings::Skip,
+                    ),
+                    separator(),
+                    (
+                        0,
+                        "Only explicitly marked scenes. No content detection.".into(),
+                        false,
+                        false,
+                    ),
+                ]
+            }
+            SCENE_TYPE => {
+                use crate::viewing::Kind;
+                [
+                    (SCENE_KIND_WARNING, Kind::Warning),
+                    (SCENE_KIND_INTRO, Kind::Intro),
+                    (SCENE_KIND_ACTION, Kind::Action),
+                ]
+                .into_iter()
+                .map(|(id, kind)| toggle(id, kind.label(), self.scene_kind() == kind))
+                .collect()
             }
             RECENT => {
                 let mut items = self
@@ -280,6 +495,25 @@ impl App {
                 normal(EXPORT_FOLDER, "Open export folder"),
             ],
             PLAYBACK_MENU => vec![
+                (
+                    CHAPTERS,
+                    "Chapters  ›\tCtrl+J".into(),
+                    self.timeline_enabled()
+                        && (!self.info.chapters.is_empty() || self.local_viewing()),
+                    false,
+                ),
+                (
+                    BOOKMARKS_MENU,
+                    "Bookmarks  ›\tCtrl+K".into(),
+                    self.local_viewing() && !self.private,
+                    false,
+                ),
+                (
+                    SCENE_MENU,
+                    "Scene markers  ›".into(),
+                    self.local_viewing(),
+                    false,
+                ),
                 enabled(AUDIO, "Audio tracks  ›\tA"),
                 (
                     SUB,
@@ -287,7 +521,6 @@ impl App {
                     self.info.motion_video(),
                     false,
                 ),
-                enabled(CHAPTERS, "Chapters  ›\tCtrl+J"),
                 (
                     SPEED,
                     "Playback speed  ›".into(),
@@ -295,7 +528,12 @@ impl App {
                     false,
                 ),
                 separator(),
-                normal(FRAME_WINDOW, "Aspect framing\tX"),
+                (
+                    ASPECT_MENU,
+                    "Aspect ratio  ›".into(),
+                    self.available_aspect(),
+                    false,
+                ),
                 (
                     ROTATE,
                     "Rotate picture clockwise".into(),
@@ -349,6 +587,12 @@ impl App {
             ],
             REVIEW_MENU => vec![
                 (
+                    SCOPES_WINDOW,
+                    "Video scopes + HDR inspector\tCtrl+I".into(),
+                    self.scope_available(),
+                    self.drawer == Drawer::Scopes,
+                ),
+                (
                     LAB,
                     "Frame Lab\tL".into(),
                     self.loaded && self.stream.is_none(),
@@ -397,6 +641,7 @@ impl App {
                     normal(PLAYBACK_MENU, "Playback options  ›"),
                     separator(),
                     normal(REVIEW_MENU, "Review and snapshots  >"),
+                    self.pin_menu_item(),
                     separator(),
                     normal(PREFERENCES, "Preferences\tCtrl+,"),
                     (
@@ -431,11 +676,41 @@ impl App {
             PostMessageW(self.hwnd, POPUP, id, -1);
         }
     }
+    fn apply_window_pin(&self, pinned: bool) -> bool {
+        if !windows_pin::set(self.hwnd, pinned) {
+            return false;
+        }
+        // Demoting an owner also demotes its popups. Common-controls
+        // tooltips are intentionally topmost even in a normal window.
+        if !pinned {
+            let _ = windows_pin::set(self.tip, true);
+        }
+        true
+    }
+    fn toggle_window_pin(&mut self) {
+        if self.full.is_some() {
+            return;
+        }
+        let pinned = !self.pin_window;
+        if self.apply_window_pin(pinned) {
+            self.pin_window = pinned;
+            self.notify(if pinned {
+                "Window pinned on top."
+            } else {
+                "Window unpinned."
+            });
+        } else {
+            self.notify("Windows couldn’t change the player’s window order.");
+        }
+    }
     pub(super) fn fullscreen(&mut self) {
         self.preview_forget_window();
         if self.mini {
             return;
         }
+        // No worker reply from the old output geometry should survive an
+        // explicit fullscreen transition or reuse the old cursor position.
+        self.suspend_scopes();
         unsafe {
             if self.full.is_some() {
                 self.hud_hide();
@@ -456,6 +731,10 @@ impl App {
                     0,
                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
                 );
+                if self.pin_window && !self.apply_window_pin(true) {
+                    self.pin_window = false;
+                    self.notify("Windows couldn’t restore Keep on top.");
+                }
             } else if self.loaded {
                 let mut original = WINDOWPLACEMENT {
                     length: size_of::<WINDOWPLACEMENT>() as _,
@@ -469,6 +748,12 @@ impl App {
                 if GetWindowPlacement(self.hwnd, &mut original) == 0
                     || GetMonitorInfoW(monitor, &mut info) == 0
                 {
+                    return;
+                }
+                // Fullscreen shouldn't pin over other applications. Keep the
+                // windowed choice so Escape can restore it along with geometry.
+                if self.pin_window && !self.apply_window_pin(false) {
+                    self.notify("Turn off Keep on top before entering fullscreen.");
                     return;
                 }
                 self.full = Some(original);
@@ -491,6 +776,50 @@ impl App {
             SetFocus(self.hwnd);
             self.layout();
             self.hud_reveal(false);
+            self.raise_fullscreen_scopes();
+        }
+    }
+    pub(super) fn sync_fullscreen_monitor(&mut self) {
+        if self.full.is_none() || self.closing || self.moving {
+            return;
+        }
+        unsafe {
+            if IsIconic(self.hwnd) != 0 {
+                return;
+            }
+            let mut current = RECT::default();
+            let mut monitor = MONITORINFO {
+                cbSize: size_of::<MONITORINFO>() as _,
+                ..Default::default()
+            };
+            if GetWindowRect(self.hwnd, &mut current) == 0
+                || GetMonitorInfoW(
+                    MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST),
+                    &mut monitor,
+                ) == 0
+            {
+                return;
+            }
+            let Some((x, y, w, h)) = fullscreen_fit(current, monitor.rcMonitor) else {
+                return;
+            };
+            self.preview_forget_window();
+            self.suspend_scopes();
+            // A Shell move may keep the previous monitor's physical extent.
+            // Resize only our borderless owner, keep the tool where the user
+            // put it, and do not rewrite the saved windowed placement.
+            if SetWindowPos(
+                self.hwnd,
+                null_mut(),
+                x,
+                y,
+                w,
+                h,
+                SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE,
+            ) != 0
+            {
+                self.layout();
+            }
         }
     }
     pub(super) fn seek(&mut self, to: f64) {
@@ -499,10 +828,22 @@ impl App {
             && let Some(span) = self.seek_span()
         {
             let max = (span - 0.001).max(0.);
-            let target = to.clamp(0., max);
+            let target = self.protect_seek(to.clamp(0., max)).clamp(0., max);
+            self.hdr_transport_changed();
+            self.suspend_scopes();
             self.stage_pair_seek(target);
             self.engine.send(Command::Seek(target));
         }
+    }
+    pub(super) fn can_reconnect_audio(&self) -> bool {
+        self.loaded
+            && !self.loading
+            && !self.state.seeking
+            && !self.state.eof
+            && self.compare.is_none()
+            && !self.info.audio_out.is_empty()
+            && self.info.audio_tracks.iter().any(|track| track.selected)
+            && self.audio_reconnect != Some(self.source_generation)
     }
     pub(super) fn volume_to(&mut self, n: f64) {
         let n = n.round().clamp(0., self.volume_ceiling());
@@ -547,9 +888,14 @@ impl App {
         } else {
             self.picture_frame()
         };
-        let w = w.max(1);
-        let u = ((cx - left).rem_euclid(w) as f64 / w as f64 - 0.5) * (1. / new - 1. / old);
-        let v = ((cy - top) as f64 / h.max(1) as f64 - 0.5) * (1. / new - 1. / old);
+        let anchor_x = if self.compare.is_some() && !self.wiping() && cx >= w {
+            w
+        } else {
+            left
+        };
+        let shift = 1. / new - 1. / old;
+        let u = zoom_anchor(cx, anchor_x, w) * shift;
+        let v = zoom_anchor(cy, top, h) * shift;
         if next > 0. {
             self.pan_to(self.pan.0 + u, self.pan.1 + v);
         } else {
@@ -578,7 +924,8 @@ impl App {
                 )
             }
             COPY => {
-                let mut info = workspace::diagnostics(&self.info, &self.state, self.hardware);
+                let mut info =
+                    workspace::diagnostics(&self.info, &self.state, self.effective_hwdec());
                 if let Some(b) = &self.compare {
                     info["comparison"] = serde_json::json!({
                         "linked_playback":b.transport.play,"b_audio_selected":b.audio_selected,
@@ -643,10 +990,41 @@ impl App {
                 }
                 REVIEW_KEEP | REVIEW_DISCARD | REVIEW_SAVE => self.exit_review_choice(id),
                 PICTURE_WINDOW => self.open_tool(Drawer::Picture),
+                SCOPES_WINDOW if self.scope_available() => self.toggle(Drawer::Scopes),
+                SCOPE_QUAD..=SCOPE_HIST if self.drawer == Drawer::Scopes => {
+                    self.scopes.mode = id;
+                    self.layout_tool();
+                }
+                HDR_MEASURE => self.measure_hdr(),
                 SOUND_WINDOW => self.open_tool(Drawer::Sound),
+                DECODE_TOOL => self.open_tool(Drawer::Decode),
+                DECODE_GPU | DECODE_CPU => self.choose_decode(id == DECODE_GPU),
+                DECODE_OVERLAY => self.toggle_decode_overlay(),
+                CAPTIONS_WINDOW => self.open_tool(Drawer::Captions),
+                CAPTIONS_RESET => self.apply_captions(core::Captions::default()),
+                CAPTION_COLOR_CHOICE if self.drawer == Drawer::Captions => self.popup(id),
+                _ if self.drawer == Drawer::Captions
+                    && (CAPTION_COLOR..CAPTION_COLOR + crate::caption_style::Color::ALL.len())
+                        .contains(&id) =>
+                {
+                    let mut chosen = self.settings.captions;
+                    chosen.color = crate::caption_style::Color::ALL[id - CAPTION_COLOR];
+                    self.apply_captions(chosen);
+                }
                 FRAME_WINDOW | FRAME_FROM_PICTURE => self.open_tool(Drawer::Framing),
                 SOUND_RESET => self.reset_sound(),
                 SOUND_MUTE => self.action(VOL),
+                SOUND_RECONNECT if self.can_reconnect_audio() => {
+                    let tag = self.source_generation;
+                    self.audio_reconnect = Some(tag);
+                    self.engine.send(Command::ReconnectAudio(tag));
+                    self.layout_tool();
+                }
+                ASPECT_ORIGINAL => self.set_aspect(presentation::Shape::Original),
+                ASPECT_CLASSIC => self.set_aspect(presentation::Shape::Classic),
+                ASPECT_WIDE => self.set_aspect(presentation::Shape::Wide),
+                ASPECT_SCOPE => self.set_aspect(presentation::Shape::Scope),
+                ASPECT_SQUARE => self.set_aspect(presentation::Shape::Square),
                 FRAME_ORIGINAL => self.set_shape(presentation::Shape::Original),
                 FRAME_CLASSIC => self.set_shape(presentation::Shape::Classic),
                 FRAME_WIDE => self.set_shape(presentation::Shape::Wide),
@@ -662,7 +1040,13 @@ impl App {
                 }),
                 OPEN_STREAM => self.open_tool(Drawer::Network),
                 CONNECT_STREAM if self.drawer == Drawer::Network => self.connect_stream(false),
-                RETRY_STREAM => self.connect_stream(true),
+                RETRY_MEDIA if self.welcome_retry() => {
+                    if self.stream.is_some() {
+                        self.connect_stream(true);
+                    } else if let Some(index) = self.queue.current {
+                        self.open_at(index, false);
+                    }
+                }
                 STOP_STREAM => self.stop_stream(),
                 REJOIN_LIVE => self.rejoin_live(),
                 CHECK_UPDATES => self.open_tool(Drawer::Updates),
@@ -730,7 +1114,47 @@ impl App {
                 }
                 SUB | SPEED | AUDIO | MORE | RECENT | CHAPTERS | DUAL_MENU | TIMELINE_MENU
                 | MEDIA_MENU | PLAYBACK_MENU | REVIEW_MENU | QUEUE_ORDER_MENU | CAPTION_TUNING
-                | AUDIO_SYNC_MENU => self.popup(id),
+                | AUDIO_SYNC_MENU | BOOKMARKS_MENU | SCENE_MENU | ASPECT_MENU => self.popup(id),
+                BOOKMARK_ADD => self.bookmark_now(self.state.position),
+                SCENE_EDITOR => self.scene_begin(),
+                INTRO_MARK => {
+                    self.set_intro_draft(None);
+                }
+                INTRO_FIND => self.find_intro(),
+                INTRO_CANCEL => self.cancel_intro_scan(true),
+                INTRO_REVIEW => self.review_intro_guess(),
+                SCENE_NEW if self.drawer == Drawer::Scenes => {
+                    self.scene_draft(None);
+                    SetFocus(self.ctrl(SCENE_LABEL));
+                }
+                SCENE_TYPE if self.drawer == Drawer::Scenes => self.popup(id),
+                SCENE_KIND_WARNING => self.scene_choose_kind(crate::viewing::Kind::Warning),
+                SCENE_KIND_INTRO => self.scene_choose_kind(crate::viewing::Kind::Intro),
+                SCENE_KIND_ACTION => self.scene_choose_kind(crate::viewing::Kind::Action),
+                SCENE_START_NOW => self.scene_now(SCENE_FROM),
+                SCENE_END_NOW => self.scene_now(SCENE_UNTIL),
+                SCENE_SAVE_MARKER => self.scene_save(false),
+                SCENE_REMOVE_MARKER => self.scene_save(true),
+                SCENE_EXPORT_BUTTON => self.scene_export(),
+                SCENE_IMPORT | SCENE_IMPORT_BUTTON if self.local_viewing() => {
+                    PostMessageW(self.hwnd, PICK, SCENE_IMPORT, 0);
+                }
+                SCENE_UNLOAD => self.unload_scene_ranges(),
+                SCENE_OFF => self.set_warning(crate::viewing::Warnings::Off),
+                SCENE_ASK => self.set_warning(crate::viewing::Warnings::Ask),
+                SCENE_AUTO => self.set_warning(crate::viewing::Warnings::Skip),
+                SCENE_SKIP | SCENE_CONTINUE => self.select_scene_cue(id == SCENE_SKIP),
+                _ if (BOOKMARK_JUMP..BOOKMARK_JUMP + crate::viewing::MAX_BOOKMARKS)
+                    .contains(&id) =>
+                {
+                    self.bookmark_go(id - BOOKMARK_JUMP, false)
+                }
+                _ if (BOOKMARK_REMOVE..BOOKMARK_REMOVE + crate::viewing::MAX_BOOKMARKS)
+                    .contains(&id) =>
+                {
+                    self.bookmark_go(id - BOOKMARK_REMOVE, true)
+                }
+                PIN_WINDOW => self.toggle_window_pin(),
                 PREFERENCES => self.toggle(Drawer::Preferences),
                 PREF_COMPACT | PREF_DARK | PREF_NEXT | PREF_HW | PREF_HISTORY | PREF_CLEAR
                 | PREF_RESUME => self.preference(id),
@@ -769,6 +1193,9 @@ impl App {
                 PLAY if self.loading || (!self.loaded && self.job.is_some()) => {}
                 PLAY if !self.loaded => self.action(OPEN),
                 PLAY => {
+                    if self.state.paused {
+                        self.hdr_transport_changed();
+                    }
                     if self.compare.is_some() {
                         self.toggle_pair();
                     } else if self.state.eof {
@@ -779,6 +1206,7 @@ impl App {
                     }
                 }
                 FORWARD | BACK if self.loaded && self.info.width > 0 => {
+                    self.hdr_transport_changed();
                     if !self.state.paused || self.pair_playing() {
                         self.pause_for_review();
                     }
@@ -816,8 +1244,20 @@ impl App {
                 UP | DOWN | REMOVE => {
                     if let Some(i) = self.queue.selected(self.selected(LIST)) {
                         if id == REMOVE {
-                            if self.queue.remove(i) {
-                                self.refresh_queue(self.queue.current);
+                            let failed = self.can_remove_failed_queue_item(i);
+                            let removed = if failed {
+                                self.queue.remove_failed(i)
+                            } else {
+                                self.queue.remove(i)
+                            };
+                            if removed {
+                                if failed {
+                                    self.fail = None;
+                                    SetWindowTextW(self.hwnd, w!("Fio Player"));
+                                }
+                                self.refresh_queue(self.queue.current.or_else(|| {
+                                    i.checked_sub(1).filter(|&n| n < self.queue.files.len())
+                                }));
                                 self.layout();
                             } else {
                                 self.notify(
@@ -1004,6 +1444,14 @@ impl App {
                 MARK_B => self.timeline_loop_end(self.state.position),
                 REMOVE_LOOP => self.timeline_clear_loop(),
                 TL_RESET => self.timeline_reset(),
+                TOGGLE_CAPTIONS if self.info.subs.iter().any(|t| t.selected || t.secondary) => {
+                    self.set_captions_hidden(!self.captions_hidden);
+                    self.notify(if self.captions_hidden {
+                        "Subtitles hidden. Press H to show."
+                    } else {
+                        "Subtitles shown."
+                    });
+                }
                 SUB_OFF => {
                     self.set("secondary-sid", "no");
                     self.set("sid", "no");
@@ -1011,7 +1459,7 @@ impl App {
                 DUAL_OFF => self.set("secondary-sid", "no"),
                 CAPTION_DELAY_RESET => self.set("sub-delay", "0"),
                 TOP_DELAY_RESET => self.set("secondary-sub-delay", "0"),
-                CAPTION_SIZE_RESET => self.set("sub-scale", "1"),
+                CAPTION_SIZE_RESET => self.adjust_caption(CAPTION_SIZE, 100),
                 DUAL_EARLY | DUAL_LATE => self.cmd(&[
                     "add",
                     "secondary-sub-delay",
@@ -1021,6 +1469,7 @@ impl App {
                     let t = &self.info.subs[id - DUAL_TRACK];
                     if !t.selected && t.text_subtitle {
                         self.set("secondary-sid", &t.id.to_string());
+                        self.set_captions_hidden(false);
                     }
                 }
                 DELAY_UP | DELAY_DOWN => self.cmd(&[
@@ -1028,11 +1477,14 @@ impl App {
                     "sub-delay",
                     if id == DELAY_UP { "0.1" } else { "-0.1" },
                 ]),
-                SCALE_UP | SCALE_DOWN => self.cmd(&[
-                    "add",
-                    "sub-scale",
-                    if id == SCALE_UP { "0.1" } else { "-0.1" },
-                ]),
+                SCALE_UP | SCALE_DOWN => self.adjust_caption(
+                    CAPTION_SIZE,
+                    if id == SCALE_UP {
+                        self.settings.captions.size + 10
+                    } else {
+                        self.settings.captions.size - 10
+                    },
+                ),
                 QUIT => {
                     PostMessageW(self.hwnd, WM_CLOSE, 0, 0);
                 }
@@ -1044,7 +1496,11 @@ impl App {
                     self.set("aid", &self.info.audio_tracks[id - AUD].id.to_string())
                 }
                 _ if (CAP..CAP + self.info.subs.len()).contains(&id) => {
-                    self.set("sid", &self.info.subs[id - CAP].id.to_string())
+                    let track = &self.info.subs[id - CAP];
+                    if !track.secondary {
+                        self.set("sid", &track.id.to_string());
+                        self.set_captions_hidden(false);
+                    }
                 }
                 _ if (FILES..FILES + self.settings.recent.len()).contains(&id) => self.scan(
                     vec![self.settings.recent[id - FILES].path.clone()],
@@ -1057,5 +1513,65 @@ impl App {
                 _ => {}
             }
         }
+    }
+}
+
+fn fullscreen_fit(current: RECT, target: RECT) -> Option<(i32, i32, i32, i32)> {
+    let coords = |r: RECT| (r.left, r.top, r.right, r.bottom);
+    let w = target.right.checked_sub(target.left)?;
+    let h = target.bottom.checked_sub(target.top)?;
+    (w > 0 && h > 0 && coords(current) != coords(target)).then_some((target.left, target.top, w, h))
+}
+
+#[cfg(test)]
+mod fullscreen_geometry_tests {
+    use super::*;
+
+    #[test]
+    fn preserves_signed_monitor_origin_and_corrects_old_surface_size() {
+        let left = RECT {
+            left: -2560,
+            top: 0,
+            right: 0,
+            bottom: 1440,
+        };
+        let right = RECT {
+            left: 0,
+            top: 0,
+            right: 3440,
+            bottom: 1440,
+        };
+        let misplaced = RECT {
+            left: -2550,
+            top: 0,
+            right: 890,
+            bottom: 1440,
+        };
+        assert_eq!(
+            fullscreen_fit(misplaced, left),
+            Some((-2560, 0, 2560, 1440))
+        );
+        assert_eq!(fullscreen_fit(left, right), Some((0, 0, 3440, 1440)));
+        assert_eq!(fullscreen_fit(right, right), None);
+        assert_eq!(fullscreen_fit(right, RECT::default()), None);
+    }
+}
+
+fn zoom_anchor(cursor: i32, origin: i32, span: i32) -> f64 {
+    let span = span.max(1);
+    f64::from(cursor.saturating_sub(origin).clamp(0, span)) / f64::from(span) - 0.5
+}
+
+#[cfg(test)]
+mod zoom_anchor_tests {
+    use super::zoom_anchor;
+
+    #[test]
+    fn letterbox_and_picture_edges_do_not_wrap() {
+        assert_eq!(zoom_anchor(80, 100, 400), -0.5);
+        assert_eq!(zoom_anchor(100, 100, 400), -0.5);
+        assert_eq!(zoom_anchor(300, 100, 400), 0.);
+        assert_eq!(zoom_anchor(500, 100, 400), 0.5);
+        assert_eq!(zoom_anchor(590, 100, 400), 0.5);
     }
 }

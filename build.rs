@@ -1,6 +1,8 @@
 use std::{env, fs, path::PathBuf};
 #[path = "src/art.rs"]
 mod art;
+#[path = "installer/macos/build.rs"]
+mod macos;
 #[path = "src/release_version.rs"]
 mod release_version;
 
@@ -54,6 +56,10 @@ fn main() {
     let parsed = release_version::ReleaseVersion::parse(&version)
         .expect("Fio build version: use stable x.y.z or FIO_NIGHTLY_BUILD=1..255");
     println!("cargo:rustc-env=FIO_BUILD_VERSION={version}");
+    println!("cargo:rerun-if-changed=installer/macos/build.rs");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        macos::configure(parsed.numeric());
+    }
     if std::env::var("CARGO_CFG_TARGET_OS").ok().as_deref() != Some("windows") {
         return;
     }

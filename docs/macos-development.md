@@ -1,0 +1,69 @@
+# Fio on macOS: development build
+
+This is **not a downloadable Mac release**. The Windows binary, Linux package
+and Mac development bundle use the same Cargo package, lockfile and version.
+The GTK desktop shell (historically named `src/linux.rs`), its player controls
+and media rules are shared with Linux. Quartz supplies a native GL context,
+with the same Cairo software fallback. The Mac adapter loads the native
+Homebrew copy of libmpv by an absolute path, not a library from the current
+media directory. No XQuartz or second Rust application is required.
+
+## Local build and smoke test
+
+Use a logged-in Mac desktop, Xcode command-line tools, Rust 1.90 or newer,
+Python 3.9+, Homebrew and a shell running the native architecture. The primary
+target is Apple Silicon in the standard Homebrew prefix. The x86_64 code path
+expects its own native dependencies in /usr/local; it is not a promise of Intel
+runtime support or current prebuilt bottles. This does not produce a universal binary.
+
+From the repository root on a developer Mac:
+
+```sh
+brew install --formula gtk+3 adwaita-icon-theme mpv ffmpeg
+cargo test --all-targets --locked
+cargo clippy --all-targets --locked -- -D warnings
+python3 -m unittest discover -s installer/macos -v
+mkdir -p artifacts/fixtures
+python3 tools/desktop-fixture.py "$PWD/artifacts/fixtures/cfr-b.mp4"
+python3 installer/macos/bundle.py
+```
+
+Use a new path for an existing fixture and pass that path to the bundler with
+`--fixture`. An existing output is not overwritten. The first Cargo build may
+download the locked Rust dependencies. The `FIO_NIGHTLY_BUILD` input follows the
+same Rust parser as Windows. Stable and nightly get distinct bundle identifiers.
+
+The bundle step uses Cargo's executable, generated Retina icon rasters and
+version metadata. It checks library linkage and native architecture, then
+runs the exact staged executable:
+
+- `--version` must match the selected Cargo build.
+- `--probe` must decode and render optical markers 76 and 77 at 3.040 and
+  3.080 seconds with the software renderer. This is an **offscreen** check.
+- `--private --smoke` and forced `--software` must advance a window's draw
+  counter with a generated local clip, active audio and subtitle tracks,
+  and two chapters. Each must also find colored pixels in the synthetic
+  pattern, not just redraw white subtitles on black. This smoke-only
+  readback checks the render target, not a screenshot of the display.
+  The default renderer can fall back; inspect `render` in
+  the receipt before making a GPU claim. The test is deliberately muted.
+
+Successful runs leave a developer .app, its library inventory and a JSON
+receipt in `artifacts/Fio-<version>-macOS-<arch>-development/`. The app still
+needs the local Homebrew libraries and is **not** a portable package.
+
+## What remains before a download
+
+The optional, owner-dispatched Mac smoke workflow runs the same tests on a
+native Apple Silicon runner and reports synthetic evidence in its job summary.
+It neither signs nor uploads the app and cannot publish a release. A cross-target
+Rust check alone does not test the dynamic loader, graphics or audio.
+
+Test a clean Mac with a native GUI: open from Finder, use File Open and drag/drop,
+confirm visible video and subtitles at 1x and Retina scale, audible sync, seek,
+caption and chapter controls, queue changes, bookmarks, privacy, fullscreen and
+Command-Q. Test hardware decode and external displays separately. Complete the
+runtime redistribution, source and notice checks, provide a self-contained package
+or a declared package-manager distribution, verify signing and notarization for
+the intended channel, then retest the actual download. Do not imply parity with
+Windows-only facilities such as Frame Lab or the Windows installer updater.

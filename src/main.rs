@@ -1,20 +1,28 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod linux;
-#[cfg(target_os = "linux")]
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn main() {
     if let Err(reason) = linux::run() {
         eprintln!("{reason}");
         std::process::exit(1);
     }
 }
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn main() {
     eprintln!("Fio is not available on this platform yet.");
     std::process::exit(1);
 }
 #[cfg(windows)]
 mod art;
+#[cfg(windows)]
+mod audio_output;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod caption_style;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod chapter_meta;
 #[cfg(windows)]
 mod chrome;
 #[cfg(windows)]
@@ -23,12 +31,20 @@ mod core;
 mod dialog;
 #[cfg(windows)]
 mod engine;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(windows)]
+mod episode_folder;
+#[cfg(windows)]
+mod intro_match;
+#[cfg(windows)]
+mod intro_pcm;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod media;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod mpv;
 #[cfg(windows)]
 mod picture;
+#[cfg(windows)]
+mod playback_stats;
 #[cfg(windows)]
 mod proof;
 #[cfg(windows)]
@@ -36,13 +52,19 @@ mod release_version;
 #[cfg(windows)]
 mod render;
 #[cfg(windows)]
+mod scopes;
+#[cfg(windows)]
 mod seek_index;
 #[cfg(windows)]
 mod shell;
 #[cfg(windows)]
+mod source_pq;
+#[cfg(windows)]
 mod startup;
 #[cfg(windows)]
 mod update;
+#[cfg(windows)]
+mod viewing;
 #[cfg(windows)]
 mod workspace;
 #[cfg(windows)]

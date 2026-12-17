@@ -246,6 +246,16 @@ impl App {
                 "Chapters  >\tCtrl+J",
                 !self.info.chapters.is_empty(),
             ),
+            row(
+                BOOKMARK_ADD,
+                "Bookmark this time",
+                self.local_viewing() && !self.private,
+            ),
+            row(
+                BOOKMARKS_MENU,
+                "Saved bookmarks  ›",
+                self.local_viewing() && !self.private,
+            ),
             sep(),
             row(
                 TL_ZOOM_IN,
@@ -289,6 +299,7 @@ impl App {
         self.hud_reveal(false);
         match id {
             TL_GO => self.seek(t),
+            BOOKMARK_ADD => self.bookmark_now(t),
             TL_MARK_START => self.timeline_loop_start(t),
             TL_MARK_END => self.timeline_loop_end(t),
             TL_PLAY_LOOP if self.compare.is_none() => {
@@ -403,6 +414,11 @@ impl App {
         for (sec, _) in &self.info.chapters {
             if let Some(at) = shown(*sec) {
                 p.fill(at, y - 5, 2, 7, 0x8597ab);
+            }
+        }
+        for b in self.bookmarks() {
+            if let Some(at) = shown(b.at()) {
+                p.fill(at - 1, y - 10, 3, 5, ACCENT);
             }
         }
         for note in self.journal.get(self.queue.playing()) {

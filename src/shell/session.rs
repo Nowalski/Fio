@@ -19,6 +19,10 @@ impl App {
             && let Some(path) = path.to_str()
         {
             self.cmd(&[if audio { "audio-add" } else { "sub-add" }, path, "select"]);
+            if !audio {
+                // Explicitly loading a subtitle should make the new track visible.
+                self.set_captions_hidden(false);
+            }
         } else {
             self.notify(if audio {
                 "Choose an existing local audio file."
@@ -45,6 +49,13 @@ impl App {
         }
         if self.dead {
             self.notify("Playback engine unavailable. Restart Fio.");
+            return;
+        }
+        if append && self.job.is_some() {
+            self.notify("Fio is still scanning. Add more files after the scan finishes.");
+            return;
+        }
+        if !append && !self.scene_can_replace_draft() {
             return;
         }
         if !append && (self.job.is_some() || self.loading || self.loaded) {
@@ -113,6 +124,9 @@ impl App {
             });
             return;
         } else {
+            if !self.scene_can_replace_draft() {
+                return;
+            }
             self.remember();
             unsafe {
                 SetWindowTextW(self.ctrl(SEARCH), w!(""));
@@ -128,6 +142,22 @@ impl App {
         }
         if bad > 0 {
             self.notify(format!("Skipped {bad} unavailable or unsupported items"));
+        }
+    }
+    pub(super) fn can_remove_failed_queue_item(&self, i: usize) -> bool {
+        self.fail.is_some()
+            && !self.loaded
+            && !self.loading
+            && self.stream.is_none()
+            && self.queue.current == Some(i)
+    }
+    pub(super) fn queue_enter(&mut self) {
+        if let Some(i) = self
+            .queue
+            .selected(self.selected(LIST))
+            .or_else(|| self.queue.filtered.first().copied())
+        {
+            self.open_at(i, false);
         }
     }
     pub(super) fn refresh_queue(&self, select: Option<usize>) {
@@ -163,8 +193,12 @@ impl App {
     pub(super) fn remember(&mut self) {
         if let Some(path) = self.queue.playing() {
             if self.loaded && !self.skip_current_history {
-                self.settings
-                    .remember(path, self.state.position, self.state.duration);
+                self.settings.remember_loaded(
+                    path,
+                    self.state.position,
+                    self.state.duration,
+                    self.source_identity,
+                );
             }
             let edit = self.ctrl(ENTRY);
             if !edit.is_null() {
@@ -188,6 +222,14 @@ impl App {
             self.open_with_resume(step.index, false, !step.wrapped, Some(step));
         }
     }
+    pub(super) fn open_lab_primary(&mut self, path: PathBuf) {
+        self.initial_b = None;
+        self.queue.add(vec![path.clone()]);
+        if let Some(i) = self.queue.files.iter().position(|file| file == &path) {
+            // Pairs always start together, not at a stale resume bookmark.
+            self.open_with_resume(i, true, false, None);
+        }
+    }
     fn open_with_resume(
         &mut self,
         i: usize,
@@ -195,7 +237,11 @@ impl App {
         resume: bool,
         step: Option<workspace::QueueStep>,
     ) {
-        if i >= self.queue.files.len() || self.dead || self.closing {
+        if i >= self.queue.files.len()
+            || self.dead
+            || self.closing
+            || !self.scene_can_replace_draft()
+        {
             return;
         }
         self.remember();
@@ -237,11 +283,20 @@ impl App {
         self.layout();
     }
     fn reset_playback(&mut self) {
+        self.cancel_intro_scan(false);
+        self.suspend_scopes();
         self.preview_cancel(true);
+        self.hdr_cancel();
         self.source_generation = self.source_generation.wrapping_add(1);
+        self.source_identity = None;
+        self.set_captions_hidden(false);
         self.fail = None;
         self.loading = true;
         self.loaded = false;
+        self.shape = Default::default();
+        self.aspect = Default::default();
+        self.sync_aspect();
+        self.purge_viewing();
         self.drag = None;
         self.hover = None;
         self.time_view = Default::default();
@@ -283,6 +338,9 @@ impl App {
             }
         };
         let Some(stream) = stream else { return };
+        if !self.scene_can_replace_draft() {
+            return;
+        }
         self.job = None;
         self.initial_b = None;
         self.remember();
@@ -344,6 +402,9 @@ impl App {
         self.engine.send(Command::Stop);
         self.reset_playback();
         self.loading = false;
+        if self.full.is_some() {
+            self.fullscreen();
+        }
         self.sync_mode();
         unsafe {
             SetWindowTextW(self.hwnd, w!("Fio Player"));
@@ -363,6 +424,7 @@ impl App {
             self.notify("Choose a video for B.");
             return;
         }
+        self.cancel_intro_scan(false);
         self.preview_cancel(true);
         self.set("pause", "yes");
         let (w, _, h) = self.view();
@@ -372,7 +434,7 @@ impl App {
             (w.max(4) as u32 / 2, h.max(1) as _),
             self.owned,
             true,
-            self.hardware,
+            self.effective_hwdec(),
             0.,
         );
         self.compare = Some(Comparison {
@@ -393,6 +455,7 @@ impl App {
             audio_selected: false,
         });
         self.sync_picture();
+        self.sync_aspect();
         self.layout();
         if self
             .demo
@@ -412,6 +475,7 @@ impl App {
             b.engine.send(Command::Quit);
             self.retiring = Some(b.engine);
             self.sync_picture();
+            self.sync_aspect();
             self.layout();
         }
     }
@@ -473,13 +537,18 @@ impl App {
                     error = Some("Comparison ended".into());
                     exited = true;
                 }
-                Notice::Shot(_) | Notice::PictureRejected(_) => {}
+                Notice::Shot(_)
+                | Notice::PictureRejected(_)
+                | Notice::LiveDecode(..)
+                | Notice::DecodeMode(..)
+                | Notice::AudioReconnected(..) => {}
             }
         }
         if let Some(e) = error {
             if exited {
                 self.compare = None;
                 self.sync_picture();
+                self.sync_aspect();
                 self.layout();
             } else {
                 self.end_compare();
@@ -498,6 +567,7 @@ impl App {
             && !self.info.still
             && self.queue_finish.observe(s.eof, s.paused, s.seeking);
         let change_volume = self.state.volume != s.volume || self.state.muted != s.muted;
+        let reconnect_available = self.state.seeking != s.seeking || self.state.eof != s.eof;
         let transport_changed = change_volume
             || self.state.paused != s.paused
             || self.state.eof != s.eof
@@ -512,7 +582,7 @@ impl App {
                     && !self.state.eof
                     && self.state.network.is_some_and(|n| !n.buffering),
             );
-        if change_volume && self.drawer == Drawer::Sound {
+        if (change_volume || reconnect_available) && self.drawer == Drawer::Sound {
             self.layout_tool();
         }
         if end
@@ -523,6 +593,10 @@ impl App {
         {
             self.move_queue(1);
             return;
+        }
+        self.update_scene_cue();
+        if self.decode.overlay {
+            self.sync_decode_view();
         }
         if self.moving {
             return;
@@ -549,9 +623,12 @@ impl App {
             match n {
                 Notice::Ready(_) => {
                     self.ready = true;
+                    if self.settings.captions != core::Captions::default() {
+                        self.send_captions();
+                    }
                     self.layout();
                 }
-                Notice::Loaded(generation, source) => {
+                Notice::Loaded(generation, source, identity) => {
                     if generation != self.source_generation {
                         continue;
                     }
@@ -570,6 +647,7 @@ impl App {
                         }
                         _ => continue,
                     }
+                    self.source_identity = identity;
                     self.loaded = true;
                     self.fail = None;
                     // Keep the warming video host mounted until its first
@@ -587,7 +665,7 @@ impl App {
                         self.rejoin_pause = None;
                         self.info = *info;
                         self.sync_picture();
-                        if self.drawer == Drawer::Picture {
+                        if matches!(self.drawer, Drawer::Picture | Drawer::Sound) {
                             self.layout_tool();
                         }
                         self.sync_mode();
@@ -629,6 +707,19 @@ impl App {
                         }
                     }
                 }
+                Notice::LiveDecode(tag, samples) => self.receive_decode(tag, samples),
+                Notice::DecodeMode(tag, hardware, ok) => self.decode_mode_result(tag, hardware, ok),
+                Notice::AudioReconnected(tag, result) => {
+                    if self.audio_reconnect == Some(tag) {
+                        self.audio_reconnect = None;
+                    }
+                    if tag == self.source_generation && self.loaded {
+                        self.notify(result.message());
+                        if self.drawer == Drawer::Sound {
+                            self.layout_tool();
+                        }
+                    }
+                }
                 Notice::PictureRejected(problem) => {
                     self.picture = Default::default();
                     self.picture_sent = Default::default();
@@ -643,8 +734,13 @@ impl App {
                     self.notify(format!("Saved to Fio Exports  ·  {}", title(&dest)))
                 }
                 Notice::OpenFailed(generation, _) if generation != self.source_generation => {}
-                Notice::Problem(e) | Notice::OpenFailed(_, e) => {
-                    if self.loading || e.starts_with("Could not play") || !self.ready {
+                notice @ (Notice::Problem(_) | Notice::OpenFailed(_, _)) => {
+                    let open_failed = matches!(notice, Notice::OpenFailed(_, _));
+                    let e = match notice {
+                        Notice::Problem(e) | Notice::OpenFailed(_, e) => e,
+                        _ => unreachable!(),
+                    };
+                    if self.loading || open_failed || !self.ready {
                         self.initial_b = None;
                         self.fail = Some(if self.stream.is_some() {
                             "Stream unavailable. Check the address and connection, then try again."
@@ -677,6 +773,7 @@ impl App {
             }
         }
         self.read_b();
+        self.finish_lab_split();
         self.sync_windows_transport();
         if self.closing && self.dead && self.retiring.is_none() {
             unsafe {
@@ -690,6 +787,7 @@ impl App {
             return;
         }
         self.closing = true;
+        self.cancel_intro_scan(false);
         if let Some(progress) = &self.update_progress {
             progress
                 .cancelled

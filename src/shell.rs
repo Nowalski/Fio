@@ -26,7 +26,10 @@ use windows_sys::{
     core::w,
 };
 mod actions;
+mod decode;
 mod hud;
+mod intro_scan;
+mod lab_drop;
 mod layout;
 mod legal;
 mod mini;
@@ -34,12 +37,16 @@ mod pair;
 mod picture_ui;
 mod platform;
 mod popup;
+mod pq_ui;
 mod presentation;
 mod preview;
 mod review_close;
+mod scopes_ui;
 mod session;
 mod timeline;
 mod tool;
+mod viewing_ui;
+mod windows_pin;
 mod windows_transport;
 pub use platform::run;
 thread_local! {static APP:RefCell<Option<App>>=const{RefCell::new(None)};}
@@ -66,6 +73,10 @@ enum Drawer {
     Picture,
     Sound,
     Framing,
+    Captions,
+    Scenes,
+    Scopes,
+    Decode,
 }
 #[derive(Copy, Clone)]
 enum Drag {
@@ -195,6 +206,38 @@ const QUEUE_ORDER_MENU: usize = 375;
 const CAPTION_TUNING: usize = 376;
 const AUDIO_SYNC_MENU: usize = 377;
 const PREVIEW_TOGGLE: usize = 378;
+const ASPECT_MENU: usize = 379;
+const ASPECT_ORIGINAL: usize = 380;
+const ASPECT_CLASSIC: usize = 381;
+const ASPECT_WIDE: usize = 382;
+const ASPECT_SCOPE: usize = 383;
+const ASPECT_SQUARE: usize = 384;
+const CAPTIONS_WINDOW: usize = 385;
+const BOOKMARKS_MENU: usize = 386;
+const BOOKMARK_ADD: usize = 387;
+const BOOKMARK_REMOVE_MENU: usize = 388;
+const SCENE_MENU: usize = 389;
+const SCENE_IMPORT: usize = 390;
+const SCENE_UNLOAD: usize = 391;
+const SCENE_OFF: usize = 392;
+const SCENE_ASK: usize = 393;
+const SCENE_AUTO: usize = 394;
+const SCENE_EDITOR: usize = 395;
+const SCENE_KIND_WARNING: usize = 396;
+const SCENE_KIND_INTRO: usize = 397;
+const SCENE_KIND_ACTION: usize = 398;
+const SCOPES_WINDOW: usize = 399;
+const CAPTION_COLOR: usize = 400;
+const INTRO_MARK: usize = 420;
+const INTRO_FIND: usize = 421;
+const INTRO_CANCEL: usize = 422;
+const INTRO_REVIEW: usize = 423;
+const PIN_WINDOW: usize = 424;
+const TBM_GETPOS: u32 = WM_USER;
+const DECODE_TOOL: usize = 418;
+const TOGGLE_CAPTIONS: usize = 419;
+const BOOKMARK_JUMP: usize = 1900;
+const BOOKMARK_REMOVE: usize = 1950;
 
 const ETIP: usize = 1;
 const TIMER_CLOSE: usize = 2;
@@ -202,7 +245,7 @@ const TIMER_HUD: usize = 3;
 const TIMER_NATIVE_TRANSPORT: usize = 4;
 enum UpdateReply {
     Checked(Result<crate::update::Check, &'static str>),
-    Downloaded(Result<crate::update::install::Installer, &'static str>),
+    Downloaded(Result<Box<crate::update::install::Installer>, &'static str>),
 }
 #[derive(Default)]
 struct UpdateProgress {
@@ -221,10 +264,19 @@ struct App {
     drawer: Drawer,
     boost_warned: bool,
     shape: presentation::Shape,
+    aspect: presentation::Shape,
+    captions_hidden: bool,
+    aspect_sent: presentation::Shape,
+    viewing: viewing_ui::Viewing,
+    scopes: scopes_ui::Scopes,
+    decode: decode::View,
+    hdr: pq_ui::HdrView,
+    intro_scan: intro_scan::IntroScan,
     picture: crate::picture::Recipe,
     picture_sent: crate::picture::Recipe,
     picture_problem: Option<&'static str>,
     full: Option<WINDOWPLACEMENT>,
+    pin_window: bool,
     hud: hud::Hud,
     mini: bool,
     expanded_size: Option<(i32, i32)>,
@@ -240,6 +292,7 @@ struct App {
     closing: bool,
     dead: bool,
     hardware: bool,
+    audio_reconnect: Option<u64>,
     private: bool,
     owned: bool,
     settings: Settings,
@@ -249,6 +302,7 @@ struct App {
     live_clock: timeline::LiveClock,
     rejoin_pause: Option<bool>,
     source_generation: u64,
+    source_identity: Option<core::Identity>,
     native_transport: windows_transport::WindowsTransport,
     taskbar_created: u32,
     update_task: Option<Receiver<UpdateReply>>,
@@ -260,6 +314,7 @@ struct App {
     pending_update_install: bool,
     journal: Journal,
     initial_b: Option<PathBuf>,
+    lab_drop: lab_drop::State,
     demo: Option<[PathBuf; 2]>,
     job: Option<Job>,
     compare: Option<Comparison>,
@@ -339,9 +394,8 @@ impl App {
             let result = if let (Some(offer), Some(status)) = (offer, status) {
                 use std::sync::atomic::Ordering::Relaxed;
                 let mut last_notice = Instant::now();
-                UpdateReply::Downloaded(crate::update::install::download(
-                    offer,
-                    |received, total| {
+                UpdateReply::Downloaded(
+                    crate::update::install::download(offer, |received, total| {
                         if status.cancelled.load(Relaxed) {
                             return Err(std::io::ErrorKind::Interrupted.into());
                         }
@@ -356,8 +410,9 @@ impl App {
                             }
                         }
                         Ok(())
-                    },
-                ))
+                    })
+                    .map(Box::new),
+                )
             } else {
                 UpdateReply::Checked(crate::update::check(channel))
             };

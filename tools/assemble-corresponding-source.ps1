@@ -1,9 +1,17 @@
 # Generates an archive of the app and exact already obtained source inputs.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$RuntimeRoot,[string]$Version='0.1.5')
+param([Parameter(Mandatory=$true)][string]$RuntimeRoot,[string]$Version,[string]$OutputRoot = "dist")
 $ErrorActionPreference='Stop'
-if($Version -notmatch '^\d+\.\d+\.\d+$'){throw 'Unexpected version'}
+$lockedVersion = & (Join-Path $PSScriptRoot 'release-version.ps1')
+if($Version -and $Version -cne $lockedVersion){throw 'Requested source archive version differs from Cargo.toml.'}
+$Version = $lockedVersion
 $runtime=(Resolve-Path -LiteralPath $RuntimeRoot).Path
+$config=Join-Path $runtime 'config'
+$manifest=Get-Content -LiteralPath (Join-Path $config 'runtime-imports.json') -Raw | ConvertFrom-Json -AsHashtable
+if($manifest.schema -cne 'fio-controlled-win64-runtime-v1'){throw 'Expected the audited Windows runtime receipt.'}
+. (Join-Path $PSScriptRoot 'validate-runtime-jpegxl.ps1')
+. (Join-Path $PSScriptRoot 'rust-toolchain-notices.ps1')
+$jxl=Get-FioJpegXlBuildRecord -Config $config -Manifest $manifest
 $tree=git rev-parse HEAD
 if($LASTEXITCODE -or (git status --porcelain --untracked-files=normal)){throw 'Launch source must be committed and clean'}
 $work=New-Item -ItemType Directory -Force -Path ('artifacts\source-'+[guid]::NewGuid().ToString('N').Substring(0,8))
@@ -34,11 +42,15 @@ foreach($unit in (Get-Content -LiteralPath 'runtime\win64\sources.json' -Raw | C
 Copy-Item -LiteralPath (Join-Path $runtime 'compiler-sources') -Destination (Join-Path $top.FullName 'compiler-source-packages') -Recurse
 Copy-Item -LiteralPath (Join-Path $runtime 'compiler-notices') -Destination (Join-Path $top.FullName 'compiler-package-notices') -Recurse
 $record=New-Item -ItemType Directory -Path (Join-Path $top.FullName 'build-record')
-$config=Join-Path $runtime 'config'
 foreach($n in @('config.h','config_components.h','config.mak','config.log','container-packages.txt',
     'windows-compiler.txt','cross.ini','ffmpeg-pgp.txt','runtime-imports.json','THIRD-PARTY-LICENSES.txt')){
     Copy-Item -LiteralPath (Join-Path $config $n) -Destination (Join-Path $record.FullName $n)
 }
+$rustNotices=Get-FioRustNotices
+foreach($n in $rustNotices.Keys){
+    Copy-Item -LiteralPath $rustNotices[$n] -Destination (Join-Path $record.FullName $n)
+}
+if ($jxl) { Copy-Item -LiteralPath $jxl -Destination $record.FullName }
 $original=Join-Path $config 'source-lock-as-built.json'
 if(Test-Path -LiteralPath $original -PathType Leaf){
     Copy-Item -LiteralPath $original -Destination (Join-Path $record.FullName 'source-lock-as-built.json')
@@ -57,7 +69,8 @@ Set-Content -LiteralPath (Join-Path $top.FullName 'FIO-COMMIT.txt') -Value $tree
 ) | Set-Content -LiteralPath (Join-Path $record.FullName 'application-toolchain.txt') -Encoding utf8NoBOM
 "Start in app/docs/runtime-build.md. app is the exact release source and offline Cargo closure. The archive also contains all pinned runtime sources, compiler-runtime sources, build records, and notices." |
     Set-Content -LiteralPath (Join-Path $top.FullName 'README.txt') -Encoding utf8NoBOM
-$out=Join-Path (Resolve-Path -LiteralPath 'dist').Path "Fio-$Version-Corresponding-Source.zip"
+$dist=New-Item -ItemType Directory -Path $OutputRoot -Force
+$out=Join-Path $dist.FullName "Fio-$Version-Corresponding-Source.zip"
 if(Test-Path -LiteralPath $out){throw 'Source ZIP already exists'}
 tar -a -cf $out -C $work.FullName $top.Name
 if($LASTEXITCODE){throw 'Complete corresponding-source ZIP generation failed'}

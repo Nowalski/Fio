@@ -8,6 +8,8 @@ import re
 import shutil
 import subprocess as sp
 
+from jpegxl_record import RECORD, from_build
+
 PREFIX = Path("/work/prefix/bin")
 SRC = Path("/work/src")
 CACHE = Path("/delivery/.downloads")
@@ -33,6 +35,8 @@ PATTERNS={
     "harfbuzz": r"libharfbuzz(?:-\d+)?\.dll",
     "ass": r"libass(?:-\d+)?\.dll",
     "lcms": r"liblcms2(?:-\d+)?\.dll",
+    "jpegxl": r"(?:lib)?jxl(?:_(?:cms|threads))?(?:-\d+(?:\.\d+)*)?\.dll",
+    "brotli": r"(?:lib)?brotli(?:common|dec|enc)(?:-\d+(?:\.\d+)*)?\.dll",
     "mingw-w64": r"libwinpthread-\d+\.dll",
     "gcc": r"lib(?:gcc_s_seh|stdc\+\+|ssp)-\d+\.dll",
 }
@@ -51,6 +55,10 @@ LICENSES={
     "harfbuzz": ["COPYING"],
     "ass": ["COPYING"],
     "lcms": ["LICENSE"],
+    "jpegxl": ["LICENSE", "PATENTS"],
+    "brotli": ["LICENSE"],
+    "highway": ["LICENSE"],
+    "skcms": ["LICENSE"],
 }
 def digest(path):
     with path.open("rb") as f:
@@ -102,7 +110,23 @@ while todo:
 
 notices = Path("/delivery/config/runtime-license-text")
 notices.mkdir(exist_ok=True)
-for key in sorted({r["source"] for r in seen.values()} | {"vulkan-headers"}):
+config = Path("/delivery/config/config.h")
+uses_jxl = "#define CONFIG_LIBJXL 1" in config.read_text(encoding="utf-8").splitlines()
+bundled_source = {"vulkan-headers"}
+jxl_record_digest = None
+if uses_jxl:
+    if not any(x["source"] == "jpegxl" for x in seen.values()):
+        raise ValueError("JPEG XL requested but its linked library is absent from the PE closure")
+    # Highway and skcms are built into libjxl. Brotli can be static or
+    # dynamic depending on the platform; attribute it either way.
+    bundled_source |= {"jpegxl", "brotli", "highway", "skcms"}
+    record = config.parent / RECORD
+    record.write_text(
+        json.dumps(from_build(Path("/work/build/jpegxl")), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8", newline="\n",
+    )
+    jxl_record_digest = digest(record)
+for key in sorted({r["source"] for r in seen.values()} | bundled_source):
     if key in {"gcc","mingw-w64"}:
         # Packaging must independently provide the exact source archive
         # and distribution notices of any compiler/runtime DLL.
@@ -118,8 +142,12 @@ for key in sorted({r["source"] for r in seen.values()} | {"vulkan-headers"}):
         shutil.copyfile(path,out)
 
 report={"schema":"fio-controlled-win64-runtime-v1","files":seen,
-    "ffmpeg_config_sha256":digest(Path("/delivery/config/config.h")),
+    "ffmpeg_config_sha256":digest(config),
+    "jpegxl_still_decoder": uses_jxl,
+    "extra_source_and_notices": sorted(bundled_source),
     "system_imports":sorted({i for v in seen.values() for i in v["imports"] if system(i)}),
     "source_lock_sha256":digest(Path("/recipe/sources.json"))}
+if jxl_record_digest:
+    report["jpegxl_config_sha256"] = jxl_record_digest
 (Path("/delivery/config/runtime-imports.json")).write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
 print("Runtime import closure confirmed; review notices, exact source, and test on Windows.",flush=True)

@@ -1,0 +1,474 @@
+{
+  "architecture": "arm64",
+  "components": [
+    {
+      "archive": "adwaita-icon-theme-51.0.tar.xz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/adwaita-icon-theme.json",
+      "meson_options": {},
+      "name": "adwaita-icon-theme",
+      "notice_candidates": [
+        "COPYING",
+        "COPYING_CCBYSA3",
+        "COPYING_LGPL"
+      ],
+      "role": "profile-choice",
+      "sha256": "ba561cf3c96305a47179fa5605856ad695c9238ea07f7093aebd9ba80c4e323b",
+      "url": "https://download.gnome.org/sources/adwaita-icon-theme/51/adwaita-icon-theme-51.0.tar.xz",
+      "version": "51.0"
+    },
+    {
+      "archive": "libass-0.17.5.tar.gz",
+      "digest_reference": "runtime/win64/sources.json",
+      "meson_options": {
+        "coretext": "enabled",
+        "directwrite": "disabled",
+        "fontconfig": "disabled",
+        "test": "disabled"
+      },
+      "name": "ass",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "core-source",
+      "sha256": "fa286fc9ee1ba3b932703a3df7b8474d01dc8abe29ec69b6fa68781dc4bf7acc",
+      "url": "https://codeload.github.com/libass/libass/tar.gz/refs/tags/0.17.5",
+      "version": "0.17.5"
+    },
+    {
+      "archive": "at-spi2-core-2.62.2.tar.xz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/at-spi2-core.json",
+      "meson_options": {},
+      "name": "at-spi2-core",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "core-source",
+      "sha256": "7ce81820ddf873b8d930177e0790f730f60d22d8e0acee9ba8f75d8202598de3",
+      "url": "https://download.gnome.org/sources/at-spi2-core/2.62/at-spi2-core-2.62.2.tar.xz",
+      "version": "2.62.2"
+    },
+    {
+      "archive": "cairo-1.18.6.tar.xz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/cairo.json",
+      "meson_options": {
+        "fontconfig": "disabled",
+        "freetype": "disabled",
+        "glib": "enabled",
+        "png": "enabled",
+        "quartz": "enabled",
+        "tests": "disabled",
+        "xcb": "disabled",
+        "xlib": "disabled"
+      },
+      "name": "cairo",
+      "notice_candidates": [
+        "COPYING",
+        "COPYING-LGPL-2.1",
+        "COPYING-MPL-1.1"
+      ],
+      "role": "core-source",
+      "sha256": "1c767308174337a74694da0f3ec069c271452163a1ef4540964c50c301f157d4",
+      "url": "https://cairographics.org/releases/cairo-1.18.6.tar.xz",
+      "version": "1.18.6"
+    },
+    {
+      "archive": "dav1d-1.5.5.tar.xz",
+      "digest_reference": "runtime/win64/sources.json",
+      "meson_options": {
+        "enable_tests": "false",
+        "enable_tools": "false"
+      },
+      "name": "dav1d",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "core-source",
+      "sha256": "ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e",
+      "url": "https://download.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz",
+      "version": "1.5.5"
+    },
+    {
+      "archive": "ffmpeg-9.1.tar.xz",
+      "digest_reference": "runtime/win64/sources.json",
+      "meson_options": {},
+      "name": "ffmpeg",
+      "notice_candidates": [
+        "LICENSE.md",
+        "COPYING.GPLv3"
+      ],
+      "role": "core-source",
+      "sha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433",
+      "url": "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
+      "version": "9.1"
+    },
+    {
+      "archive": "fontconfig-2.18.4.tar.gz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/fontconfig.json",
+      "meson_options": {},
+      "name": "fontconfig",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "fallback-source",
+      "sha256": "cecf4125622ed674d5630b6deaeff43e3695afe197bdcc560363a1820d858112",
+      "url": "https://gitlab.freedesktop.org/fontconfig/fontconfig/-/archive/2.18.4/fontconfig-2.18.4.tar.gz",
+      "version": "2.18.4"
+    },
+    {
+      "archive": "freetype-2.14.3.tar.gz",
+      "digest_reference": "runtime/win64/sources.json",
+      "meson_options": {
+        "brotli": "disabled",
+        "bzip2": "disabled",
+        "harfbuzz": "disabled",
+        "tests": "disabled"
+      },
+      "name": "freetype",
+      "notice_candidates": [
+        "LICENSE.TXT",
+        "docs/FTL.TXT"
+      ],
+      "role": "core-source",
+      "sha256": "dc49de6b01a266eef4876a4dd34d9842c475d3e28ff2eff63bd2fb760ab56261",
+      "url": "https://codeload.github.com/freetype/freetype/tar.gz/refs/tags/VER-2-14-3",
+      "version": "2.14.3"
+    },
+    {
+      "archive": "fribidi-1.0.16.tar.xz",
+      "digest_reference": "runtime/win64/sources.json",
+      "meson_options": {},
+      "name": "fribidi",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "core-source",
+      "sha256": "1b1cde5b235d40479e91be2f0e88a309e3214c8ab470ec8a2744d82a5a9ea05c",
+      "url": "https://github.com/fribidi/fribidi/releases/download/v1.0.16/fribidi-1.0.16.tar.xz",
+      "version": "1.0.16"
+    },
+    {
+      "archive": "gdk-pixbuf-2.44.8.tar.xz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/gdk-pixbuf.json",
+      "meson_options": {
+        "builtin_loaders": "png",
+        "glycin": "disabled",
+        "introspection": "disabled",
+        "jpeg": "disabled",
+        "png": "enabled",
+        "relocatable": "true",
+        "tests": "false",
+        "tiff": "disabled"
+      },
+      "name": "gdk-pixbuf",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "core-source",
+      "sha256": "919f529512961a12e81cd4b4b466a48c3933469e7f9a310c6513cd4fb252ba3c",
+      "url": "https://download.gnome.org/sources/gdk-pixbuf/2.44/gdk-pixbuf-2.44.8.tar.xz",
+      "version": "2.44.8"
+    },
+    {
+      "archive": "gettext-1.0.tar.gz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/gettext.json",
+      "meson_options": {},
+      "name": "gettext",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "profile-choice",
+      "sha256": "85d99b79c981a404874c02e0342176cf75c7698e2b51fe41031cf6526d974f1a",
+      "url": "https://ftp.gnu.org/gnu/gettext/gettext-1.0.tar.gz",
+      "version": "1.0"
+    },
+    {
+      "archive": "glib-2.90.2.tar.xz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/glib.json",
+      "meson_options": {
+        "introspection": "disabled",
+        "libmount": "disabled",
+        "nls": "disabled",
+        "selinux": "disabled",
+        "tests": "false"
+      },
+      "name": "glib",
+      "notice_candidates": [
+        "LICENSES/LGPL-2.1-or-later.txt"
+      ],
+      "role": "core-source",
+      "sha256": "edf473b4f5ee70a31d2410622ee605dc4a2c8c46dbc0ec53c9abbaf3960232fd",
+      "url": "https://download.gnome.org/sources/glib/2.90/glib-2.90.2.tar.xz",
+      "version": "2.90.2"
+    },
+    {
+      "archive": "gsettings-desktop-schemas-51.0.tar.xz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/gsettings-desktop-schemas.json",
+      "meson_options": {},
+      "name": "gsettings-desktop-schemas",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "profile-choice",
+      "sha256": "1e2419a5f21d26c324b28ae1c00e29e9175e8b596fff385a04c2172b36652226",
+      "url": "https://download.gnome.org/sources/gsettings-desktop-schemas/51/gsettings-desktop-schemas-51.0.tar.xz",
+      "version": "51.0"
+    },
+    {
+      "archive": "gtk-3.24.52.tar.xz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/gtk%2B3.json",
+      "meson_options": {
+        "broadway_backend": "false",
+        "builtin_immodules": "backend",
+        "demos": "false",
+        "examples": "false",
+        "introspection": "false",
+        "quartz_backend": "true",
+        "tests": "false",
+        "wayland_backend": "false",
+        "win32_backend": "false",
+        "x11_backend": "false"
+      },
+      "name": "gtk+3",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "core-source",
+      "sha256": "80931fa472a77b9a164f6740e3c0b444fac6770054632d35a7ff9d679e5e7b9f",
+      "url": "https://download.gnome.org/sources/gtk/3.24/gtk-3.24.52.tar.xz",
+      "version": "3.24.52"
+    },
+    {
+      "archive": "harfbuzz-14.2.0.tar.xz",
+      "digest_reference": "runtime/win64/sources.json",
+      "meson_options": {
+        "coretext": "enabled",
+        "freetype": "enabled",
+        "introspection": "disabled",
+        "tests": "disabled"
+      },
+      "name": "harfbuzz",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "core-source",
+      "sha256": "94017020f96d025bb66ae91574e4cf334bcad23e8175a8a40565b3721bc2eaff",
+      "url": "https://github.com/harfbuzz/harfbuzz/releases/download/14.2.0/harfbuzz-14.2.0.tar.xz",
+      "version": "14.2.0"
+    },
+    {
+      "archive": "hicolor-icon-theme-0.18.tar.xz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/hicolor-icon-theme.json",
+      "meson_options": {},
+      "name": "hicolor-icon-theme",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "profile-choice",
+      "sha256": "db0e50a80aa3bf64bb45cbca5cf9f75efd9348cf2ac690b907435238c3cf81d7",
+      "url": "https://icon-theme.freedesktop.org/releases/hicolor-icon-theme-0.18.tar.xz",
+      "version": "0.18"
+    },
+    {
+      "archive": "lcms2-2.18.tar.gz",
+      "digest_reference": "runtime/win64/sources.json",
+      "meson_options": {},
+      "name": "lcms",
+      "notice_candidates": [
+        "LICENSE"
+      ],
+      "role": "profile-choice",
+      "sha256": "4f52a4459a93ac02b88e49b04dc0679e52fc92d36d3b722e5a1a44dbe8118236",
+      "url": "https://codeload.github.com/mm2/Little-CMS/tar.gz/refs/tags/lcms2.18",
+      "version": "2.18"
+    },
+    {
+      "archive": "libepoxy-1.5.10.tar.xz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/libepoxy.json",
+      "meson_options": {
+        "docs": "false",
+        "egl": "no",
+        "glx": "no",
+        "tests": "false",
+        "x11": "false"
+      },
+      "name": "libepoxy",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "core-source",
+      "sha256": "072cda4b59dd098bba8c2363a6247299db1fa89411dc221c8b81b8ee8192e623",
+      "url": "https://download.gnome.org/sources/libepoxy/1.5/libepoxy-1.5.10.tar.xz",
+      "version": "1.5.10"
+    },
+    {
+      "archive": "libffi-3.8.3.tar.gz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/libffi.json",
+      "meson_options": {},
+      "name": "libffi",
+      "notice_candidates": [
+        "LICENSE"
+      ],
+      "role": "profile-choice",
+      "sha256": "ec4eced49619165c5a18a66b00a0a501250e74eb1b0e7b6547c8beabf95a98e2",
+      "url": "https://github.com/libffi/libffi/releases/download/v3.8.3/libffi-3.8.3.tar.gz",
+      "version": "3.8.3"
+    },
+    {
+      "archive": "libpng-1.6.59.tar.xz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/libpng.json",
+      "meson_options": {},
+      "name": "libpng",
+      "notice_candidates": [
+        "LICENSE"
+      ],
+      "role": "core-source",
+      "sha256": "d80dd2a38a37f803cb9b6ac7b14bd6e74ddc3b654780a8380bdf93523fdb4389",
+      "url": "https://downloads.sourceforge.net/project/libpng/libpng16/1.6.59/libpng-1.6.59.tar.xz",
+      "version": "1.6.59"
+    },
+    {
+      "archive": "librsvg-2.63.5.tar.xz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/librsvg.json",
+      "meson_options": {},
+      "name": "librsvg",
+      "notice_candidates": [
+        "COPYING.LIB"
+      ],
+      "role": "fallback-source",
+      "sha256": "66c5f04477d5a7b12da2d14fc7d7f4773b43ad3db77746d97d5d4c53c9858b2d",
+      "url": "https://download.gnome.org/sources/librsvg/2.63/librsvg-2.63.5.tar.xz",
+      "version": "2.63.5"
+    },
+    {
+      "archive": "mpv-b0841e8.tar.gz",
+      "digest_reference": "runtime/win64/sources.json",
+      "meson_options": {
+        "build-date": "false",
+        "cocoa": "enabled",
+        "coreaudio": "enabled",
+        "cplayer": "false",
+        "cplugins": "disabled",
+        "gl": "disabled",
+        "gpl": "true",
+        "iconv": "enabled",
+        "javascript": "disabled",
+        "libarchive": "disabled",
+        "libavdevice": "disabled",
+        "libbluray": "disabled",
+        "libcurl": "disabled",
+        "libmpv": "true",
+        "lua": "disabled",
+        "macos-cocoa-cb": "disabled",
+        "macos-media-player": "disabled",
+        "macos-touchbar": "disabled",
+        "plain-gl": "disabled",
+        "swift-build": "disabled",
+        "videotoolbox-gl": "disabled",
+        "videotoolbox-pl": "disabled"
+      },
+      "name": "mpv",
+      "notice_candidates": [
+        "Copyright",
+        "LICENSE.GPL",
+        "LICENSE.LGPL"
+      ],
+      "role": "core-source",
+      "sha256": "a4a79fa6ca728762ac407734b0f93dbcbba250c3bb3bf97b77a342042be802e4",
+      "url": "https://codeload.github.com/mpv-player/mpv/tar.gz/b0841e8c4d156b8403dc1876c4cbd9011eb583f3",
+      "version": "0.42.0"
+    },
+    {
+      "archive": "pango-1.59.0.tar.xz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/pango.json",
+      "meson_options": {
+        "build-examples": "false",
+        "build-testsuite": "false",
+        "cairo": "enabled",
+        "fontconfig": "disabled",
+        "introspection": "disabled",
+        "libthai": "disabled",
+        "xft": "disabled"
+      },
+      "name": "pango",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "core-source",
+      "sha256": "83e24a8cb7fa42c7a679789bd9793179c9f1777524f25e301b77efd7d1f2bbc0",
+      "url": "https://download.gnome.org/sources/pango/1.59/pango-1.59.0.tar.xz",
+      "version": "1.59.0"
+    },
+    {
+      "archive": "pcre2-10.49.tar.bz2",
+      "digest_reference": "https://formulae.brew.sh/api/formula/pcre2.json",
+      "meson_options": {},
+      "name": "pcre2",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "core-source",
+      "sha256": "53c156e1ba416a20da8e65395daa132da0d80e76910424caca3fcdae7831d384",
+      "url": "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.49/pcre2-10.49.tar.bz2",
+      "version": "10.49"
+    },
+    {
+      "archive": "pixman-0.46.4.tar.gz",
+      "digest_reference": "https://formulae.brew.sh/api/formula/pixman.json",
+      "meson_options": {},
+      "name": "pixman",
+      "notice_candidates": [
+        "COPYING"
+      ],
+      "role": "core-source",
+      "sha256": "d09c44ebc3bd5bee7021c79f922fe8fb2fb57f7320f55e97ff9914d2346a591c",
+      "url": "https://cairographics.org/releases/pixman-0.46.4.tar.gz",
+      "version": "0.46.4"
+    },
+    {
+      "archive": "libplacebo-7.387.0.tar.gz",
+      "digest_reference": "runtime/win64/sources.json",
+      "meson_options": {
+        "d3d11": "disabled",
+        "demos": "false",
+        "glslang": "disabled",
+        "lcms": "disabled",
+        "libdovi": "disabled",
+        "opengl": "disabled",
+        "shaderc": "disabled",
+        "tests": "false",
+        "vulkan": "disabled",
+        "xxhash": "disabled"
+      },
+      "name": "placebo",
+      "notice_candidates": [
+        "LICENSE"
+      ],
+      "role": "core-source",
+      "sha256": "f9e62d3774a9c4cfd198ec3abaa88294aaade2e31c04d5ab02bcf4abc98b1df5",
+      "url": "https://codeload.github.com/haasn/libplacebo/tar.gz/refs/tags/v7.387.0",
+      "version": "7.387.0"
+    }
+  ],
+  "ffmpeg_configure": [
+    "--arch=aarch64",
+    "--target-os=darwin",
+    "--enable-shared",
+    "--disable-static",
+    "--disable-programs",
+    "--disable-doc",
+    "--disable-autodetect",
+    "--enable-gpl",
+    "--enable-version3",
+    "--disable-nonfree",
+    "--disable-libzvbi",
+    "--disable-avdevice",
+    "--disable-videotoolbox",
+    "--enable-securetransport",
+    "--enable-libdav1d",
+    "--enable-zlib",
+    "--install-name-dir=@rpath"
+  ],
+  "os_target": "15.0",
+  "schema": "fio-macos-arm64-source-candidates-v1",
+  "state": "planning-only-no-native-build"
+}

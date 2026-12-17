@@ -5,19 +5,42 @@ use super::*;
 const CLASS: windows_sys::core::PCWSTR = w!("Fio.Tools.1");
 const RELAYOUT: u32 = WM_APP + 21;
 const SHORTCUT_LIST: usize = 207;
-const TBM_GETPOS: u32 = WM_USER;
+
 const PANEL_BASE: u32 = PANEL;
 const HEADER: u32 = 0x181f2b;
 const ROW_BASE: u32 = 0x161d28;
 const ROW_ALT: u32 = 0x18212d;
 const MARGIN: i32 = 18;
 const HEADER_H: i32 = 68;
+const SCENE_NAME_Y: i32 = 283;
+const SCENE_RANGE_Y: i32 = 347;
+const SCENE_TARGET_Y: i32 = 393;
+const SCENE_PREVIEW_Y: i32 = 432;
+const SCENE_STATUS_Y: i32 = 470;
+const SCENE_SAVE_Y: i32 = 505;
+
+fn scene_list_height(window_height: i32) -> i32 {
+    (window_height - 466).clamp(74, 112)
+}
+
+fn scene_shift(window_height: i32) -> i32 {
+    scene_list_height(window_height) - 112
+}
 // Keep the system caption for dragging and resizing. Our larger native
 // Close button in the client header replaces the tool-window's tiny glyph.
 const STYLE: u32 = WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_CLIPCHILDREN;
 const EX: u32 = WS_EX_TOOLWINDOW | WS_EX_CONTROLPARENT;
-const LISTS: [usize; 3] = [LIST, NOTES, SHORTCUT_LIST];
-const EDITS: [usize; 4] = [SEARCH, TIME, ENTRY, URL_FIELD];
+const LISTS: [usize; 4] = [LIST, NOTES, SHORTCUT_LIST, SCENE_ROWS];
+const EDITS: [usize; 8] = [
+    SEARCH,
+    TIME,
+    ENTRY,
+    URL_FIELD,
+    SCENE_LABEL,
+    SCENE_FROM,
+    SCENE_UNTIL,
+    SCENE_TARGET,
+];
 
 #[derive(Clone, Copy)]
 struct Position {
@@ -33,7 +56,7 @@ pub(super) struct Tool {
     width: i32,
     height: i32,
     returning: HWND,
-    positions: [Option<Position>; 14],
+    positions: [Option<Position>; 18],
 }
 
 impl Drawer {
@@ -53,6 +76,10 @@ impl Drawer {
             Self::About => 11,
             Self::Licenses => 12,
             Self::ReviewExit => 13,
+            Self::Captions => 14,
+            Self::Scenes => 15,
+            Self::Scopes => 16,
+            Self::Decode => 17,
             Self::None => return None,
         })
     }
@@ -72,7 +99,11 @@ impl Drawer {
             Self::ReviewExit => "Save your review notes?",
             Self::Picture => "Picture",
             Self::Sound => "Sound",
-            Self::Framing => "Aspect framing",
+            Self::Framing => "Matte framing",
+            Self::Captions => "Subtitle appearance",
+            Self::Scenes => "Scene markers",
+            Self::Scopes => "Video scopes",
+            Self::Decode => "Live decode and bitrate",
             Self::None => "",
         }
     }
@@ -93,6 +124,10 @@ impl Drawer {
             Self::Picture => "PLAYBACK   /   VIEWING LOOK",
             Self::Sound => "PLAYBACK   /   LISTENING",
             Self::Framing => "PLAYBACK   /   PRESENTATION",
+            Self::Captions => "PLAYBACK   /   CAPTIONS",
+            Self::Scenes => "PLAYBACK   /   TIMELINE TOOLS",
+            Self::Scopes => "REVIEW   /   HDR INSPECTOR",
+            Self::Decode => "PLAYBACK   /   LIVE SIGNAL",
             Self::None => "",
         }
     }
@@ -100,7 +135,7 @@ impl Drawer {
     fn size(self) -> (i32, i32) {
         match self {
             Self::Queue => (456, 556),
-            Self::Lab => (484, 534),
+            Self::Lab => (510, 602),
             Self::Doctor => (474, 524),
             Self::Preferences => (522, 573),
             Self::Help => (490, 433),
@@ -111,8 +146,12 @@ impl Drawer {
             Self::Updates => (462, 411),
             Self::Shortcuts => (510, 540),
             Self::Picture => (450, 415),
-            Self::Sound => (440, 325),
+            Self::Sound => (452, 403),
             Self::Framing => (442, 381),
+            Self::Captions => (456, 474),
+            Self::Scenes => (594, 583),
+            Self::Scopes => (528, 710),
+            Self::Decode => (546, 488),
             Self::None => (436, 420),
         }
     }
@@ -167,7 +206,42 @@ impl Drawer {
                 PICTURE_RESET,
                 FRAME_FROM_PICTURE,
             ],
-            Self::Sound => &[VOLUME_SLIDER, SOUND_RESET, SOUND_MUTE],
+            Self::Sound => &[VOLUME_SLIDER, SOUND_RESET, SOUND_MUTE, SOUND_RECONNECT],
+            Self::Scopes => &[
+                SCOPE_QUAD,
+                SCOPE_PARADE,
+                SCOPE_WAVE,
+                SCOPE_VECTOR,
+                SCOPE_HIST,
+                HDR_MEASURE,
+            ],
+            Self::Decode => &[DECODE_GPU, DECODE_CPU, DECODE_OVERLAY],
+            Self::Scenes => &[
+                SCENE_ROWS,
+                SCENE_NEW,
+                SCENE_LABEL,
+                SCENE_TYPE,
+                SCENE_FROM,
+                SCENE_START_NOW,
+                SCENE_UNTIL,
+                SCENE_END_NOW,
+                SCENE_TARGET,
+                SCENE_TARGET_NOW,
+                SCENE_PREVIEW_START,
+                SCENE_PREVIEW_TARGET,
+                SCENE_REVERT_DRAFT,
+                SCENE_IMPORT_BUTTON,
+                SCENE_EXPORT_BUTTON,
+                SCENE_REMOVE_MARKER,
+                SCENE_SAVE_MARKER,
+            ],
+            Self::Captions => &[
+                CAPTION_SIZE,
+                CAPTION_POSITION,
+                CAPTION_SECOND_POSITION,
+                CAPTION_COLOR_CHOICE,
+                CAPTIONS_RESET,
+            ],
             Self::Framing => &[
                 FRAME_ORIGINAL,
                 FRAME_CLASSIC,
@@ -195,6 +269,10 @@ impl Drawer {
             Self::Picture => PICTURE_ORIGINAL,
             Self::Sound => VOLUME_SLIDER,
             Self::Framing => FRAME_ORIGINAL,
+            Self::Captions => CAPTION_SIZE,
+            Self::Scopes => SCOPE_QUAD,
+            Self::Scenes => SCENE_LABEL,
+            Self::Decode => DECODE_OVERLAY,
             Self::None => 0,
         }
     }
@@ -205,7 +283,7 @@ pub(super) fn is_control(id: usize) -> bool {
         id,
         CLOSE | ADD..=DETAILS | COPY | PREF_COMPACT..=PREF_CLEAR | PREF_RESUME
         | OPEN_SAVED | SAVE_SAVED | CONNECT_STREAM
-        | UPDATE_CHECK_BUTTON..=QUEUE_PLAY_SELECTED | SEARCH..=QUEUE_UP_NEXT_TEXT
+        | UPDATE_CHECK_BUTTON..=QUEUE_PLAY_SELECTED | CAPTIONS_RESET | CAPTION_COLOR_CHOICE..=SCOPE_HIST | SEARCH..=LAST_TOOL_CONTROL
     )
 }
 
@@ -262,7 +340,7 @@ pub(super) unsafe fn create_lists(parent: HWND, module: HINSTANCE) {
         let rows = LBS_OWNERDRAWFIXED
             | LBS_NOTIFY
             | LBS_NOINTEGRALHEIGHT
-            | if id == SHORTCUT_LIST {
+            | if matches!(id, SHORTCUT_LIST | SCENE_ROWS) {
                 LBS_HASSTRINGS
             } else {
                 LBS_NODATA
@@ -378,6 +456,69 @@ fn fit(x: i32, y: i32, w: i32, h: i32, work: RECT) -> RECT {
     }
 }
 
+fn fit_suggested(frame: RECT, work: RECT) -> RECT {
+    fit(
+        frame.left,
+        frame.top,
+        frame.right - frame.left,
+        frame.bottom - frame.top,
+        work,
+    )
+}
+
+#[cfg(test)]
+mod dpi_placement_tests {
+    use super::*;
+
+    #[test]
+    fn dpi_suggestions_stay_in_target_work_area() {
+        let work = RECT {
+            left: -1280,
+            top: 0,
+            right: 0,
+            bottom: 720,
+        };
+        for dpi in [96, 120, 144, 192] {
+            let suggested = rect(dpi, 0, 0, 514, 552);
+            let (width, height) = (suggested.right, suggested.bottom);
+            let frame = fit_suggested(
+                RECT {
+                    left: -220,
+                    top: 250,
+                    right: -220 + width,
+                    bottom: 250 + height,
+                },
+                work,
+            );
+            assert_eq!(frame.right, 0);
+            assert_eq!(frame.bottom, 720);
+            assert_eq!(frame.right - frame.left, width);
+            assert_eq!(frame.bottom - frame.top, height.min(720));
+        }
+    }
+
+    #[test]
+    fn an_in_bounds_suggestion_does_not_jump() {
+        let work = RECT {
+            left: -1280,
+            top: 0,
+            right: 0,
+            bottom: 900,
+        };
+        let frame = RECT {
+            left: -1024,
+            top: 70,
+            right: -324,
+            bottom: 840,
+        };
+        let fitted = fit_suggested(frame, work);
+        assert_eq!(
+            (fitted.left, fitted.top, fitted.right, fitted.bottom),
+            (-1024, 70, -324, 840)
+        );
+    }
+}
+
 unsafe fn place(hwnd: HWND, frame: RECT) {
     SetWindowPos(
         hwnd,
@@ -422,6 +563,10 @@ impl App {
                 (TIME, "Jump to  00:00.000"),
                 (ENTRY, "Write a note on this frame"),
                 (URL_FIELD, "http:// or https://"),
+                (SCENE_LABEL, "Name this scene"),
+                (SCENE_FROM, "Starting at (mm:ss.fff)"),
+                (SCENE_UNTIL, "Ending at (mm:ss.fff)"),
+                (SCENE_TARGET, "Jump to (mm:ss.fff)"),
             ] {
                 let h = CreateWindowExW(
                     0,
@@ -443,7 +588,8 @@ impl App {
                     h,
                     EM_SETLIMITTEXT,
                     match id {
-                        TIME => 24,
+                        TIME | SCENE_FROM | SCENE_UNTIL | SCENE_TARGET => 24,
+                        SCENE_LABEL => 80,
                         URL_FIELD => 4096,
                         _ => 512,
                     },
@@ -456,20 +602,22 @@ impl App {
             use windows_sys::Win32::System::SystemServices::{
                 SS_CENTERIMAGE, SS_ENDELLIPSIS, SS_NOPREFIX,
             };
-            CreateWindowExW(
-                0,
-                w!("STATIC"),
-                w!(""),
-                WS_CHILD | SS_CENTERIMAGE | SS_ENDELLIPSIS | SS_NOPREFIX,
-                0,
-                0,
-                1,
-                1,
-                tool.hwnd,
-                QUEUE_UP_NEXT_TEXT as _,
-                module,
-                null(),
-            );
+            for id in [QUEUE_UP_NEXT_TEXT, SCENE_EDIT_FEEDBACK] {
+                CreateWindowExW(
+                    0,
+                    w!("STATIC"),
+                    w!(""),
+                    WS_CHILD | SS_CENTERIMAGE | SS_ENDELLIPSIS | SS_NOPREFIX,
+                    0,
+                    0,
+                    1,
+                    1,
+                    tool.hwnd,
+                    id as _,
+                    module,
+                    null(),
+                );
+            }
             self.tool = tool;
             self.refresh_queue(self.queue.current);
             self.refresh_notes();
@@ -479,7 +627,8 @@ impl App {
 
     pub(super) fn modal_owner(&self, command: usize) -> HWND {
         if unsafe { IsWindowVisible(self.tool.hwnd) != 0 }
-            && matches!(command, ADD | COMPARE | LOAD_QUEUE)
+            && (matches!(command, ADD | COMPARE | LOAD_QUEUE)
+                || command == SCENE_IMPORT && self.drawer == Drawer::Scenes)
         {
             self.tool.hwnd
         } else {
@@ -504,6 +653,13 @@ impl App {
         {
             return;
         }
+        if self.drawer == Drawer::Scenes
+            && next != Drawer::Scenes
+            && next != Drawer::ReviewExit
+            && !self.scene_can_leave()
+        {
+            return;
+        }
         self.preview_cancel(false);
         if !self.ensure_tool_window() {
             self.notify("Could not open that tool.");
@@ -521,9 +677,20 @@ impl App {
                 self.remember_tool_position();
             }
             if changed {
+                if self.drawer == Drawer::Scopes {
+                    self.stop_scopes();
+                    self.hdr_cancel();
+                }
+                if self.drawer == Drawer::Lab {
+                    self.lab_drop.leave_lab();
+                }
+                DragAcceptFiles(hwnd, i32::from(next == Drawer::Lab));
                 self.drawer = next;
                 SetWindowTextW(hwnd, wide(&format!("{}  ·  Fio", next.title())).as_ptr());
                 self.fit_tool(false);
+            }
+            if changed && next == Drawer::Scopes {
+                self.scopes.mode = SCOPE_QUAD;
             }
             self.layout_tool();
             if changed && next == Drawer::Queue && self.tool.positions[0].is_none() {
@@ -534,7 +701,23 @@ impl App {
                 }
             }
             self.tool_badges();
-            ShowWindow(hwnd, SW_SHOW);
+            let scopes_fullscreen = next == Drawer::Scopes && self.full.is_some();
+            ShowWindow(
+                hwnd,
+                if scopes_fullscreen {
+                    SW_SHOWNOACTIVATE
+                } else {
+                    SW_SHOW
+                },
+            );
+            if changed && next == Drawer::Scopes {
+                self.start_scopes();
+            }
+            self.sync_decode_view();
+            if scopes_fullscreen {
+                self.raise_fullscreen_scopes();
+                return;
+            }
             SetActiveWindow(hwnd);
             let focus = if next == Drawer::Updates && self.private {
                 UPDATE_TRACK_STABLE
@@ -555,7 +738,17 @@ impl App {
         if self.drawer == Drawer::None {
             return;
         }
+        if self.drawer == Drawer::Lab {
+            self.lab_drop.leave_lab();
+            unsafe {
+                DragAcceptFiles(self.tool.hwnd, 0);
+            }
+        }
+        if restore_focus && self.drawer == Drawer::Scenes && !self.scene_can_leave() {
+            return;
+        }
         if self.drawer == Drawer::ReviewExit {
+            self.lab_drop.cancel_review();
             self.pending_update_install = false;
             self.review_exit_error = None;
             if let Some(previous) = self.return_from_review_exit.take()
@@ -573,6 +766,10 @@ impl App {
         }
         let active = unsafe { GetActiveWindow() == self.tool.hwnd };
         self.remember_tool_position();
+        if self.drawer == Drawer::Scopes {
+            self.stop_scopes();
+            self.hdr_cancel();
+        }
         self.drawer = Drawer::None;
         unsafe {
             ShowWindow(self.tool.hwnd, SW_HIDE);
@@ -587,6 +784,7 @@ impl App {
             }
         }
         self.tool_badges();
+        self.sync_decode_view();
     }
 
     fn tool_badges(&self) {
@@ -675,6 +873,17 @@ impl App {
         }
     }
 
+    pub(super) fn repaint_scope_frame(&self) {
+        if self.drawer == Drawer::Scopes {
+            unsafe {
+                let mut dirty = RECT::default();
+                if GetClientRect(self.tool.hwnd, &mut dirty) != 0 {
+                    dirty.top = px(120, self.tool.dpi.max(96));
+                    InvalidateRect(self.tool.hwnd, &dirty, 0);
+                }
+            }
+        }
+    }
     pub(super) fn repaint_tool(&self) {
         if self.drawer != Drawer::None && unsafe { IsWindowVisible(self.tool.hwnd) != 0 } {
             unsafe {
@@ -751,18 +960,19 @@ impl App {
         }
         if key == VK_RETURN {
             match id {
-                SEARCH => {
-                    if let Some(i) = self.queue.filtered.first().copied() {
-                        self.open_at(i, false);
-                    }
-                }
+                SEARCH => self.queue_enter(),
                 TIME => self.action(JUMP),
                 ENTRY => self.action(NOTE),
                 URL_FIELD => self.action(CONNECT_STREAM),
+                SCENE_ROWS => self.scene_select(usize::try_from(self.selected(SCENE_ROWS)).ok()),
+                SCENE_LABEL | SCENE_FROM | SCENE_UNTIL | SCENE_TARGET => self.scene_save(false),
                 LIST | NOTES => self.action(id),
                 SHORTCUT_LIST | LEGAL_TEXT => {}
                 CLOSE => self.close_tool(true),
-                _ if self.drawer.tab().contains(&id) && IsWindowEnabled(from) != 0 => {
+                _ if self.drawer.tab().contains(&id)
+                    && IsWindowEnabled(from) != 0
+                    && !self.scene_local_action(id) =>
+                {
                     self.action(id)
                 }
                 _ => {}
@@ -777,6 +987,10 @@ impl App {
             self.open_tool(Drawer::Shortcuts);
             return true;
         }
+        if self.drawer == Drawer::Scopes && ctrl && key == u16::from(b'I') {
+            self.close_tool(true);
+            return true;
+        }
         if ctrl && key == VK_OEM_COMMA {
             self.open_tool(Drawer::Preferences);
             return true;
@@ -788,11 +1002,23 @@ impl App {
 impl App {
     fn tool_field(&self, id: usize) -> Option<(i32, i32, i32)> {
         let width = self.tool.width - MARGIN * 2;
+        let shift = scene_shift(self.tool.height);
+        let half = (width - 14) / 2;
         match (self.drawer, id) {
             (Drawer::Queue, SEARCH) => Some((MARGIN, 236, width)),
             (Drawer::Network, URL_FIELD) => Some((MARGIN, 110, width)),
-            (Drawer::Lab, TIME) => Some((MARGIN, 132, width - 75)),
-            (Drawer::Lab, ENTRY) => Some((MARGIN, 193, width - 75)),
+            (Drawer::Lab, TIME) => Some((MARGIN, 200, width - 75)),
+            (Drawer::Lab, ENTRY) => Some((MARGIN, 261, width - 75)),
+            (Drawer::Scenes, SCENE_LABEL) => Some((MARGIN, SCENE_NAME_Y + shift, width - 154)),
+            (Drawer::Scenes, SCENE_FROM) => Some((MARGIN, SCENE_RANGE_Y + shift, half - 82)),
+            (Drawer::Scenes, SCENE_UNTIL) => Some((
+                MARGIN + half + 14,
+                SCENE_RANGE_Y + shift,
+                width - half - 14 - 82,
+            )),
+            (Drawer::Scenes, SCENE_TARGET) if self.scene_kind() == crate::viewing::Kind::Action => {
+                Some((MARGIN + 90, SCENE_TARGET_Y + shift, 157))
+            }
             _ => None,
         }
     }
@@ -814,11 +1040,11 @@ impl App {
             self.tool.height = h;
             if dpi != self.tool.dpi {
                 let new_font = font("Segoe UI", 15, 400, dpi);
-                for id in EDITS
-                    .into_iter()
-                    .chain(LISTS)
-                    .chain([LEGAL_TEXT, QUEUE_UP_NEXT_TEXT])
-                {
+                for id in EDITS.into_iter().chain(LISTS).chain([
+                    LEGAL_TEXT,
+                    QUEUE_UP_NEXT_TEXT,
+                    SCENE_EDIT_FEEDBACK,
+                ]) {
                     SendMessageW(self.ctrl(id), WM_SETFONT, new_font as _, 1);
                     if LISTS.contains(&id) {
                         SendMessageW(
@@ -835,7 +1061,7 @@ impl App {
                 self.tool.font = new_font;
                 self.tool.dpi = dpi;
             }
-            let mut seen = [false; QUEUE_UP_NEXT_TEXT + 1];
+            let mut seen = [false; LAST_TOOL_CONTROL + 1];
             let mut put = |id: usize, x, y, width: i32, height: i32, active| {
                 let c = self.ctrl(id);
                 let r = if let Some((x, y, width)) = self.tool_field(id) {
@@ -953,20 +1179,24 @@ impl App {
                         (
                             REMOVE,
                             40,
-                            selected.is_some() && selected != self.queue.current,
+                            selected.is_some_and(|i| {
+                                Some(i) != self.queue.current
+                                    || self.can_remove_failed_queue_item(i)
+                            }),
                         ),
                     ] {
                         put(id, w - x - delta, y, 40, 34, enabled);
                     }
                 }
                 Drawer::Lab => {
-                    put(TIME, x, 132, a - 75, 32, true);
-                    put(JUMP, x + a - 67, 132, 67, 32, true);
-                    put(ENTRY, x, 193, a - 75, 32, true);
-                    put(NOTE, x + a - 67, 193, 67, 32, true);
+                    let can_edit = self.loaded && !self.loading && self.stream.is_none();
+                    put(TIME, x, 200, a - 75, 32, can_edit);
+                    put(JUMP, x + a - 67, 200, 67, 32, can_edit);
+                    put(ENTRY, x, 261, a - 75, 32, can_edit);
+                    put(NOTE, x + a - 67, 261, 67, 32, can_edit);
                     let rows = self.journal.get(self.queue.playing());
                     if !rows.is_empty() {
-                        put(NOTES, x + 1, 234, a - 2, (y - 293).max(36), true);
+                        put(NOTES, x + 1, 302, a - 2, (y - 361).max(36), true);
                     }
                     let col = (a - 8) / 2;
                     put(EXPORT, x, y, col, 34, !rows.is_empty());
@@ -997,7 +1227,7 @@ impl App {
                             if self.info.motion_video() {
                                 "Compare files"
                             } else {
-                                "Compare files (open a local video)"
+                                "Open a video or drop two clips here"
                             },
                         );
                         put(
@@ -1069,6 +1299,14 @@ impl App {
                     put(LEGAL_BACK, x, h - 44, 143, 30, true);
                 }
                 Drawer::ReviewExit => {
+                    self.name(
+                        REVIEW_DISCARD,
+                        if self.lab_drop.reviewing() {
+                            "Continue"
+                        } else {
+                            "Discard"
+                        },
+                    );
                     let save = (a / 3).min(131);
                     let keep = (a / 3).min(139);
                     put(REVIEW_KEEP, x, h - 61, keep, 39, true);
@@ -1196,16 +1434,25 @@ impl App {
                         },
                     );
                     put(VOLUME_SLIDER, x, 111, a, 37, true);
-                    let half = a / 2;
+                    let half = (a - 8) / 2;
                     put(
                         SOUND_RESET,
                         x,
-                        y,
+                        176,
                         half,
                         35,
                         (self.state.volume - 100.).abs() >= 0.5,
                     );
-                    put(SOUND_MUTE, x + half + 8, y, a - half - 8, 35, true);
+                    put(SOUND_MUTE, x + half + 8, 176, a - half - 8, 35, true);
+                    self.name(
+                        SOUND_RECONNECT,
+                        if self.audio_reconnect == Some(self.source_generation) {
+                            "Reconnecting audio…"
+                        } else {
+                            "Reconnect audio output"
+                        },
+                    );
+                    put(SOUND_RECONNECT, x, y, a, 35, self.can_reconnect_audio());
                     let slider = self.ctrl(VOLUME_SLIDER);
                     let ceiling = self.volume_ceiling() as isize;
                     let chosen =
@@ -1216,6 +1463,270 @@ impl App {
                     if SendMessageW(slider, TBM_GETPOS, 0, 0) != chosen {
                         SendMessageW(slider, TBM_SETPOS, 1, chosen);
                     }
+                }
+                Drawer::Scopes => {
+                    let step = (a + 6) / 5;
+                    for i in 0..5 {
+                        put(
+                            SCOPE_QUAD + i as usize,
+                            x + i * step,
+                            80,
+                            step - 6,
+                            32,
+                            true,
+                        );
+                    }
+                    if let Some((label, enabled)) = self.hdr_measure_button() {
+                        self.name(HDR_MEASURE, label);
+                        put(
+                            HDR_MEASURE,
+                            x + a - 162,
+                            h - pq_ui::FOOTER + 24,
+                            162,
+                            30,
+                            enabled,
+                        );
+                    }
+                    let source = self.hdr_frame().is_some();
+                    self.name(SCOPE_WAVE, if source { "PQ wave" } else { "Wave" });
+                    self.name(SCOPE_HIST, if source { "PQ hist" } else { "RGB" });
+                }
+                Drawer::Decode => {
+                    let width = (a - 16) / 3;
+                    self.name(
+                        DECODE_OVERLAY,
+                        if self.decode.overlay {
+                            "Hide overlay"
+                        } else {
+                            "Show overlay"
+                        },
+                    );
+                    self.name(
+                        DECODE_GPU,
+                        if self.effective_hwdec() {
+                            "GPU preferred"
+                        } else {
+                            "Prefer GPU"
+                        },
+                    );
+                    self.name(
+                        DECODE_CPU,
+                        if self.effective_hwdec() {
+                            "Use CPU"
+                        } else {
+                            "CPU requested"
+                        },
+                    );
+                    put(
+                        DECODE_GPU,
+                        x,
+                        118,
+                        width,
+                        34,
+                        self.can_switch_decode() && !self.effective_hwdec(),
+                    );
+                    put(
+                        DECODE_CPU,
+                        x + width + 8,
+                        118,
+                        width,
+                        34,
+                        self.can_switch_decode() && self.effective_hwdec(),
+                    );
+                    put(
+                        DECODE_OVERLAY,
+                        x + 2 * width + 16,
+                        118,
+                        a - 2 * width - 16,
+                        34,
+                        true,
+                    );
+                }
+                Drawer::Scenes => {
+                    let shift = scene_shift(h);
+                    let half = (a - 14) / 2;
+                    let editing = self.scene_editing();
+                    let dirty = self.scene_dirty();
+                    let removing = self.scene_removing();
+                    let active = self.local_viewing();
+                    let action = self.scene_kind() == crate::viewing::Kind::Action;
+                    self.name(SCENE_NEW, "New marker");
+                    self.name(SCENE_START_NOW, "Use now");
+                    self.name(SCENE_END_NOW, "Use now");
+                    self.name(SCENE_TARGET_NOW, "Use now");
+                    self.name(SCENE_TYPE, &format!("{}…", self.scene_kind().label()));
+                    self.name(
+                        SCENE_SAVE_MARKER,
+                        if editing {
+                            "Save changes"
+                        } else {
+                            "Add marker"
+                        },
+                    );
+                    self.name(
+                        SCENE_REMOVE_MARKER,
+                        if removing {
+                            "Remove marker"
+                        } else {
+                            "Remove…"
+                        },
+                    );
+                    self.name(
+                        SCENE_REVERT_DRAFT,
+                        if removing {
+                            "Cancel removal"
+                        } else {
+                            "Revert edits"
+                        },
+                    );
+                    self.name(SCENE_IMPORT_BUTTON, "Import JSON");
+                    self.name(SCENE_EXPORT_BUTTON, "Export JSON");
+                    if self.has_scene_ranges() {
+                        put(SCENE_ROWS, x, 118, a, scene_list_height(h), active);
+                    }
+                    put(SCENE_NEW, x + a - 119, 80, 119, 32, active);
+                    put(SCENE_LABEL, x, SCENE_NAME_Y + shift, a - 154, 32, active);
+                    put(
+                        SCENE_TYPE,
+                        x + a - 144,
+                        SCENE_NAME_Y + shift,
+                        144,
+                        32,
+                        active,
+                    );
+                    put(SCENE_FROM, x, SCENE_RANGE_Y + shift, half - 82, 32, active);
+                    put(
+                        SCENE_START_NOW,
+                        x + half - 74,
+                        SCENE_RANGE_Y + shift,
+                        74,
+                        32,
+                        active,
+                    );
+                    put(
+                        SCENE_UNTIL,
+                        x + half + 14,
+                        SCENE_RANGE_Y + shift,
+                        a - half - 96,
+                        32,
+                        active,
+                    );
+                    put(
+                        SCENE_END_NOW,
+                        x + a - 74,
+                        SCENE_RANGE_Y + shift,
+                        74,
+                        32,
+                        active,
+                    );
+                    if action {
+                        put(
+                            SCENE_TARGET,
+                            x + 90,
+                            SCENE_TARGET_Y + shift,
+                            157,
+                            32,
+                            active,
+                        );
+                        put(
+                            SCENE_TARGET_NOW,
+                            x + 255,
+                            SCENE_TARGET_Y + shift,
+                            74,
+                            32,
+                            active,
+                        );
+                        put(
+                            SCENE_PREVIEW_TARGET,
+                            x + 126,
+                            SCENE_PREVIEW_Y + shift,
+                            116,
+                            32,
+                            active,
+                        );
+                    }
+                    put(
+                        SCENE_PREVIEW_START,
+                        x,
+                        SCENE_PREVIEW_Y + shift,
+                        116,
+                        32,
+                        active,
+                    );
+                    put(
+                        SCENE_REVERT_DRAFT,
+                        x + a - 124,
+                        SCENE_PREVIEW_Y + shift,
+                        124,
+                        32,
+                        active && (dirty || removing),
+                    );
+                    let feedback = self.ctrl(SCENE_EDIT_FEEDBACK);
+                    let (message, _) = self.scene_status();
+                    if text(feedback) != message {
+                        SetWindowTextW(feedback, wide(message).as_ptr());
+                    }
+                    put(
+                        SCENE_EDIT_FEEDBACK,
+                        x + 3,
+                        SCENE_STATUS_Y + shift,
+                        a - 6,
+                        25,
+                        true,
+                    );
+                    put(SCENE_IMPORT_BUTTON, x, SCENE_SAVE_Y + shift, 93, 35, active);
+                    put(
+                        SCENE_EXPORT_BUTTON,
+                        x + 100,
+                        SCENE_SAVE_Y + shift,
+                        93,
+                        35,
+                        active && self.has_scene_ranges(),
+                    );
+                    put(
+                        SCENE_REMOVE_MARKER,
+                        x + a - 279,
+                        SCENE_SAVE_Y + shift,
+                        123,
+                        35,
+                        active && editing,
+                    );
+                    put(
+                        SCENE_SAVE_MARKER,
+                        x + a - 146,
+                        SCENE_SAVE_Y + shift,
+                        146,
+                        35,
+                        active && (!editing || dirty),
+                    );
+                }
+                Drawer::Captions => {
+                    let c = self.settings.captions;
+                    for (id, y, value) in [
+                        (CAPTION_SIZE, 113, c.size as isize),
+                        (CAPTION_POSITION, 182, c.primary as isize),
+                        (CAPTION_SECOND_POSITION, 251, c.secondary as isize),
+                    ] {
+                        put(id, x, y, a, 34, true);
+                        let h = self.ctrl(id);
+                        if SendMessageW(h, TBM_GETPOS, 0, 0) != value {
+                            SendMessageW(h, TBM_SETPOS, 1, value);
+                        }
+                    }
+                    let half = (a - 8) / 2;
+                    self.name(
+                        CAPTION_COLOR_CHOICE,
+                        &format!("Color: {}…", c.color.label()),
+                    );
+                    put(CAPTION_COLOR_CHOICE, x, 327, half, 34, true);
+                    put(
+                        CAPTIONS_RESET,
+                        x + half + 8,
+                        327,
+                        a - half - 8,
+                        34,
+                        c != core::Captions::default(),
+                    );
                 }
                 Drawer::Framing => {
                     let enabled = self.loaded
@@ -1237,7 +1748,7 @@ impl App {
             }
             for id in (OPEN..=LAST_BUTTON)
                 .filter(|&id| is_control(id))
-                .chain(SEARCH..=QUEUE_UP_NEXT_TEXT)
+                .chain(SEARCH..=LAST_TOOL_CONTROL)
             {
                 if !seen[id] {
                     ShowWindow(self.ctrl(id), SW_HIDE);
@@ -1255,7 +1766,12 @@ impl App {
         p.fill(0, 0, w + 2, h + 2, PANEL_BASE);
         p.fill(0, 0, w + 2, HEADER_H, HEADER);
         p.fill(x, HEADER_H - 1, a, 1, LINE);
-        p.mono([x, 8, a - 38, 23], self.drawer.eyebrow(), 11, ACCENT, LEFT);
+        let eyebrow = if self.drawer == Drawer::ReviewExit && self.lab_drop.reviewing() {
+            "FRAME LAB   /   BEFORE CHANGING CLIPS"
+        } else {
+            self.drawer.eyebrow()
+        };
+        p.mono([x, 8, a - 38, 23], eyebrow, 11, ACCENT, LEFT);
         p.label(
             [
                 x,
@@ -1348,12 +1864,61 @@ impl App {
                     ACCENT,
                     LEFT,
                 );
-                section(108, "Jump to time   ·   mm:ss.sss");
-                section(170, "Note at this frame");
-                p.fill(x, 233, a, (h - 353).max(39), ROW_BASE);
+                let col = (a - 8) / 2;
+                let current = self
+                    .queue
+                    .playing()
+                    .filter(|_| self.stream.is_none() && self.loaded && self.info.motion_video());
+                for (left, letter, file, tint) in [
+                    (x, "A", current, ACCENT),
+                    (
+                        x + col + 8,
+                        "B",
+                        self.compare.as_ref().map(|b| b.path.as_path()),
+                        0xa6baff,
+                    ),
+                ] {
+                    p.fill(left, 108, col, 35, ROW_ALT);
+                    p.fill(left, 108, 2, 35, tint);
+                    p.mono([left + 10, 108, 17, 35], letter, 13, tint, LEFT);
+                    p.label(
+                        [left + 30, 108, col - 39, 35],
+                        &file.map(title).unwrap_or_else(|| {
+                            if current.is_none() {
+                                if letter == "A" {
+                                    "First video".into()
+                                } else {
+                                    "Second video".into()
+                                }
+                            } else {
+                                "Drop video here".into()
+                            }
+                        }),
+                        13,
+                        550,
+                        if file.is_some() { TEXT } else { MUTED },
+                        LEFT,
+                    );
+                }
+                p.label(
+                    [x, 146, a, 23],
+                    self.lab_drop
+                        .hint(current.is_some(), self.compare.is_some()),
+                    13,
+                    550,
+                    if self.lab_drop.error.is_some() {
+                        CORAL
+                    } else {
+                        ACCENT
+                    },
+                    LEFT,
+                );
+                section(176, "Jump to time   ·   mm:ss.sss");
+                section(238, "Note at this frame");
+                p.fill(x, 301, a, (h - 421).max(39), ROW_BASE);
                 if self.journal.get(self.queue.playing()).is_empty() {
                     p.label(
-                        [x + 11, 241, a - 22, 25],
+                        [x + 11, 309, a - 22, 25],
                         "Your timestamped notes appear here.",
                         13,
                         400,
@@ -1363,7 +1928,7 @@ impl App {
                 }
             }
             Drawer::Doctor => {
-                let rows = workspace::doctor(&self.info, &self.state, self.hardware);
+                let rows = workspace::doctor(&self.info, &self.state, self.effective_hwdec());
                 let step = ((h - 166) / rows.len().max(1) as i32).clamp(16, 29);
                 for (i, (label, value)) in rows.iter().enumerate() {
                     let y = 82 + i as i32 * step;
@@ -1494,7 +2059,14 @@ impl App {
                 if let Some(error) = self.review_exit_error {
                     p.label([x, 161, a, 28], error, 12, 600, CORAL, LEFT);
                 } else {
-                    text(161, "Keep editing leaves the player and every note open.");
+                    text(
+                        161,
+                        if self.lab_drop.reviewing() {
+                            "Continue keeps notes. Keep editing cancels the drop."
+                        } else {
+                            "Keep editing leaves the player and every note open."
+                        },
+                    );
                 }
             }
             Drawer::Network => {
@@ -1620,12 +2192,146 @@ impl App {
                 p.mono([x, 150, a, 19], "0%", 11, MUTED, LEFT);
                 p.mono([x + a * 2 / 3 - 21, 150, 40, 19], "100%", 11, TEXT, CENTER);
                 p.mono([x, 150, a, 19], "150%", 11, CORAL, RIGHT);
-                text(188, "Over 100% can be loud or clip. Raise it gradually.");
-                text(210, "Fio only. Starts at 100% or lower.");
+                text(213, "Fio only. Over 100% can be loud or clip.");
+                section(245, "Audio signal");
+                let source = crate::audio_output::Format::describe(
+                    &self.info.audio_layout,
+                    self.info.audio_channels,
+                    self.info.audio_hz,
+                );
+                let output = self.info.output_audio.summary(&self.info.audio_out);
+                p.label(
+                    [x, 266, a, 21],
+                    &format!("Source: {source}"),
+                    13,
+                    400,
+                    MUTED,
+                    LEFT,
+                );
+                p.label(
+                    [x, 287, a, 21],
+                    &format!("Output: {output}"),
+                    13,
+                    400,
+                    MUTED,
+                    LEFT,
+                );
+            }
+            Drawer::Scopes => {
+                self.paint_scopes(p, x, a, h - pq_ui::FOOTER);
+                self.paint_hdr_source(p, x, h - pq_ui::FOOTER, a);
+            }
+            Drawer::Decode => self.paint_decode_tool(p, x, a),
+            Drawer::Scenes => {
+                let shift = scene_shift(h);
+                let half = (a - 14) / 2;
+                let count = self.scene_rows().len();
+                let count_label = if count == 1 { "MARKER" } else { "MARKERS" };
+                p.mono(
+                    [x, 82, a - 130, 28],
+                    &format!("{count:02}  {count_label}"),
+                    12,
+                    ACCENT,
+                    LEFT,
+                );
+                p.fill(x, 117, a, scene_list_height(h) + 2, LINE);
+                p.fill(x + 1, 118, a - 2, scene_list_height(h), ROW_BASE);
+                if count == 0 {
+                    p.label(
+                        [x + 12, 130, a - 24, 26],
+                        "No scene markers yet",
+                        15,
+                        620,
+                        TEXT,
+                        LEFT,
+                    );
+                    p.label(
+                        [x + 12, 158, a - 24, 24],
+                        "Name a scene and mark where it starts and ends.",
+                        13,
+                        450,
+                        MUTED,
+                        LEFT,
+                    );
+                }
+                p.mono(
+                    [x, 235 + shift, a, 24],
+                    if self.scene_editing() {
+                        "EDIT MARKER"
+                    } else {
+                        "NEW MARKER"
+                    },
+                    11,
+                    ACCENT,
+                    LEFT,
+                );
+                section(262 + shift, "Name");
+                p.label(
+                    [x + a - 144, 262 + shift, 144, 20],
+                    "Type",
+                    13,
+                    550,
+                    MUTED,
+                    LEFT,
+                );
+                section(326 + shift, "Start");
+                p.label(
+                    [x + half + 14, 326 + shift, half, 20],
+                    "End",
+                    13,
+                    550,
+                    MUTED,
+                    LEFT,
+                );
+                match self.scene_kind() {
+                    crate::viewing::Kind::Action => {
+                        section(397 + shift, "Jump to");
+                        p.label(
+                            [x + 340, 398 + shift, a - 340, 21],
+                            "On click only",
+                            13,
+                            600,
+                            ACCENT,
+                            LEFT,
+                        );
+                    }
+                    crate::viewing::Kind::Warning => text(
+                        397 + shift,
+                        "Use the Scene markers menu to enable warnings.",
+                    ),
+                    crate::viewing::Kind::Intro => {
+                        text(397 + shift, "Offers a Skip intro button during this range.")
+                    }
+                }
+                p.fill(x, 501 + shift, a, 1, LINE);
+            }
+            Drawer::Captions => {
+                let c = self.settings.captions;
+                for (y, label, value) in [
+                    (84, "Text size", c.size),
+                    (153, "Primary position", c.primary as u16),
+                    (222, "Second subtitle position", c.secondary as u16),
+                ] {
+                    section(y, label);
+                    p.mono(
+                        [x + a - 100, y - 1, 100, 23],
+                        &format!("{value}%"),
+                        13,
+                        ACCENT,
+                        RIGHT,
+                    );
+                }
+                section(297, "Text color");
+                p.fill(x + a - 13, 301, 12, 12, c.color.rgb());
+                text(371, "Position: 0% at the top, 100% at the bottom.");
+                text(
+                    393,
+                    "Unstyled text only. Authored and image styles stay intact.",
+                );
             }
             Drawer::Framing => {
                 section(82, "Fit the picture inside an aspect frame");
-                text(264, "Framing never stretches or crops the picture.");
+                text(264, "A matte never stretches or crops the picture.");
                 text(
                     286,
                     if self.compare.is_some() {
@@ -1633,7 +2339,7 @@ impl App {
                     } else if !self.loaded || self.info.width <= 0 || self.info.cover {
                         "Open a video or still image to choose its frame."
                     } else {
-                        "Original fits the full player. This choice only affects viewing."
+                        "For true aspect correction, right-click video → Aspect ratio."
                     },
                 );
             }
@@ -1652,6 +2358,13 @@ impl App {
         }
         if self.drawer != Drawer::Shortcuts {
             let msg = self.toast.as_deref().unwrap_or(match self.drawer {
+                Drawer::Scenes if self.private => {
+                    "Private: edits last for this clip. Export explicitly to keep them."
+                }
+                Drawer::Scenes => "Save for this video. Import/export uses Fio scene marker JSON.",
+                Drawer::Decode => {
+                    "Decode choices apply to this session. The active decoder is shown above."
+                }
                 Drawer::Queue => "Enter plays the selected item   ·   Esc closes this window",
                 Drawer::Lab if self.compare.is_some() => {
                     "A is the audio source   ·   Space toggles both clips"
@@ -1668,10 +2381,12 @@ impl App {
                 | Drawer::Picture
                 | Drawer::Sound
                 | Drawer::Framing
+                | Drawer::Captions
+                | Drawer::Scopes
                 | Drawer::None => "",
                 Drawer::Shortcuts => unreachable!(),
             });
-            if !msg.is_empty() {
+            if !msg.is_empty() && self.drawer != Drawer::Scopes {
                 p.label([x, h - 23, a, 19], msg, 12, 400, MUTED, LEFT);
             }
         }
@@ -1729,6 +2444,23 @@ impl App {
                         p.mono([w - 91, y, 80, h], "UNAVAILABLE", 10, CORAL, RIGHT);
                     }
                 }
+            } else if id == SCENE_ROWS {
+                if let Some(marker) = self.scene_rows().get(i) {
+                    p.mono([10, y, 94, h], &stamp(marker.start, true), 11, ACCENT, LEFT);
+                    p.label([108, y, w - 234, h], &marker.label, 14, 550, TEXT, LEFT);
+                    p.label(
+                        [w - 118, y, 105, h],
+                        marker.kind.label(),
+                        12,
+                        550,
+                        if marker.kind == crate::viewing::Kind::Action {
+                            ACCENT
+                        } else {
+                            MUTED
+                        },
+                        RIGHT,
+                    );
+                }
             } else if id == NOTES {
                 if let Some(n) = self.journal.get(self.queue.playing()).get(i) {
                     p.mono([8, y, 94, h], &stamp(n.at, true), 12, ACCENT, LEFT);
@@ -1764,7 +2496,9 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+,", "Preferences"),
     ("P", "Picture and viewing look"),
     ("V", "Sound and volume"),
-    ("X", "Aspect framing"),
+    ("X", "Matte framing (no stretching)"),
+    ("Ctrl+B", "Bookmark the current local video time"),
+    ("Ctrl+K", "Open bookmarks for the current video"),
     ("Alt+M", "More commands"),
     ("F1  /  ?", "Keyboard shortcuts"),
     ("", "PLAYBACK"),
@@ -1777,6 +2511,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Page Up  /  Down", "Previous or next file"),
     ("[  /  ]", "Decrease or increase speed"),
     ("R", "Repeat this file"),
+    ("Ctrl+I", "Video scopes and HDR inspector"),
     ("A  /  S  /  Ctrl+J", "Audio / subtitles / chapters"),
     ("", "TIMELINE & FRAME LAB"),
     ("Alt+T", "Timeline commands"),
@@ -1787,6 +2522,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("B", "Compare with another video"),
     ("−  /  +", "Shift comparison B by 10 ms"),
     ("W  /  Shift+←  /  →", "Toggle or move the wipe"),
+    ("H", "Temporarily hide or restore subtitles"),
     ("Ctrl+Scroll  /  0", "Zoom the picture / reset"),
     ("Ctrl+S", "Save a PNG snapshot"),
     ("", "ACCESSIBILITY"),
@@ -1815,7 +2551,18 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 }
                 _ => PANEL_BASE,
             });
-            SetTextColor(dc, rgb(TEXT));
+            let ink = if msg == WM_CTLCOLORSTATIC
+                && GetDlgCtrlID(l as HWND) as usize == SCENE_EDIT_FEEDBACK
+            {
+                if inspect(|a| a.scene_status().1).unwrap_or(false) {
+                    CORAL
+                } else {
+                    MUTED
+                }
+            } else {
+                TEXT
+            };
+            SetTextColor(dc, rgb(ink));
             SetBkColor(dc, color);
             SetDCBrushColor(dc, color);
             return GetStockObject(DC_BRUSH) as isize;
@@ -1858,15 +2605,19 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 Drawer::Queue => (376, 447),
                 Drawer::Network => (335, 312),
                 Drawer::Updates => (350, 360),
-                Drawer::Lab => (360, 437),
+                Drawer::Lab => (424, 505),
                 Drawer::Preferences => (364, 399),
                 Drawer::Help => (385, 410),
                 Drawer::About => (380, 365),
                 Drawer::Licenses => (420, 365),
                 Drawer::ReviewExit => (392, 260),
                 Drawer::Picture => (352, 377),
-                Drawer::Sound => (352, 307),
+                Drawer::Sound => (365, 374),
                 Drawer::Framing => (342, 323),
+                Drawer::Captions => (380, 453),
+                Drawer::Scopes => (400, 500),
+                Drawer::Scenes => (514, 552),
+                Drawer::Decode => (455, 472),
                 _ => (343, 363),
             };
             let mut r = rect(dpi, 0, 0, client_min.0, client_min.1);
@@ -1880,7 +2631,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             return 0;
         }
         WM_DPICHANGED if l != 0 => {
-            place(hwnd, *(l as *const RECT));
+            let suggested = *(l as *const RECT);
+            let frame = screen_work(hwnd, Some(&suggested))
+                .map_or(suggested, |work| fit_suggested(suggested, work));
+            place(hwnd, frame);
             PostMessageW(hwnd, RELAYOUT, 0, 0);
             return 0;
         }
@@ -1913,6 +2667,25 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 return 0;
             }
         }
+        WM_HSCROLL
+            if l != 0
+                && matches!(
+                    GetDlgCtrlID(l as HWND) as usize,
+                    CAPTION_SIZE | CAPTION_POSITION | CAPTION_SECOND_POSITION
+                ) =>
+        {
+            if w as u16 != TB_ENDTRACK as u16 {
+                mutate(|a| {
+                    if a.drawer == Drawer::Captions {
+                        a.adjust_caption(
+                            GetDlgCtrlID(l as HWND) as usize,
+                            SendMessageW(l as HWND, TBM_GETPOS, 0, 0) as u16,
+                        );
+                    }
+                });
+            }
+            return 0;
+        }
         WM_HSCROLL if l != 0 && GetDlgCtrlID(l as HWND) == VOLUME_SLIDER as i32 => {
             if w as u16 != TB_ENDTRACK as u16 {
                 mutate(|a| {
@@ -1937,9 +2710,35 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             }
             return 0;
         }
+        WM_DROPFILES => {
+            lab_drop::handle(w as HDROP, true, false);
+            return 0;
+        }
         WM_COMMAND => {
             let id = w & 0xffff;
             let note = (w >> 16) as u32;
+            if id == SCENE_ROWS {
+                if note == LBN_SELCHANGE {
+                    mutate(|a| a.scene_select(usize::try_from(a.selected(SCENE_ROWS)).ok()));
+                }
+                return 0;
+            }
+            if matches!(id, SCENE_LABEL | SCENE_FROM | SCENE_UNTIL | SCENE_TARGET)
+                && note == EN_CHANGE
+            {
+                mutate(|a| a.scene_changed());
+                return 0;
+            }
+            if note == BN_CLICKED
+                && l != 0
+                && matches!(
+                    id,
+                    SCENE_NEW | SCENE_IMPORT_BUTTON | SCENE_REVERT_DRAFT..=SCENE_PREVIEW_TARGET
+                )
+                && mutate(|a| a.scene_local_action(id)).unwrap_or(false)
+            {
+                return 0;
+            }
             if id == SHORTCUT_LIST || id == LEGAL_TEXT {
                 return 0;
             }
@@ -1966,6 +2765,18 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scene_editor_shrinks_marker_list_before_overlapping_footer() {
+        assert_eq!(scene_list_height(583), 112);
+        assert_eq!(scene_list_height(552), 86);
+        for height in [548, 552, 583, 720] {
+            let shift = scene_shift(height);
+            assert!(118 + scene_list_height(height) < 235 + shift);
+            assert!(SCENE_STATUS_Y + shift + 25 < SCENE_SAVE_Y + shift);
+            assert!(SCENE_SAVE_Y + shift + 35 < height - 30);
+        }
+    }
 
     #[test]
     fn floating_placement_keeps_all_corners_visible_on_left_monitor() {

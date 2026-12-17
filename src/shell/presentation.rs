@@ -4,7 +4,7 @@ use super::*;
 pub(super) const NORMAL_CEILING: f64 = 100.;
 const BOOST_CEILING: f64 = 150.;
 
-fn normal_tick(len: i32) -> i32 {
+pub(super) fn normal_tick(len: i32) -> i32 {
     (f64::from(len) * NORMAL_CEILING / BOOST_CEILING).round() as i32
 }
 
@@ -33,6 +33,26 @@ pub(super) enum Shape {
 }
 
 impl Shape {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Original => "Original (from media)",
+            Self::Classic => "4:3 (Classic)",
+            Self::Wide => "16:9 (Wide)",
+            Self::Scope => "21:9 (Cinema)",
+            Self::Square => "1:1 (Square)",
+        }
+    }
+
+    fn mpv_value(self) -> &'static str {
+        match self {
+            Self::Original => "no",
+            Self::Classic => "4:3",
+            Self::Wide => "16:9",
+            Self::Scope => "21:9",
+            Self::Square => "1:1",
+        }
+    }
+
     fn ratio(self) -> Option<(i32, i32)> {
         Some(match self {
             Self::Original => return None,
@@ -57,6 +77,45 @@ impl Shape {
 }
 
 impl App {
+    pub(super) fn set_captions_hidden(&mut self, hidden: bool) {
+        if self.captions_hidden == hidden {
+            return;
+        }
+        self.captions_hidden = hidden;
+        let value = if hidden { "no" } else { "yes" };
+        self.set("sub-visibility", value);
+        self.set("secondary-sub-visibility", value);
+    }
+
+    pub(super) fn apply_captions(&mut self, chosen: core::Captions) {
+        let chosen = chosen.bounded();
+        self.settings.captions = chosen;
+        self.send_captions();
+        if self.drawer == Drawer::Captions {
+            self.layout_tool();
+        }
+    }
+    pub(super) fn adjust_caption(&mut self, id: usize, position: u16) {
+        let mut c = self.settings.captions;
+        match id {
+            CAPTION_SIZE => c.size = position,
+            CAPTION_POSITION => c.primary = position.min(100) as u8,
+            CAPTION_SECOND_POSITION => c.secondary = position.min(100) as u8,
+            _ => return,
+        }
+        if c != self.settings.captions {
+            self.apply_captions(c);
+        }
+    }
+    pub(super) fn send_captions(&self) {
+        let c = self.settings.captions;
+        let scale = format!("{:.2}", f64::from(c.size) / 100.);
+        self.set("sub-scale", &scale);
+        self.set("secondary-sub-scale", &scale);
+        self.set("sub-pos", &c.primary.to_string());
+        self.set("secondary-sub-pos", &c.secondary.to_string());
+        self.set("sub-color", &c.color.option());
+    }
     pub(super) fn volume_ceiling(&self) -> f64 {
         BOOST_CEILING
     }
@@ -102,11 +161,40 @@ impl App {
             Shape::Original
         }
     }
+    pub(super) fn available_aspect(&self) -> bool {
+        self.loaded
+            && !self.loading
+            && self.info.width > 0
+            && !self.info.cover
+            && self.compare.is_none()
+    }
+    pub(super) fn sync_aspect(&mut self) {
+        let value = if self.available_aspect() {
+            self.aspect
+        } else {
+            Shape::Original
+        };
+        if self.aspect_sent != value {
+            self.set("video-aspect-override", value.mpv_value());
+            self.aspect_sent = value;
+        }
+    }
+    pub(super) fn set_aspect(&mut self, selected: Shape) {
+        if !self.available_aspect() {
+            return;
+        }
+        self.aspect = selected;
+        self.shape = Shape::Original;
+        self.sync_aspect();
+        self.layout();
+    }
     pub(super) fn set_shape(&mut self, selected: Shape) {
         if self.compare.is_some() || !self.loaded || self.info.width <= 0 || self.info.cover {
             return;
         }
         self.shape = selected;
+        self.aspect = Shape::Original;
+        self.sync_aspect();
         self.layout();
     }
     pub(super) fn picture_frame(&self) -> (i32, i32, i32, i32) {

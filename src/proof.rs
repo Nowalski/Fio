@@ -59,6 +59,9 @@ impl Harness {
                 Notice::Shot(_) => "shot",
                 Notice::PictureRejected(e) => return Err(e.into()),
                 Notice::Loaded(..) => "loaded",
+                Notice::LiveDecode(..) | Notice::DecodeMode(..) | Notice::AudioReconnected(..) => {
+                    continue;
+                }
             };
             if kind == expected {
                 return Ok(());

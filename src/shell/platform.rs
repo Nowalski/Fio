@@ -5,7 +5,7 @@ use super::{
 };
 use std::os::windows::fs::MetadataExt;
 use windows_sys::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_REPARSE_POINT, GetDriveTypeW};
-use windows_sys::Win32::System::SystemServices::MK_SHIFT;
+use windows_sys::Win32::System::SystemServices::{MK_CONTROL, MK_SHIFT};
 use windows_sys::Win32::System::WindowsProgramming::DRIVE_FIXED;
 const CLASS: windows_sys::core::PCWSTR = w!("Fio.Cinema.1");
 pub fn run(args: Launch) -> Result<(), String> {
@@ -210,11 +210,19 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         drawer: Drawer::None,
         boost_warned: false,
         shape: Default::default(),
+        aspect: Default::default(),
+        captions_hidden: false,
+        aspect_sent: Default::default(),
+        viewing: Default::default(),
+        scopes: Default::default(),
+        decode: Default::default(),
+        hdr: Default::default(),
         picture: Default::default(),
         picture_sent: Default::default(),
         picture_problem: None,
         tool: Default::default(),
         full: None,
+        pin_window: false,
         hud: hud::Hud::new(hud::create(hwnd, module)),
         mini: false,
         expanded_size: None,
@@ -230,6 +238,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         closing: false,
         dead: false,
         hardware,
+        audio_reconnect: None,
         private: args.private,
         owned: args.owned,
         settings,
@@ -239,6 +248,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         live_clock: Default::default(),
         rejoin_pause: None,
         source_generation: u64::from(first.is_some()),
+        source_identity: None,
         native_transport: Default::default(),
         taskbar_created: RegisterWindowMessageW(w!("TaskbarButtonCreated")),
         update_task: None,
@@ -250,6 +260,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         pending_update_install: false,
         journal: Journal::default(),
         initial_b: args.compare,
+        lab_drop: Default::default(),
         demo: std::env::current_exe().ok().and_then(|exe| {
             let pair = [
                 exe.with_file_name("Fio-Demo-A.mp4"),
@@ -263,6 +274,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         drag: None,
         hover: None,
         preview: Default::default(),
+        intro_scan: Default::default(),
         time_view: Default::default(),
         toast: None,
         fail: None,
@@ -302,8 +314,15 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
     let mut m = MSG::default();
     while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
         if (m.message == WM_KEYDOWN || m.message == WM_SYSKEYDOWN)
-            && mutate(|a| a.key(m.wParam as u16, m.message == WM_SYSKEYDOWN, m.hwnd))
-                .unwrap_or(false)
+            && mutate(|a| {
+                a.key(
+                    m.wParam as u16,
+                    m.message == WM_SYSKEYDOWN,
+                    m.hwnd,
+                    m.lParam,
+                )
+            })
+            .unwrap_or(false)
         {
             continue;
         }
@@ -321,7 +340,7 @@ unsafe fn down(k: u16) -> bool {
     GetKeyState(k as i32) < 0
 }
 impl App {
-    unsafe fn key(&mut self, k: u16, alt: bool, h: HWND) -> bool {
+    unsafe fn key(&mut self, k: u16, alt: bool, h: HWND, key_data: isize) -> bool {
         let ctrl = down(VK_CONTROL);
         let shift = down(VK_SHIFT);
         if self.closing {
@@ -383,11 +402,7 @@ impl App {
         }
         if k == VK_RETURN {
             match id {
-                SEARCH => {
-                    if let Some(i) = self.queue.filtered.first().copied() {
-                        self.open_at(i, false);
-                    }
-                }
+                SEARCH => self.queue_enter(),
                 TIME => self.action(JUMP),
                 ENTRY => self.action(NOTE),
                 URL_FIELD => self.action(CONNECT_STREAM),
@@ -434,11 +449,19 @@ impl App {
                 'O' => OPEN,
                 'L' => ADD,
                 'J' => CHAPTERS,
+                'I' => SCOPES_WINDOW,
+                'B' => BOOKMARK_ADD,
+                'K' => BOOKMARKS_MENU,
                 'S' => SCREENSHOT,
                 '0' => TL_RESET,
                 _ => return false,
             };
             self.action(action);
+            return true;
+        }
+        // WM_KEYDOWN bit 30 marks a repeat, not a new H press.
+        // Keep this below editable controls and Ctrl shortcut routing.
+        if c == 'H' && key_data & (1 << 30) != 0 {
             return true;
         }
         match k {
@@ -479,6 +502,7 @@ impl App {
                 'G' => CLOCK,
                 'M' => VOL,
                 'S' => SUB,
+                'H' => TOGGLE_CAPTIONS,
                 'A' => AUDIO,
                 'B' => COMPARE,
                 'W' => WIPE,
@@ -504,6 +528,9 @@ impl App {
         let (x, y) = (dp(pt.x, self.dpi), dp(pt.y, self.dpi));
         if msg == WM_MOUSEMOVE {
             self.hud_pointer(x, y);
+            if self.drawer == Drawer::Scopes {
+                self.scope_pointer(pt);
+            }
         } else if matches!(
             msg,
             WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_LBUTTONDOWN | WM_LBUTTONUP
@@ -536,8 +563,10 @@ impl App {
             WM_MBUTTONUP if time => self.timeline_reset(),
             WM_MOUSEWHEEL => {
                 let dir = (w >> 16) as i16 as f64 / 120.;
-                if down(VK_CONTROL) && cinema {
-                    self.zoom(dir * 0.25, x, y);
+                if down(VK_CONTROL) || w & MK_CONTROL as usize != 0 {
+                    if cinema {
+                        self.zoom(dir * 0.25, x, y);
+                    }
                 } else {
                     self.volume_to(self.state.volume + dir * 3.);
                 }
@@ -578,9 +607,13 @@ impl App {
                 Some(Drag::Divider) => self.move_seam(x),
                 Some(Drag::Time(_)) => {
                     self.drag = Some(Drag::Time(t));
-                    if self
-                        .last_scrub
-                        .is_none_or(|a| a.elapsed() > Duration::from_millis(85))
+                    // A paused review must not replace the selected frame with
+                    // an approximate keyframe. Release commits the exact seek;
+                    // Escape leaves the paused frame unchanged.
+                    if !self.state.paused
+                        && self
+                            .last_scrub
+                            .is_none_or(|a| a.elapsed() > Duration::from_millis(85))
                     {
                         self.cmd(&["seek", &t.to_string(), "absolute+keyframes"]);
                         self.last_scrub = Some(Instant::now());
@@ -648,6 +681,9 @@ impl App {
                 }
             }
             WM_MOUSELEAVE => {
+                if self.drawer == Drawer::Scopes {
+                    self.hide_readout();
+                }
                 self.preview_cancel(false);
                 self.hover = None;
                 self.footer();
@@ -668,6 +704,7 @@ unsafe fn pick(hwnd: HWND, id: usize) {
         ADD_AUDIO => Pick::Audio,
         COMPARE => Pick::Comparison,
         LOAD_QUEUE => Pick::Queue,
+        SCENE_IMPORT => Pick::SceneMarkers,
         _ => Pick::Media,
     };
     let (parent, generation) =
@@ -676,12 +713,13 @@ unsafe fn pick(hwnd: HWND, id: usize) {
     mutate(|app| match result {
         Ok(files) if files.is_empty() => {}
         Ok(_)
-            if matches!(id, ADD_CAPTION | ADD_AUDIO | COMPARE)
+            if matches!(id, ADD_CAPTION | ADD_AUDIO | COMPARE | SCENE_IMPORT)
                 && generation != app.source_generation =>
         {
             app.notify("The playing file changed. Choose again for the current file.");
         }
         Ok(files) if id == COMPARE => app.begin_compare(files[0].clone()),
+        Ok(files) if id == SCENE_IMPORT => app.load_scene_ranges(&files[0]),
         Ok(files) if matches!(id, ADD_CAPTION | ADD_AUDIO) => {
             app.open_sidecar(&files[0], id == ADD_AUDIO)
         }
@@ -729,11 +767,24 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             });
         }
         WM_MOVE | WM_CANCELMODE => {
-            mutate(|a| a.preview_cancel(false));
+            mutate(|a| {
+                a.preview_cancel(false);
+                if msg == WM_MOVE {
+                    a.hide_readout();
+                    a.sync_decode_view();
+                }
+            });
+            if msg == WM_MOVE && GetWindowLongPtrW(hwnd, GWL_STYLE) as u32 & WS_POPUP != 0 {
+                PostMessageW(hwnd, MODE_SYNC, 0, 0);
+            }
+        }
+        WM_DISPLAYCHANGE => {
+            PostMessageW(hwnd, MODE_SYNC, 0, 0);
         }
         WM_ENTERSIZEMOVE => {
             mutate(|a| {
                 a.preview_cancel(false);
+                a.suspend_scopes();
                 a.moving = true;
             });
         }
@@ -744,6 +795,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 a.sync_labels();
                 a.footer();
             });
+            PostMessageW(hwnd, MODE_SYNC, 0, 0);
         }
         WM_RBUTTONUP => {
             let mut pt = POINT {
@@ -779,8 +831,19 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             );
             return 0;
         }
+        intro_scan::READY => {
+            mutate(App::intro_ready);
+            return 0;
+        }
+        pq_ui::READY => {
+            mutate(App::hdr_ready);
+            return 0;
+        }
         MODE_SYNC => {
-            mutate(App::sync_mode);
+            mutate(|a| {
+                a.sync_fullscreen_monitor();
+                a.sync_mode();
+            });
             return 0;
         }
         UPDATE_DONE => {
@@ -802,8 +865,19 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                     return;
                 };
                 a.update_task = None;
-                a.update_progress = None;
+                let cancelled = a.update_progress.take().is_some_and(|status| {
+                    status.cancelled.load(std::sync::atomic::Ordering::Relaxed)
+                });
                 if a.closing {
+                    return;
+                }
+                if cancelled && matches!(result, UpdateReply::Downloaded(_)) {
+                    // An installer may finish verification just after Cancel.
+                    // Dropping this late result discards only our staged payload.
+                    a.update_message = "Download canceled. Nothing was installed.".into();
+                    if a.drawer == Drawer::Updates {
+                        a.layout_tool();
+                    }
                     return;
                 }
                 use crate::update::{self, Check};
@@ -823,7 +897,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                         } else {
                             format!("Fio {} is available. {}", offer.version, offer.notes)
                         };
-                        a.update_offer = Some(offer);
+                        a.update_offer = Some(*offer);
                     }
                     UpdateReply::Checked(Ok(Check::Public(update::public::Status::Available(
                         page,
@@ -843,7 +917,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                                 page.version
                             )
                         };
-                        a.update_page = Some(page);
+                        a.update_page = Some(*page);
                     }
                     UpdateReply::Checked(Ok(Check::Public(
                         update::public::Status::NotPublished,
@@ -869,7 +943,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                             "Fio {} is ready. Install opens Windows Setup and closes Fio.",
                             installer.version()
                         );
-                        a.update_ready = Some(installer);
+                        a.update_ready = Some(*installer);
                     }
                 }
                 if a.drawer == Drawer::Updates {
@@ -891,12 +965,17 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             return 0;
         }
         WM_SIZE if w == SIZE_MINIMIZED as usize => {
+            mutate(App::suspend_scopes);
+            mutate(App::hdr_cancel);
+            mutate(App::scope_tick);
+            mutate(App::sync_decode_view);
             mutate(App::preview_forget_window);
         }
         WM_SIZE => {
             if mutate(|a| {
                 a.preview_cancel(false);
                 a.layout();
+                a.scope_tick();
             })
             .is_none()
             {
@@ -906,7 +985,15 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             return 0;
         }
         WM_DPICHANGED => {
+            mutate(App::suspend_scopes);
             mutate(App::preview_forget_window);
+            if GetWindowLongPtrW(hwnd, GWL_STYLE) as u32 & WS_POPUP != 0 {
+                // The suggested DPI-scaled window rect is for a normal
+                // window. A fullscreen popup instead tracks monitor pixels.
+                PostMessageW(hwnd, MODE_SYNC, 0, 0);
+                PostMessageW(hwnd, REPAINT, 0, 0);
+                return 0;
+            }
             let r = &*(l as *const RECT);
             SetWindowPos(
                 hwnd,
@@ -966,6 +1053,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                     rect(a.dpi, 0, 0, a.w, a.h),
                 )
             });
+            return 0;
+        }
+        crate::scopes::READY => {
+            mutate(App::scope_tick);
             return 0;
         }
         preview::READY => {
@@ -1032,26 +1123,39 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
         }
         WM_LBUTTONDOWN | WM_LBUTTONUP | WM_LBUTTONDBLCLK | WM_MOUSEMOVE | WM_MOUSELEAVE
         | WM_CAPTURECHANGED | WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_MBUTTONUP => {
-            mutate(|a| a.input(msg, w, l));
+            let popup = mutate(|a| {
+                a.input(msg, w, l);
+                if msg == WM_MOUSEMOVE && a.drawer == Drawer::Scopes {
+                    a.scope_popup()
+                } else {
+                    null_mut()
+                }
+            })
+            .unwrap_or_default();
+            // Paint only the small chip after releasing the app borrow.
+            if !popup.is_null() {
+                UpdateWindow(popup);
+            }
             return 0;
         }
         WM_DROPFILES => {
-            let hd = w as HDROP;
-            let mut files = vec![];
-            let count = DragQueryFileW(hd, u32::MAX, null_mut(), 0);
-            for i in 0..count {
-                let n = DragQueryFileW(hd, i, null_mut(), 0);
-                let mut buf = vec![0; n as usize + 1];
-                let len = DragQueryFileW(hd, i, buf.as_mut_ptr(), n + 1);
-                if let Ok(v) = String::from_utf16(&buf[..len as usize]) {
-                    files.push(PathBuf::from(v));
-                }
+            lab_drop::handle(w as HDROP, false, down(VK_CONTROL));
+            return 0;
+        }
+        lab_drop::READY => {
+            if mutate(App::finish_lab_drop).is_none() {
+                PostMessageW(hwnd, lab_drop::READY, 0, 0);
             }
-            DragFinish(hd);
-            mutate(|a| a.scan(files, down(VK_CONTROL), false));
             return 0;
         }
         WM_TIMER => {
+            if w == scopes_ui::TIMER {
+                mutate(|a| {
+                    a.hdr_tick();
+                    a.scope_tick();
+                });
+                return 0;
+            }
             if w == TIMER_HUD {
                 mutate(App::hud_idle);
                 return 0;
