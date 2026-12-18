@@ -308,10 +308,16 @@ unsafe extern "C" fn mouse(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         emit(Action::Click("full"));
         return 1;
     }
-    // GDK_BUTTON_PRESS on a zoomed picture starts a pan drag.
-    if b == 1 && kind == 4 && ZOOMED.get() && unsafe { films_point(e) }.is_some() {
-        PAN_FROM.set(unsafe { root(e) });
-        emit(Action::PanStart);
+    // GDK_BUTTON_PRESS on the picture: a zoomed picture starts a pan drag,
+    // otherwise a click plays or pauses, as on Windows. The two presses of
+    // a double-click cancel out before it toggles fullscreen.
+    if b == 1 && kind == 4 && unsafe { films_point(e) }.is_some() {
+        if ZOOMED.get() {
+            PAN_FROM.set(unsafe { root(e) });
+            emit(Action::PanStart);
+        } else {
+            emit(Action::Click("picture_click"));
+        }
         return 1;
     }
     0
@@ -382,6 +388,17 @@ unsafe extern "C" fn seek_scroll(w: Ptr, e: Ptr, _: Ptr) -> i32 {
         }
     }
     1
+}
+/// Middle-click on the seek bar shows the whole file again, as on Windows.
+#[cfg(target_os = "linux")]
+unsafe extern "C" fn seek_press(_: Ptr, e: Ptr, _: Ptr) -> i32 {
+    let mut b = 0;
+    unsafe { gdk_event_get_button(e, &mut b) };
+    if b == 2 {
+        emit(Action::Click("zoom_reset"));
+        return 1;
+    }
+    0
 }
 #[cfg(target_os = "linux")]
 unsafe extern "C" fn seek_leave(_: Ptr, _: Ptr, _: Ptr) -> i32 {
@@ -726,6 +743,7 @@ impl Ui {
                 gtk_widget_add_events(seek, (1 << 2) | (1 << 13) | (1 << 21) | (1 << 23));
                 signal(seek, c"motion-notify-event", seek_motion as *const (), 0);
                 signal(seek, c"scroll-event", seek_scroll as *const (), 0);
+                signal(seek, c"button-press-event", seek_press as *const (), 0);
                 signal(seek, c"leave-notify-event", seek_leave as *const (), 0);
                 let pop = ui.w("preview_popup");
                 gtk_popover_set_relative_to(pop, seek);
