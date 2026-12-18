@@ -47,32 +47,38 @@ pub fn filter(gamma: &str, w: i64, h: i64) -> String {
     )
 }
 
-/// What the tone mapper last sent to one player: the decoded size, if on.
+/// What the tone mapper did for one player.
 #[derive(Default)]
-pub struct Tone(Option<(i64, i64)>);
+pub struct Tone {
+    /// The decoded size the filter was last tried for (None: SDR).
+    tried: Option<Option<(i64, i64)>>,
+    /// Whether the filter is in mpv's chain now.
+    on: bool,
+}
 
 impl Tone {
     /// Brings `p`'s filter in step with its decoded picture. Call it on each
-    /// tick; it only touches mpv's filter chain when something changed.
+    /// tick; it only touches mpv's filter chain when the picture changed,
+    /// so an FFmpeg without `zscale` is asked once, not on every tick.
     pub fn sync(&mut self, p: &Player, software: bool) {
         let gamma = p.get("video-dec-params/gamma");
         let want = (software && hdr(&gamma)).then(|| {
             let n = |k| p.number(k).map_or(0, |v| v as i64);
             (n("video-dec-params/w"), n("video-dec-params/h"))
         });
-        if want == self.0 {
+        if self.tried == Some(want) {
             return;
         }
         self.clear(p);
-        if let Some((w, h)) = want
-            && p.command(&["vf", "add", &filter(&gamma, w, h)]).is_ok()
-        {
-            self.0 = want;
+        self.tried = Some(want);
+        if let Some((w, h)) = want {
+            self.on = p.command(&["vf", "add", &filter(&gamma, w, h)]).is_ok();
         }
     }
     /// Removes the filter, e.g. before another file opens.
     pub fn clear(&mut self, p: &Player) {
-        if self.0.take().is_some() {
+        self.tried = None;
+        if std::mem::take(&mut self.on) {
             let _ = p.command(&["vf", "remove", LABEL]);
         }
     }

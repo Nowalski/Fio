@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Linux: if the system's FFmpeg can't tone map (no `zscale`), Fio now tries once per file and keeps the original picture, instead of rebuilding mpv's video filters on every tick.
 - Linux: HDR10 and HLG movies no longer look blown out. Linux draws video in software by default, and there mpv clipped HDR to SDR, washing highlights to white and shifting bright colors. Fio now tone maps them with FFmpeg's Hable curve (at up to 1080p, then scaled to the window), also for Frame Lab's B. This uses noticeably more CPU for HDR files only.
 - Linux: when Fio draws video in software (no OpenGL, and always for Frame Lab's B), a phone video with a rotation tag or the Rotate button no longer closes the app with an mpv assertion. The picture is turned with FFmpeg's transpose filter instead; with OpenGL mpv still turns it.
 - Linux: Rotate and Reset also fit a zoomed picture again, since a zoomed spot does not survive a quarter turn.
