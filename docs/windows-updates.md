@@ -14,6 +14,8 @@ Installed Fio can download a package only if it has authenticated approval. Afte
 
 ## Approve an exact release
 
+The usual route is two manual workflows, described in [Releasing Fio](releasing.md): **Build release** makes a draft from Main, and after testing, **Approve Windows release** with only the version signs the draft's MSI, attaches the bundle and publishes. The steps below are what those workflows do, and still work by hand.
+
 1. Build and verify the portable and MSI artifacts, preserve their matching source, and compute the MSI length and SHA-256. The public source commit must contain the matching installer and verified release workflow.
 2. From the owner account, manually dispatch **Approve Windows release** on Main with the exact source commit, version, size and MSI digest. This signs the project's approval of the already tested bytes. It does not claim a GitHub runner built those bytes. The job is owner-only, uses one SHA-pinned GitHub action, and needs only ephemeral read/OIDC/attestation access.
 3. Verify the actual public bundle under the exact Fio identity and test the unchanged asset from a staged, isolated update path. Do not publish an installer if the official download does not match those exact bytes. Older releases without attestations remain manual.

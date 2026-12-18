@@ -8,21 +8,61 @@ on:
         required: true
         type: string
       sha256:
-        description: SHA-256 of the exact locally verified Windows MSI
-        required: true
+        description: SHA-256 of the exact locally verified MSI (leave empty to use the MSI in the draft release)
+        required: false
         type: string
       bytes:
-        description: Exact size of the MSI in bytes
-        required: true
+        description: Exact size of the MSI in bytes (leave empty with sha256)
+        required: false
         type: string
       source_commit:
-        description: Source commit used for the exact MSI
-        required: true
+        description: Source commit used for the exact MSI (leave empty with sha256)
+        required: false
         type: string
+      publish:
+        description: Attach the signature to the draft release and publish it as latest
+        type: boolean
+        default: true
 permissions: {}
 jobs:
+  draft:
+    # Reads the tested MSI from the draft that "Build release" made. Skipped
+    # when the MSI digest, size and commit are typed in by hand.
+    if: inputs.sha256 == '' && github.repository_id == '1498950189' && github.actor_id == '21989757' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write # draft releases are only visible with write access
+    outputs:
+      sha256: ${{ steps.msi.outputs.sha256 }}
+      bytes: ${{ steps.msi.outputs.bytes }}
+      commit: ${{ steps.msi.outputs.commit }}
+    steps:
+      - id: msi
+        name: Measure the MSI in the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIO_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$FIO_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          release="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq "[.[] | select(.tag_name == \"v$FIO_VERSION\" and .draft)] | first")"
+          if [[ -z "$release" || "$release" == null ]]; then
+            echo "::error::No draft release v$FIO_VERSION. Run Build release first."; exit 1; fi
+          commit="$(jq -r .target_commitish <<<"$release")"
+          if [[ "$commit" != "$GITHUB_SHA" ]]; then
+            echo "::error::The draft was built from $commit but main is now $GITHUB_SHA. Run Build release again."; exit 1; fi
+          gh release download "v$FIO_VERSION" --repo "$GITHUB_REPOSITORY" --pattern "Fio-$FIO_VERSION-Setup-x64.msi" --dir msi
+          file="msi/Fio-$FIO_VERSION-Setup-x64.msi"
+          echo "sha256=$(sha256sum "$file" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "bytes=$(stat -c %s "$file")" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
   approve:
-    if: github.repository_id == '1498950189' && github.actor_id == '21989757' && github.ref == 'refs/heads/main'
+    needs: draft
+    if: always() && (needs.draft.result == 'success' || (needs.draft.result == 'skipped' && inputs.sha256 != '')) && github.repository_id == '1498950189' && github.actor_id == '21989757' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
@@ -35,9 +75,9 @@ jobs:
         shell: bash
         env:
           FIO_VERSION: ${{ inputs.version }}
-          FIO_SHA256: ${{ inputs.sha256 }}
-          FIO_BYTES: ${{ inputs.bytes }}
-          FIO_SOURCE_COMMIT: ${{ inputs.source_commit }}
+          FIO_SHA256: ${{ inputs.sha256 || needs.draft.outputs.sha256 }}
+          FIO_BYTES: ${{ inputs.bytes || needs.draft.outputs.bytes }}
+          FIO_SOURCE_COMMIT: ${{ inputs.source_commit || needs.draft.outputs.commit }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -73,3 +113,46 @@ jobs:
           subject-digest: ${{ steps.release.outputs.digest }}
           predicate-type: https://github.com/Nowalski/Fio/attestations/windows-release/v1
           predicate-path: fio-approval.json
+
+  publish:
+    # Attaches the signature as Fio-<version>-Setup-x64.msi.sigstore.json,
+    # refreshes the checksums and publishes the draft as the latest release.
+    needs: [draft, approve]
+    if: needs.draft.result == 'success' && needs.approve.result == 'success' && inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      attestations: read
+    steps:
+      - name: Verify the signature and publish the draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIO_VERSION: ${{ inputs.version }}
+          FIO_SHA256: ${{ needs.draft.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          tag="v$FIO_VERSION"
+          msi="Fio-$FIO_VERSION-Setup-x64.msi"
+          mkdir assets && cd assets
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY"
+          test "$(sha256sum "$msi" | cut -d' ' -f1)" = "$FIO_SHA256"
+          mkdir ../att
+          (cd ../att && gh attestation download "../assets/$msi" --repo "$GITHUB_REPOSITORY" \
+            --predicate-type https://github.com/Nowalski/Fio/attestations/windows-release/v1)
+          # The newest attestation for these bytes, as one JSON line like earlier releases.
+          cat ../att/*.jsonl | grep -v '^[[:space:]]*$' | tail -n 1 | tr -d '\n' > "$msi.sigstore.json"
+          gh attestation verify "$msi" --repo "$GITHUB_REPOSITORY" --bundle "$msi.sigstore.json" \
+            --predicate-type https://github.com/Nowalski/Fio/attestations/windows-release/v1 \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/approve-windows-release.yml" \
+            --source-ref refs/heads/main --source-digest "$GITHUB_SHA"
+          files=()
+          for f in "$msi" "$msi.sigstore.json" "Fio-$FIO_VERSION-win64-Portable.zip" \
+                   "fio-player_${FIO_VERSION}_amd64.deb" "Fio-$FIO_VERSION-Corresponding-Source.zip"; do
+            [[ -f "$f" ]] && files+=("$f")
+          done
+          sha256sum "${files[@]}" > "Fio-$FIO_VERSION-SHA256SUMS.txt"
+          gh release upload "$tag" "$msi.sigstore.json" "Fio-$FIO_VERSION-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          echo "Published $tag: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
