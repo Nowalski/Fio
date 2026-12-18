@@ -93,3 +93,32 @@ jobs:
               /work/target/debug/FioPlayer --probe /work/marked.mp4 > /work/proof.json
               python3 -B -c "import json; p=json.load(open(\"/work/proof.json\")); assert p[\"platform\"] == \"linux\" and p[\"render\"] == \"software-offscreen\" and p[\"decoded_frames\"] == [76,77] and p[\"seconds\"] == [3.04,3.08], p"
             '
+
+  macos-check:
+    name: macOS arm64 type check (cross, no app)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Strict lint of the shared GTK/libmpv desktop for macOS
+        shell: bash
+        run: |
+          # Compiles and lints only. It links nothing and runs nothing on
+          # macOS, so it is not playback evidence (see the macOS smoke).
+          set -euo pipefail
+          docker build --platform linux/amd64 --tag fio-macos-check:local - <<'DOCKERFILE'
+          FROM rust:1.91.1-trixie@sha256:74ea50141061f341fe0cbea6892c79a668cd2951a31b0ccc68babe45401cd5ee
+          RUN rustup component add clippy && rustup target add aarch64-apple-darwin
+          DOCKERFILE
+          scratch="$(mktemp -d)"
+          opts=(--rm --init --cap-drop ALL --security-opt no-new-privileges
+                --user "$(id -u):$(id -g)"
+                --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly"
+                --mount "type=bind,src=$scratch,dst=/work"
+                -e HOME=/work -e CARGO_HOME=/work/cargo -e CARGO_TARGET_DIR=/work/target
+                --workdir /source)
+          docker run "${opts[@]}" fio-macos-check:local cargo fetch --locked --target aarch64-apple-darwin
+          docker run "${opts[@]}" --network none fio-macos-check:local \
+            cargo clippy --all-targets --locked --offline --target aarch64-apple-darwin -- -D warnings

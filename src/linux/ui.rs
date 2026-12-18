@@ -680,6 +680,7 @@ impl Ui {
             gtk_window_set_keep_above(self.w("window"), i32::from(above));
         }
     }
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn clear_entry(&self, id: &str) {
         unsafe {
             gtk_entry_set_text(self.w(id), c"".as_ptr());

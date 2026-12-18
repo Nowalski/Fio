@@ -46,8 +46,11 @@ unsafe extern "C" {
     pub fn gtk_window_fullscreen(w: Ptr);
     pub fn gtk_window_unfullscreen(w: Ptr);
     pub fn gtk_widget_show(w: Ptr);
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn gtk_widget_hide(w: Ptr);
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn gtk_widget_get_visible(w: Ptr) -> i32;
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn gtk_widget_hide_on_delete(w: Ptr) -> i32;
     pub fn gtk_widget_set_visible(w: Ptr, value: i32);
     pub fn gtk_widget_set_sensitive(w: Ptr, value: i32);
@@ -173,12 +176,14 @@ unsafe extern "C" {
     pub fn cairo_surface_set_device_scale(s: Ptr, sx: f64, sy: f64);
     pub fn cairo_set_source_surface(cr: Ptr, s: Ptr, x: f64, y: f64);
     pub fn cairo_paint(cr: Ptr);
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn cairo_translate(cr: Ptr, x: f64, y: f64);
     pub fn cairo_rectangle(cr: Ptr, x: f64, y: f64, w: f64, h: f64);
     pub fn cairo_clip(cr: Ptr);
     pub fn cairo_reset_clip(cr: Ptr);
     pub fn cairo_set_source_rgba(cr: Ptr, r: f64, g: f64, b: f64, a: f64);
     pub fn cairo_fill(cr: Ptr);
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn cairo_scale(cr: Ptr, x: f64, y: f64);
     pub fn cairo_surface_destroy(s: Ptr);
 }
