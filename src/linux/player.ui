@@ -1405,6 +1405,16 @@
           </object>
         </child>
         <child>
+          <object class="GtkButton" id="update">
+            <property name="visible">True</property>
+            <property name="label">Check for updates</property>
+            <property name="tooltip-text">Ask GitHub for the latest stable Fio. Nothing is downloaded or installed unless you choose.</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
           <object class="GtkLabel" id="version">
             <property name="visible">True</property>
             <property name="label"/>

@@ -35,6 +35,8 @@ mod scopes;
 mod tools;
 mod ui;
 #[cfg(target_os = "linux")]
+mod updates;
+#[cfg(target_os = "linux")]
 mod zoom;
 
 use crate::{
@@ -136,6 +138,8 @@ struct Desktop {
     mini: mini::Mini,
     #[cfg(target_os = "linux")]
     compact_audio: bool,
+    #[cfg(target_os = "linux")]
+    updates: updates::Updates,
     #[cfg(target_os = "linux")]
     time_view: crate::time_view::Timeline,
     /// After Swap: (old A, offset, wipe, B position) to reopen as B.
@@ -299,6 +303,8 @@ pub fn run() -> Result<(), String> {
         mini: Default::default(),
         #[cfg(target_os = "linux")]
         compact_audio: model::compact_audio(private),
+        #[cfg(target_os = "linux")]
+        updates: Default::default(),
         #[cfg(target_os = "linux")]
         time_view: Default::default(),
         #[cfg(target_os = "linux")]
@@ -915,6 +921,7 @@ impl Desktop {
             self.preview_poll();
             self.look_sync();
             self.decode_tick();
+            self.update_poll();
         }
         if self.toast_until.is_some_and(|t| t < Instant::now()) {
             self.toast_until = None;
@@ -1467,6 +1474,8 @@ impl Desktop {
                 "decode" => self.decode_toggle(),
                 #[cfg(target_os = "linux")]
                 "compact" => self.compact_toggle(),
+                #[cfg(target_os = "linux")]
+                "update" => self.update_click(),
                 #[cfg(target_os = "linux")]
                 "look_cinema" => self.look_cinema(),
                 #[cfg(target_os = "linux")]

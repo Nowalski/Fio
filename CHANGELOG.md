@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Linux: Check for updates in the playback menu asks GitHub for the latest stable release (through the system's libcurl, only when clicked) and offers its .deb to install with apt. Fio never installs packages itself.
+- README and homepage: Linux now lists the same viewing and review tools as Windows.
 - Linux: JPEG XL stills are listed as supported; Debian 13's FFmpeg decodes them through libjxl.
 - Linux: compact audio window. While an audio-only file plays, the window shrinks to a small now-playing player and returns to its size when video plays, as on Windows (unless maximized or fullscreen). Turn it off in the playback menu. The now-playing card also shows tagged titles and albums.
 - Linux: HDR inspector. In the scopes window, Measure source nits reads a paused BT.2020 PQ frame before tone mapping (min, linear average and peak nits) and switches the waveform and histogram to source PQ, using the Windows probe.

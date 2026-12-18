@@ -1,0 +1,251 @@
+//! Check for updates on Linux. Only when asked: Fio asks GitHub for the
+//! latest stable release through the system's libcurl (loaded at that
+//! moment, never linked) and, when it is newer, offers its Debian package.
+//! Fio never installs it: a `.deb` goes through apt, which the person runs.
+use super::{Desktop, ffi::*};
+use crate::release_version::ReleaseVersion;
+use libloading::os::unix::Library;
+use std::{
+    ffi::{CString, c_char, c_int, c_long, c_void},
+    ptr::null_mut,
+    sync::mpsc,
+};
+
+const LATEST: &str = "https://api.github.com/repos/Nowalski/Fio/releases/latest";
+const RELEASES: &str = "https://github.com/Nowalski/Fio/releases/latest";
+/// The answer is a few kilobytes; refuse anything far larger.
+const LIMIT: usize = 512 * 1024;
+
+#[derive(Debug, PartialEq)]
+pub(super) enum Found {
+    Current(String),
+    Newer {
+        version: String,
+        deb: Option<String>,
+    },
+}
+
+#[derive(Default)]
+pub(super) struct Updates {
+    pending: Option<mpsc::Receiver<Result<Found, String>>>,
+    offer: Option<String>,
+}
+
+/// Read GitHub's latest-release answer for this build's version.
+pub(super) fn judge(body: &[u8], running: &str) -> Result<Found, String> {
+    let v: serde_json::Value =
+        serde_json::from_slice(body).map_err(|_| "GitHub sent an unreadable answer.")?;
+    if v["draft"].as_bool() == Some(true) || v["prerelease"].as_bool() == Some(true) {
+        return Err("GitHub did not report a stable release.".into());
+    }
+    let tag = v["tag_name"].as_str().unwrap_or_default();
+    let latest = tag
+        .strip_prefix('v')
+        .and_then(ReleaseVersion::parse)
+        .filter(|r| r.nightly.is_none())
+        .ok_or("GitHub reported an unexpected version.")?;
+    let mine = ReleaseVersion::parse(running).ok_or("This build has no release version.")?;
+    let version = tag.trim_start_matches('v').to_owned();
+    if latest.base <= mine.base {
+        return Ok(Found::Current(version));
+    }
+    let want = format!("fio-player_{version}_amd64.deb");
+    let deb = v["assets"].as_array().and_then(|a| {
+        a.iter()
+            .find(|x| x["name"].as_str() == Some(want.as_str()))
+            .and_then(|x| x["browser_download_url"].as_str())
+            .filter(|u| u.starts_with("https://github.com/Nowalski/Fio/releases/download/"))
+            .map(str::to_owned)
+    });
+    Ok(Found::Newer { version, deb })
+}
+
+type Easy = *mut c_void;
+unsafe extern "C" fn collect(
+    data: *const c_char,
+    size: usize,
+    n: usize,
+    out: *mut c_void,
+) -> usize {
+    let len = size.saturating_mul(n);
+    let buf = unsafe { &mut *out.cast::<Vec<u8>>() };
+    if buf.len() + len > LIMIT {
+        return 0;
+    }
+    buf.extend_from_slice(unsafe { std::slice::from_raw_parts(data.cast::<u8>(), len) });
+    len
+}
+
+/// One HTTPS GET through libcurl, HTTPS only, with a short timeout.
+fn fetch(url: &str) -> Result<Vec<u8>, String> {
+    const URL: c_int = 10002;
+    const USERAGENT: c_int = 10018;
+    const WRITEDATA: c_int = 10001;
+    const WRITEFUNCTION: c_int = 20011;
+    const FOLLOWLOCATION: c_int = 52;
+    const FAILONERROR: c_int = 45;
+    const TIMEOUT: c_int = 13;
+    const PROTOCOLS: c_int = 181;
+    const REDIR_PROTOCOLS: c_int = 182;
+    const HTTPS: c_long = 2;
+    let unavailable = |_| "Checking needs the system's libcurl (package libcurl4).".to_string();
+    unsafe {
+        let lib = Library::new("libcurl.so.4").map_err(unavailable)?;
+        let init = *lib
+            .get::<unsafe extern "C" fn() -> Easy>(b"curl_easy_init")
+            .map_err(unavailable)?;
+        let setopt = *lib
+            .get::<unsafe extern "C" fn(Easy, c_int, ...) -> c_int>(b"curl_easy_setopt")
+            .map_err(unavailable)?;
+        let perform = *lib
+            .get::<unsafe extern "C" fn(Easy) -> c_int>(b"curl_easy_perform")
+            .map_err(unavailable)?;
+        let cleanup = *lib
+            .get::<unsafe extern "C" fn(Easy)>(b"curl_easy_cleanup")
+            .map_err(unavailable)?;
+        let easy = init();
+        if easy.is_null() {
+            return Err("Could not start the update check.".into());
+        }
+        let url = CString::new(url).map_err(|e| e.to_string())?;
+        let agent = CString::new(format!("FioPlayer/{}", env!("CARGO_PKG_VERSION"))).unwrap();
+        let mut body: Vec<u8> = Vec::new();
+        let ok = setopt(easy, URL, url.as_ptr()) == 0
+            && setopt(easy, USERAGENT, agent.as_ptr()) == 0
+            && setopt(easy, PROTOCOLS, HTTPS) == 0
+            && setopt(easy, REDIR_PROTOCOLS, HTTPS) == 0
+            && setopt(easy, FOLLOWLOCATION, 1 as c_long) == 0
+            && setopt(easy, FAILONERROR, 1 as c_long) == 0
+            && setopt(easy, TIMEOUT, 15 as c_long) == 0
+            && setopt(easy, WRITEFUNCTION, collect as *const c_void) == 0
+            && setopt(easy, WRITEDATA, (&raw mut body).cast::<c_void>()) == 0;
+        let code = if ok { perform(easy) } else { -1 };
+        cleanup(easy);
+        if code != 0 {
+            return Err("Could not reach GitHub. Check your connection and try again.".into());
+        }
+        Ok(body)
+    }
+}
+
+impl Desktop {
+    pub(super) fn update_click(&mut self) {
+        if let Some(url) = self.updates.offer.clone() {
+            self.open_uri(&url);
+            return;
+        }
+        if self.updates.pending.is_some() {
+            return;
+        }
+        let (send, recv) = mpsc::sync_channel(1);
+        let started = std::thread::Builder::new()
+            .name("fio-update-check".into())
+            .spawn(move || {
+                let _ = send
+                    .send(fetch(LATEST).and_then(|body| judge(&body, env!("CARGO_PKG_VERSION"))));
+                unsafe { g_main_context_wakeup(null_mut()) };
+            });
+        if started.is_ok() {
+            self.updates.pending = Some(recv);
+            self.ui.button_label("update", "Checking for updates…");
+            self.ui.enable("update", false);
+        }
+    }
+
+    pub(super) fn update_poll(&mut self) {
+        let Some(answer) = self
+            .updates
+            .pending
+            .as_ref()
+            .and_then(|r| r.try_recv().ok())
+        else {
+            return;
+        };
+        self.updates.pending = None;
+        self.ui.enable("update", true);
+        match answer {
+            Ok(Found::Current(v)) => {
+                self.ui.button_label("update", "Check for updates");
+                self.toast(&format!("Fio is up to date. {v} is the latest stable."));
+            }
+            Ok(Found::Newer { version, deb }) => {
+                self.ui
+                    .button_label("update", &format!("Download Fio {version} (.deb)"));
+                self.updates.offer = Some(deb.unwrap_or_else(|| RELEASES.to_owned()));
+                self.toast(&format!(
+                    "Fio {version} is available. Download it, then install it with apt."
+                ));
+            }
+            Err(why) => {
+                self.ui.button_label("update", "Check for updates");
+                self.toast(&why);
+            }
+        }
+    }
+
+    fn open_uri(&mut self, url: &str) {
+        let Ok(uri) = CString::new(url) else { return };
+        let ok = unsafe {
+            gtk_show_uri_on_window(self.ui.w("window"), uri.as_ptr(), 0, null_mut()) != 0
+        };
+        if !ok {
+            self.toast("Could not open a browser. The download is on the Fio releases page.");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn answer(tag: &str, assets: &[&str]) -> Vec<u8> {
+        serde_json::json!({
+            "tag_name": tag, "draft": false, "prerelease": false,
+            "assets": assets.iter().map(|n| serde_json::json!({
+                "name": n,
+                "browser_download_url": format!("https://github.com/Nowalski/Fio/releases/download/{tag}/{n}")
+            })).collect::<Vec<_>>()
+        })
+        .to_string()
+        .into_bytes()
+    }
+
+    #[test]
+    fn newer_stable_offers_its_debian_package() {
+        let got = judge(
+            &answer("v0.1.10", &["fio-player_0.1.10_amd64.deb", "x.msi"]),
+            "0.1.9",
+        );
+        assert_eq!(
+            got,
+            Ok(Found::Newer {
+                version: "0.1.10".into(),
+                deb: Some(
+                    "https://github.com/Nowalski/Fio/releases/download/v0.1.10/fio-player_0.1.10_amd64.deb"
+                        .into()
+                )
+            })
+        );
+    }
+
+    #[test]
+    fn same_or_older_is_current_and_odd_answers_are_refused() {
+        assert_eq!(
+            judge(&answer("v0.1.9", &[]), "0.1.9"),
+            Ok(Found::Current("0.1.9".into()))
+        );
+        assert_eq!(
+            judge(&answer("v0.1.8", &[]), "0.1.9"),
+            Ok(Found::Current("0.1.8".into()))
+        );
+        assert!(judge(&answer("nightly", &[]), "0.1.9").is_err());
+        assert!(judge(b"<html>", "0.1.9").is_err());
+        assert_eq!(
+            judge(&answer("v0.2.0", &[]), "0.1.9"),
+            Ok(Found::Newer {
+                version: "0.2.0".into(),
+                deb: None
+            })
+        );
+    }
+}

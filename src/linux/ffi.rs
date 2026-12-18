@@ -58,6 +58,13 @@ unsafe extern "C" {
     pub fn gtk_window_fullscreen(w: Ptr);
     pub fn gtk_window_unfullscreen(w: Ptr);
     #[cfg(target_os = "linux")]
+    pub fn gtk_show_uri_on_window(
+        parent: Ptr,
+        uri: Str,
+        timestamp: u32,
+        error: *mut *mut Error,
+    ) -> i32;
+    #[cfg(target_os = "linux")]
     pub fn gtk_window_resize(w: Ptr, width: i32, height: i32);
     #[cfg(target_os = "linux")]
     pub fn gtk_window_get_size(w: Ptr, width: *mut i32, height: *mut i32);
