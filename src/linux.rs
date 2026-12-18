@@ -12,6 +12,8 @@ mod hwdec;
 mod intro;
 #[cfg(target_os = "linux")]
 mod lab;
+#[cfg(target_os = "linux")]
+mod look;
 mod model;
 #[cfg(target_os = "linux")]
 mod notes;
@@ -116,6 +118,8 @@ struct Desktop {
     scopes: scopes::ScopeState,
     #[cfg(target_os = "linux")]
     lab: Option<lab::Lab>,
+    #[cfg(target_os = "linux")]
+    look: look::LookState,
     /// After Swap: (old A, offset, wipe, B position) to reopen as B.
     #[cfg(target_os = "linux")]
     lab_pending: Option<(PathBuf, f64, bool, f64)>,
@@ -267,6 +271,8 @@ pub fn run() -> Result<(), String> {
         scopes: Default::default(),
         #[cfg(target_os = "linux")]
         lab: None,
+        #[cfg(target_os = "linux")]
+        look: look::LookState::default(),
         #[cfg(target_os = "linux")]
         lab_pending: None,
     };
@@ -861,6 +867,7 @@ impl Desktop {
         {
             self.resume_restore();
             self.preview_poll();
+            self.look_sync();
         }
         if self.toast_until.is_some_and(|t| t < Instant::now()) {
             self.toast_until = None;
@@ -1203,6 +1210,8 @@ impl Desktop {
                 }
                 #[cfg(target_os = "linux")]
                 "lab_divider" => self.lab_divider(v),
+                #[cfg(target_os = "linux")]
+                "bright" => self.look_brightness(v),
                 _ => (),
             },
             Action::Select(name, i) => match name {
@@ -1391,6 +1400,10 @@ impl Desktop {
                 "hwdec" => self.hwdec_toggle()?,
                 #[cfg(target_os = "linux")]
                 "dialogue" => self.dialogue_toggle()?,
+                #[cfg(target_os = "linux")]
+                "look_cinema" => self.look_cinema(),
+                #[cfg(target_os = "linux")]
+                "look_reset" => self.look_reset(),
                 #[cfg(target_os = "linux")]
                 "autosub" => self.autosub_click()?,
                 #[cfg(target_os = "linux")]

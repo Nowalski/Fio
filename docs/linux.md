@@ -82,6 +82,11 @@ versions or CPUs is implied.
   to 2 hours, or when this file ends instead of moving to the next one. A
   **Sleep** badge in the top bar shows the time left; click it to cancel. The
   timer only pauses Fio and is not saved.
+- **Viewing look** in the playback menu adds the Cinema grade and a brightness
+  trim (−30 to +30) to local Rec.709 SDR movies, as on Windows. **Original**
+  turns both off. HDR files, streams and Frame Lab always show original
+  colors. The look runs as FFmpeg filters in software, so very large videos
+  can need more CPU while it is on.
 - **Crop black bars** in the playback menu measures the current frame and shows
   the picture area before anything changes. **Apply** fills more of the window
   without stretching; **Reset** shows the full frame. The crop is for this file

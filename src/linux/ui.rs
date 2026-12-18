@@ -92,6 +92,8 @@ const CLICKS: &[&str] = &[
     "scopes",
     "hwdec",
     "dialogue",
+    "look_cinema",
+    "look_reset",
     "autosub",
     "add_note",
     "jump_note",
@@ -153,7 +155,7 @@ const COMBOS: &[&str] = &[
     "cue_results",
     "scene_warnings",
 ];
-const RANGES: &[&str] = &["seek", "volume", "size", "subpos", "lab_divider"];
+const RANGES: &[&str] = &["seek", "volume", "size", "subpos", "lab_divider", "bright"];
 const FILES: &[&str] = &[
     "open",
     "folder",
@@ -602,6 +604,8 @@ impl Ui {
             ui.bounds("subpos", 10., 100., 1., 5.);
             ui.bounds("seek", 0., 1., 0.1, 0.5);
             ui.bounds("lab_divider", 0., 1., 0.01, 0.1);
+            ui.bounds("bright", -30., 30., 1., 5.);
+            gtk_scale_add_mark(ui.w("bright"), 0., 3, null());
             gtk_range_set_value(ui.w("lab_divider"), 0.5);
             gtk_scale_add_mark(ui.w("volume"), 100., 3, null());
             ui.choices(

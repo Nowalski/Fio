@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Linux: the Cinema look and brightness trim for local Rec.709 SDR movies, under Viewing look in the playback menu, as on Windows. HDR files, streams and Frame Lab keep original colors.
 - Releases: each **Build release** run also publishes a signed Nightly (installs beside Stable as Fio Player Nightly) for the in-app Nightly update track.
 
 ## 0.1.9 - Linux catches up: Frame Lab, scopes, notes, Whisper subtitles and more
