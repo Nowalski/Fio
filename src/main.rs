@@ -75,6 +75,8 @@ mod source_pq;
 mod startup;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod subtitle_cues;
+#[cfg(any(windows, target_os = "linux"))]
+mod time_view;
 #[cfg(windows)]
 mod update;
 #[cfg(any(windows, target_os = "linux"))]

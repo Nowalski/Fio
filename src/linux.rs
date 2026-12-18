@@ -28,6 +28,8 @@ mod scenes;
 mod scopes;
 mod tools;
 mod ui;
+#[cfg(target_os = "linux")]
+mod zoom;
 
 use crate::{
     caption_style::Color,
@@ -120,6 +122,8 @@ struct Desktop {
     lab: Option<lab::Lab>,
     #[cfg(target_os = "linux")]
     look: look::LookState,
+    #[cfg(target_os = "linux")]
+    time_view: crate::time_view::Timeline,
     /// After Swap: (old A, offset, wipe, B position) to reopen as B.
     #[cfg(target_os = "linux")]
     lab_pending: Option<(PathBuf, f64, bool, f64)>,
@@ -273,6 +277,8 @@ pub fn run() -> Result<(), String> {
         lab: None,
         #[cfg(target_os = "linux")]
         look: look::LookState::default(),
+        #[cfg(target_os = "linux")]
+        time_view: Default::default(),
         #[cfg(target_os = "linux")]
         lab_pending: None,
     };
@@ -755,12 +761,17 @@ impl Desktop {
             self.ui
                 .enable(id, !self.marks.is_empty() && self.can_seek());
         }
+        #[cfg(target_os = "linux")]
+        let (lo, hi) = self.time_view.limits(self.duration);
+        #[cfg(not(target_os = "linux"))]
+        let (lo, hi) = (0., f64::INFINITY);
         self.ui.marks(
             self.tracks
                 .chapters
                 .iter()
                 .map(|n| n.0)
-                .chain(self.marks.iter().map(|v| *v as f64 / 1000.)),
+                .chain(self.marks.iter().map(|v| *v as f64 / 1000.))
+                .filter(|t| (lo..=hi).contains(t)),
         );
     }
     fn queue_ui(&mut self) {
@@ -898,6 +909,10 @@ impl Desktop {
         if self.live != newlive || self.duration != duration {
             self.live = newlive;
             self.duration = duration;
+            #[cfg(target_os = "linux")]
+            {
+                self.time_view = Default::default();
+            }
             self.ui.bounds("seek", 0., duration.max(1.), 1., 5.);
             self.ui.label(
                 "duration",
@@ -916,7 +931,11 @@ impl Desktop {
         self.position = new_position;
         self.ui.label("position", &clock(self.position));
         if self.can_seek() {
-            self.ui.value("seek", self.position);
+            #[cfg(target_os = "linux")]
+            let (lo, hi) = self.time_view.limits(self.duration);
+            #[cfg(not(target_os = "linux"))]
+            let (lo, hi) = (0., self.duration);
+            self.ui.value("seek", self.position.clamp(lo, hi.max(lo)));
         }
         if !was_ready && self.can_seek() {
             self.availability();
@@ -1195,6 +1214,8 @@ impl Desktop {
             Action::Move => self.motion(),
             #[cfg(target_os = "linux")]
             Action::Hover(at) => self.preview_hover(at),
+            #[cfg(target_os = "linux")]
+            Action::Zoom(fraction, ticks, pan) => self.zoom_wheel(fraction, ticks, pan),
             Action::Vol(v) => self.volume(self.volume + f64::from(v))?,
             Action::Files(op, paths) => self.files(op, paths)?,
             Action::Slide(name, v) => match name {
@@ -1400,6 +1421,8 @@ impl Desktop {
                 "hwdec" => self.hwdec_toggle()?,
                 #[cfg(target_os = "linux")]
                 "dialogue" => self.dialogue_toggle()?,
+                #[cfg(target_os = "linux")]
+                "zoom_reset" => self.zoom_reset(),
                 #[cfg(target_os = "linux")]
                 "look_cinema" => self.look_cinema(),
                 #[cfg(target_os = "linux")]

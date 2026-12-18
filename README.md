@@ -94,7 +94,7 @@ Three viewing tools for Windows and Linux. Nothing is uploaded, and nothing chan
 | A-B loop; scene markers | ✓ | ✓ |
 | HDR inspector and live decode readout | ✓ | |
 | Seek preview on local SDR video | ✓ | ✓ |
-| Timeline zoom | ✓ | |
+| Timeline zoom | ✓ | ✓ |
 | Optional cinema grading and brightness for SDR viewing | ✓ | ✓ |
 | **Library** | | |
 | Folders, M3U/PLS playlists and saved queues | ✓ | ✓ |

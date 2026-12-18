@@ -82,6 +82,9 @@ versions or CPUs is implied.
   to 2 hours, or when this file ends instead of moving to the next one. A
   **Sleep** badge in the top bar shows the time left; click it to cancel. The
   timer only pauses Fio and is not saved.
+- **Timeline zoom**: the mouse wheel over the seek bar zooms the timeline
+  around the pointer, Shift+wheel pans and Ctrl+0 shows the whole file again.
+  The end of the bar shows the visible range. Zoom never changes playback.
 - **Viewing look** in the playback menu adds the Cinema grade and a brightness
   trim (−30 to +30) to local Rec.709 SDR movies, as on Windows. **Original**
   turns both off. HDR files, streams and Frame Lab always show original
