@@ -167,7 +167,7 @@ const RECENT: usize = 334;
 const REMOVE_LOOP: usize = 336;
 const MARK_A: usize = 337;
 const MARK_B: usize = 338;
-const SPEEDS: &[f64] = &[0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0, 4.0];
+use crate::hold::SPEEDS;
 const RATE: usize = 500;
 const AUD: usize = 600;
 const CAP: usize = 800;

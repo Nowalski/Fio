@@ -55,7 +55,7 @@ use std::{
 };
 use ui::{Action, Ui};
 
-const SPEED: &[&str] = &["0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0"];
+use crate::hold::SPEEDS;
 const ASPECT: &[&str] = &["-1", "16:9", "4:3", "2.39:1", "1:1", "9:16"];
 struct Scan {
     append: bool,
@@ -664,14 +664,15 @@ impl Desktop {
                         })
                         .unwrap_or_default();
                     self.ui.choose("aspect", 0);
-                    self.ui.choose("speed", 2);
+                    // Speed carries over to the next file, as on Windows.
+                    let speed = self.player.number("speed").unwrap_or(1.);
+                    self.ui.choose("speed", crate::hold::nearest(speed));
                     // Rebuilt lists keep their selection; a new file starts
                     // at its first chapter and bookmark rows.
                     self.ui.choose("chapters", 0);
                     self.ui.choose("bookmarks", 0);
                     let _ = self.player.set("video-aspect-override", "-1");
                     let _ = self.player.set("video-rotate", "0");
-                    let _ = self.player.set("speed", "1");
                     // Timing offsets belong to one file, as on Windows.
                     self.offsets_reset();
                     // A rejected option must not close the player or drop
@@ -1331,8 +1332,8 @@ impl Desktop {
                     }
                 }
                 "speed" => {
-                    if let Some(v) = SPEED.get(i) {
-                        self.player.set("speed", v)?;
+                    if let Some(v) = SPEEDS.get(i) {
+                        self.player.set("speed", &v.to_string())?;
                     }
                 }
                 "audio" => {
@@ -1404,18 +1405,12 @@ impl Desktop {
                     }
                 }
                 "speed_down" | "speed_up" if self.loaded && !self.live => {
-                    let now = self.ui.selection("speed").unwrap_or(2);
-                    let i = if op == "speed_up" {
-                        (now + 1).min(SPEED.len() - 1)
-                    } else {
-                        now.saturating_sub(1)
-                    };
-                    self.ui.choose("speed", i);
-                    self.player.set("speed", SPEED[i])?;
-                    self.toast(&format!(
-                        "Speed {}×",
-                        SPEED[i].trim_end_matches('0').trim_end_matches('.')
-                    ));
+                    let now = self.player.number("speed").unwrap_or(1.);
+                    if let Some(v) = crate::hold::step(now, op == "speed_up") {
+                        self.player.set("speed", &v.to_string())?;
+                        self.ui.choose("speed", crate::hold::nearest(v));
+                        self.toast(&format!("Speed {}", crate::hold::speed_label(v)));
+                    }
                 }
                 "prev" if self.current.is_some_and(|i| i > 0) => {
                     self.open_index(self.current.unwrap_or(1) - 1, false)?

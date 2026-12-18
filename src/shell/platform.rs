@@ -500,12 +500,7 @@ impl App {
             VK_HOME => self.action(GO_START),
             VK_F11 => self.action(FULL),
             VK_OEM_4 | VK_OEM_6 => {
-                let s = self.state.speed;
-                if let Some(&v) = if k == VK_OEM_4 {
-                    SPEEDS.iter().rev().find(|x| **x < s - 0.001)
-                } else {
-                    SPEEDS.iter().find(|x| **x > s + 0.001)
-                } {
+                if let Some(v) = crate::hold::step(self.state.speed, k == VK_OEM_6) {
                     self.set("speed", &v.to_string());
                 }
             }
