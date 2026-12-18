@@ -4,8 +4,12 @@
 mod autosub;
 mod bench;
 #[cfg(target_os = "linux")]
+mod decode;
+#[cfg(target_os = "linux")]
 mod dialogue;
 mod ffi;
+#[cfg(target_os = "linux")]
+mod hdr;
 #[cfg(target_os = "linux")]
 mod hwdec;
 #[cfg(target_os = "linux")]
@@ -122,6 +126,10 @@ struct Desktop {
     lab: Option<lab::Lab>,
     #[cfg(target_os = "linux")]
     look: look::LookState,
+    #[cfg(target_os = "linux")]
+    hdr: hdr::HdrState,
+    #[cfg(target_os = "linux")]
+    decode: decode::DecodeView,
     #[cfg(target_os = "linux")]
     time_view: crate::time_view::Timeline,
     /// After Swap: (old A, offset, wipe, B position) to reopen as B.
@@ -277,6 +285,10 @@ pub fn run() -> Result<(), String> {
         lab: None,
         #[cfg(target_os = "linux")]
         look: look::LookState::default(),
+        #[cfg(target_os = "linux")]
+        hdr: Default::default(),
+        #[cfg(target_os = "linux")]
+        decode: Default::default(),
         #[cfg(target_os = "linux")]
         time_view: Default::default(),
         #[cfg(target_os = "linux")]
@@ -542,6 +554,8 @@ impl Desktop {
         #[cfg(target_os = "linux")]
         self.lab_close();
         self.sleep_file_changed();
+        #[cfg(target_os = "linux")]
+        self.decode_file_changed();
         self.crop_forget();
         self.cues_forget();
         self.pending = None;
@@ -879,6 +893,7 @@ impl Desktop {
             self.resume_restore();
             self.preview_poll();
             self.look_sync();
+            self.decode_tick();
         }
         if self.toast_until.is_some_and(|t| t < Instant::now()) {
             self.toast_until = None;
@@ -1423,6 +1438,10 @@ impl Desktop {
                 "dialogue" => self.dialogue_toggle()?,
                 #[cfg(target_os = "linux")]
                 "zoom_reset" => self.zoom_reset(),
+                #[cfg(target_os = "linux")]
+                "hdr_measure" => self.hdr_click(),
+                #[cfg(target_os = "linux")]
+                "decode" => self.decode_toggle(),
                 #[cfg(target_os = "linux")]
                 "look_cinema" => self.look_cinema(),
                 #[cfg(target_os = "linux")]

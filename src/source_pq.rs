@@ -80,6 +80,7 @@ pub struct Frame {
     pub dims: (usize, usize),
     pub waveform: Vec<u32>,
     pub histogram: Vec<u32>,
+    #[cfg_attr(not(windows), allow(dead_code))]
     pixels: Vec<f32>,
     display_rotation: Option<i64>,
 }
@@ -214,6 +215,7 @@ impl Frame {
             display_rotation: None,
         })
     }
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn point_in_picture(&self, u: f64, v: f64) -> Option<f32> {
         // The normal player applies the container's display rotation. The
         // packed source decoder keeps original raster coordinates.
@@ -226,6 +228,7 @@ impl Frame {
         };
         self.point(u, v)
     }
+    #[cfg_attr(not(windows), allow(dead_code))]
     fn point(&self, u: f64, v: f64) -> Option<f32> {
         if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
             return None;

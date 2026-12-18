@@ -67,6 +67,7 @@ impl PlaybackStats {
 
     /// Use when the same source seeks, or when overlay sampling resumes. The
     /// previous measurements remain in history without a line across the gap.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) fn mark_discontinuity(&mut self) {
         self.break_next = true;
     }

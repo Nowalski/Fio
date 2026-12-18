@@ -312,6 +312,19 @@
               </object>
             </child>
             <child type="overlay">
+              <object class="GtkLabel" id="decode_badge">
+                <property name="visible">False</property>
+                <property name="label"/>
+                <property name="xalign">0</property>
+                <property name="margin">14</property>
+                <property name="valign">start</property>
+                <property name="halign">start</property>
+                <style>
+                  <class name="decode"/>
+                </style>
+              </object>
+            </child>
+            <child type="overlay">
               <object class="GtkLabel" id="toast">
                 <property name="visible">False</property>
                 <property name="label"/>
@@ -1300,6 +1313,16 @@
             <property name="visible">True</property>
             <property name="label">Dialogue boost: off</property>
             <property name="tooltip-text">Lift voices and even out loud and quiet scenes</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="decode">
+            <property name="visible">True</property>
+            <property name="label">Live decode readout: off</property>
+            <property name="tooltip-text">Show the active decoder, bitrate, frame rate, cache and dropped frames over the video</property>
             <style>
               <class name="soft"/>
             </style>
@@ -2338,6 +2361,37 @@
             <property name="xalign">0</property>
             <property name="wrap">True</property>
             <property name="selectable">False</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSeparator">
+            <property name="visible">True</property>
+            <property name="orientation">horizontal</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">10</property>
+            <child>
+              <object class="GtkLabel" id="hdr_state">
+                <property name="visible">True</property>
+                <property name="label">Open a local video to measure source nits.</property>
+                <property name="xalign">0</property>
+                <property name="hexpand">1</property>
+                <property name="wrap">True</property>
+                <property name="max-width-chars">60</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="hdr_measure">
+                <property name="visible">True</property>
+                <property name="sensitive">False</property>
+                <property name="valign">center</property>
+                <property name="label">Measure source nits</property>
+                <property name="tooltip-text">HDR inspector: absolute nits of this paused BT.2020 PQ frame, before tone mapping</property>
+              </object>
+            </child>
           </object>
         </child>
       </object>

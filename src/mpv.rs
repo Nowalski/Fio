@@ -336,7 +336,7 @@ impl Player {
             "lavfi=[scale=256:144:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1]",
         )
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub fn new_pq_probe(api: Arc<Api>) -> Result<Self, String> {
         Self::new_headless(api, crate::source_pq::FILTER)
     }
@@ -495,7 +495,7 @@ impl Player {
         let profile = crate::letterbox::Profile::measure(data, w, h, stride).ok_or(unreadable)?;
         Ok(crate::letterbox::Measured { profile, geometry })
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub fn with_pq_picture<T>(
         &self,
         w: usize,

@@ -51,7 +51,7 @@ mod media;
 mod mpv;
 #[cfg(windows)]
 mod picture;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod playback_stats;
 #[cfg(windows)]
 mod proof;
@@ -69,7 +69,7 @@ mod seek_index;
 mod shell;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod sleep_clock;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod source_pq;
 #[cfg(windows)]
 mod startup;
