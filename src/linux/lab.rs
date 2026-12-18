@@ -67,6 +67,9 @@ impl Desktop {
             return Err("Choose a local video file for B.".into());
         }
         self.lab_close();
+        // A and B must be compared at the same framing; Frame Lab has no
+        // picture zoom of its own.
+        self.picture_reset();
         let player = Player::new(self.player.api.clone(), 0, true, true, false, 0.)?;
         player.set("aid", "no")?;
         let area = self.lab_area(false);
