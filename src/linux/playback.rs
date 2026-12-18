@@ -12,6 +12,8 @@ pub(super) struct Loop {
     end: Option<f64>,
     /// Set on load; the saved time is applied once the duration is known.
     resume: bool,
+    /// When the resume time was last written while playing.
+    saved_at: Option<std::time::Instant>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -57,6 +59,23 @@ impl Desktop {
         }
     }
 
+    /// While playing, write the resume time every 30 seconds, so a crash,
+    /// a killed session or a power cut still continues near where it was.
+    pub(super) fn resume_tick(&mut self) {
+        if self.ab.resume || self.paused || !self.loaded || self.live {
+            return;
+        }
+        if self
+            .ab
+            .saved_at
+            .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(30))
+        {
+            return;
+        }
+        self.ab.saved_at = Some(std::time::Instant::now());
+        self.resume_save();
+    }
+
     /// Ask for a resume check once this file reports its duration.
     pub(super) fn resume_arm(&mut self) {
         self.ab.resume = true;
@@ -68,6 +87,9 @@ impl Desktop {
             return;
         }
         self.ab.resume = false;
+        // The first periodic save waits, so a seek still on its way can't
+        // overwrite the saved time with the start of the file.
+        self.ab.saved_at = Some(std::time::Instant::now());
         let Some(path) = self
             .local()
             .and_then(|p| model::resume_path(p, self.private))

@@ -922,6 +922,7 @@ impl Desktop {
         #[cfg(target_os = "linux")]
         {
             self.resume_restore();
+            self.resume_tick();
             self.preview_poll();
             self.look_sync();
             self.decode_tick();
