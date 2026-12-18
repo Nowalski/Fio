@@ -259,6 +259,9 @@ impl Desktop {
                 match e.id {
                     0 => break,
                     8 => {
+                        // B is always drawn in software; turn it as its
+                        // file asks, as A is.
+                        let _ = super::turn::apply(&lab.player, true, 0);
                         lab.loaded = true;
                         lab.held = None;
                         relabel = true;

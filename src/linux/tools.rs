@@ -161,12 +161,12 @@ impl Desktop {
     // ----- Black-bar crop ----------------------------------------------
 
     fn rotated(&self) -> bool {
-        self.player
-            .number("video-params/rotate")
-            .is_some_and(|r| (r as i64).rem_euclid(360) != 0)
+        // A software surface turns the picture in a filter, so mpv's own
+        // rotation reads 0 there; ask the file and the Rotate button too.
+        (super::turn::tagged(&self.player) + self.turn).rem_euclid(360) != 0
             || self
                 .player
-                .number("video-rotate")
+                .number("video-params/rotate")
                 .is_some_and(|r| (r as i64).rem_euclid(360) != 0)
     }
 

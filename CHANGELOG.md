@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Linux: when Fio draws video in software (no OpenGL, and always for Frame Lab's B), a phone video with a rotation tag or the Rotate button no longer closes the app with an mpv assertion. The picture is turned with FFmpeg's transpose filter instead; with OpenGL mpv still turns it.
+- Linux: Rotate and Reset also fit a zoomed picture again, since a zoomed spot does not survive a quarter turn.
 - Linux: opening Frame Lab on a zoomed picture fits it again first, so A and B are compared at the same framing.
 - Linux: screen readers now hear a name for the 33 icon-only buttons, sliders and lists (taken from their tooltips); before, GTK announced them without one.
 - Linux: click the clock to switch between time played and time left, like the Windows fullscreen clock. The clock keeps its width so the seek bar does not jump.
