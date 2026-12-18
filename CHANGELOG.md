@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Releases: each **Build release** run also publishes a signed Nightly (installs beside Stable as Fio Player Nightly) for the in-app Nightly update track.
+
 ## 0.1.9 - Linux catches up: Frame Lab, scopes, notes, Whisper subtitles and more
 
 - Linux: timeline previews. Rest the pointer on the seek bar to see the frame at that time, for local SDR video, as on Windows.

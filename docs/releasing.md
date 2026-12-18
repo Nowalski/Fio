@@ -1,54 +1,55 @@
 # Releasing Fio
 
 Releases are built on GitHub only when the maintainer starts them. Nothing
-runs on a schedule or on a push, so no runner time is used between releases.
-Both workflows run only for the owner account, on Main.
+runs on a schedule or on a push, so no runner time is used in between. Both
+workflows run only for the owner account, on Main.
 
-## 1. Get Main ready
+Fio has two Windows tracks that install side by side: **Fio Player**
+(Stable) and **Fio Player Nightly**. In the app, More → Updates picks which
+track to check.
 
-- Set the version in `Cargo.toml` (and `Cargo.lock`) and rename the
-  changelog's `## Unreleased` heading to `## <version> - <title>`. That section
-  becomes the release notes.
-- Merge it. The version must not have a tag or a release yet.
+## 1. Build release (Actions → Build release → Run workflow)
 
-## 2. Build release (Actions → Build release → Run workflow)
+From the latest Main commit, for the version in `Cargo.toml`:
 
-From the latest Main commit, this builds:
-
-| Asset | Where |
+| Output | Where it goes |
 | --- | --- |
-| Windows playback runtime | Ubuntu runner, from the pinned sources in `runtime/win64` (see [runtime-build.md](runtime-build.md)). Cached by the source lock, so it is only rebuilt when `runtime/win64` changes. The first build takes much longer than the rest. |
-| `Fio-<v>-Setup-x64.msi`, `Fio-<v>-win64-Portable.zip`, `Fio-<v>-Corresponding-Source.zip` | Windows Server 2025 runner, with `tools/build-windows-release.ps1` and `tools/assemble-corresponding-source.ps1` |
-| `fio-player_<v>_amd64.deb` | Debian 13 container, with `tools/build-linux-release.py --stable` (untick **linux** to skip) |
+| Nightly `Fio-<v>-nightly.<N>-Setup-x64.msi` and portable ZIP | Signed by **Approve Windows release** (called by this workflow) and published as the rolling pre-release `nightly`, replacing the previous one. The Nightly update track offers it at once. N counts up per version. |
+| Stable `Fio-<v>-Setup-x64.msi`, portable ZIP, `fio-player_<v>_amd64.deb`, corresponding source | A private **draft** release `v<version>` with checksums, replacing an older draft of the same version. |
 
-All of them, plus `Fio-<v>-SHA256SUMS.txt`, go into a **draft** release
-`v<version>`. A draft is invisible to users and to the in-app updater. The run
-summary lists the checksums.
+The Windows runtime is built from the pinned recipe in `runtime/win64` (see
+[runtime-build.md](runtime-build.md)) and cached by its source lock, so only
+the first run after a lock change is slow. Untick **linux** to skip the
+Debian 13 package.
 
-## 3. Test the draft
+The version must not be released yet. After a stable release, raise the
+version in `Cargo.toml` (and `Cargo.lock`) before the next nightly.
 
-Download the assets from the draft on the Releases page and test them as the
-[platform release gates](platform-release-gates.md) describe: install the
-MSI, run the portable ZIP, install the `.deb` on Debian 13. If something is
-wrong, delete the draft, fix Main and build again.
+## 2. Try the nightly
 
-## 4. Approve Windows release (Actions → Approve Windows release)
+Install it, or update an installed Nightly from inside the app. Test the
+stable draft's files too if you want; they come from the same commit.
 
-Enter only the **version** and leave **publish** ticked. The workflow:
+## 3. Approve Windows release (Actions → Approve Windows release)
 
-1. reads the MSI from the draft, and refuses if Main has moved since the
-   build (the signature names the source commit, so approve before merging
-   anything else);
-2. signs that exact MSI with the project's GitHub identity, as before;
+Enter only the **version** (for example `0.1.9`) and leave **publish**
+ticked. The workflow:
+
+1. reads the MSI from the stable draft, and refuses if Main has moved since
+   the build (the signature names the source commit, so approve before
+   merging anything else, or build again);
+2. signs that exact MSI with the project's GitHub identity;
 3. verifies the signature, attaches it as `Fio-<v>-Setup-x64.msi.sigstore.json`,
    refreshes the checksums and publishes the draft as the latest release.
 
-Untick **publish** to sign without publishing. Filling in the digest, size and
-commit by hand still works for an MSI built elsewhere; then nothing is
-uploaded.
+Before publishing, rename the changelog's `## Unreleased` heading to
+`## <version> - <title>` so the notes read well; until then the draft uses
+the Unreleased section. Filling in the digest, size and commit by hand still
+works for an MSI built elsewhere; then nothing is uploaded.
 
-## 5. After publishing
+## 4. After publishing
 
 Check the public downloads against the checksums and try **Check for updates**
-from the previous version. Then change the download links in `README.md` and
-`site/index.html` to the new version and deploy `site/` to GitHub Pages.
+from the previous version. Change the download links in `README.md` and
+`site/index.html`, deploy `site/` to GitHub Pages, and raise the version for
+the next nightlies.

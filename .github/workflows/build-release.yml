@@ -1,9 +1,13 @@
 name: Build release
-run-name: 'Build Fio release draft from ${{ github.sha }}'
-# Manual only: builds the version in Cargo.toml from the dispatched main
-# commit and uploads every asset to a DRAFT release. Nothing is signed or
-# published here. Test the draft, then run "Approve Windows release" with the
-# same version to sign the MSI, attach the signature and publish.
+run-name: 'Build Fio nightly and stable draft from ${{ github.sha }}'
+# Manual only. From the dispatched main commit this builds, for the version in
+# Cargo.toml:
+#  - the Nightly app (<version>-nightly.N, installs beside Stable), signed by
+#    "Approve Windows release" and published under the rolling `nightly` tag,
+#    so the app's Nightly update track offers it right away;
+#  - the Stable assets, as a private DRAFT release v<version>.
+# When the nightly is good, run "Approve Windows release" with the version
+# (before anything else is merged) to sign and publish the Stable draft.
 on:
   workflow_dispatch:
     inputs:
@@ -26,12 +30,13 @@ jobs:
       contents: write # needed to see draft releases
     outputs:
       version: ${{ steps.check.outputs.version }}
+      nightly: ${{ steps.check.outputs.nightly }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: check
-        name: Refuse an existing tag or release and a missing changelog section
+        name: Pick the nightly number; refuse a version that is already released
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,13 +45,16 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          grep -Eq "^## ${version//./\\.}( |$)" CHANGELOG.md || {
-            echo "::error::CHANGELOG.md has no '## $version' section."; exit 1; }
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" >/dev/null 2>&1; then
-            echo "::error::Tag v$version already exists."; exit 1; fi
-          if gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | grep -Fxq "v$version"; then
-            echo "::error::A release or draft for v$version already exists. Delete the old draft first."; exit 1; fi
+            echo "::error::v$version is already released. Raise the version in Cargo.toml for the next nightlies."; exit 1; fi
+          # Nightly N continues the published nightly of this version, else starts at 1.
+          current="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/nightly" --jq '.assets[].name' 2>/dev/null \
+            | sed -nE "s/^Fio-${version//./\\.}-nightly\.([0-9]+)-Setup-x64\.msi$/\1/p" | head -n 1 || true)"
+          nightly=$(( ${current:-0} + 1 ))
+          if (( nightly > 255 )); then echo "::error::Nightly 255 reached; raise the version."; exit 1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "nightly=$nightly" >> "$GITHUB_OUTPUT"
+          echo "Building $version (stable draft) and $version-nightly.$nightly" >> "$GITHUB_STEP_SUMMARY"
 
   runtime:
     name: Windows playback runtime (cached by source lock)
@@ -102,12 +110,15 @@ jobs:
           retention-days: 3
 
   windows:
-    name: Windows MSI, portable ZIP and corresponding source
+    name: Windows Stable and Nightly MSI, portable ZIP and corresponding source
     needs: [prepare, runtime]
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 75
     permissions:
       contents: read
+    outputs:
+      nightly_sha256: ${{ steps.nightly.outputs.sha256 }}
+      nightly_bytes: ${{ steps.nightly.outputs.bytes }}
     env:
       RUSTUP_TOOLCHAIN: 1.100.0
       AWS_LC_SYS_PREBUILT_NASM: '0'
@@ -146,6 +157,17 @@ jobs:
           $runtime = Join-Path $env:RUNNER_TEMP 'runtime-win64'
           .\tools\build-windows-release.ps1 -RuntimeRoot $runtime -OutputRoot dist
           .\tools\assemble-corresponding-source.ps1 -RuntimeRoot $runtime -Version '${{ needs.prepare.outputs.version }}' -OutputRoot dist
+      - id: nightly
+        name: Build the Nightly ZIP and MSI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runtime = Join-Path $env:RUNNER_TEMP 'runtime-win64'
+          $n = '${{ needs.prepare.outputs.nightly }}'
+          .\tools\build-windows-release.ps1 -RuntimeRoot $runtime -OutputRoot dist-nightly -Nightly ([int]$n)
+          $msi = Get-Item -LiteralPath "dist-nightly\Fio-${{ needs.prepare.outputs.version }}-nightly.$n-Setup-x64.msi"
+          "sha256=$((Get-FileHash -LiteralPath $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "bytes=$($msi.Length)" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
@@ -153,6 +175,14 @@ jobs:
             dist/Fio-*-Setup-x64.msi
             dist/Fio-*-win64-Portable.zip
             dist/Fio-*-Corresponding-Source.zip
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-nightly
+          path: |
+            dist-nightly/Fio-*-Setup-x64.msi
+            dist-nightly/Fio-*-win64-Portable.zip
           if-no-files-found: error
           retention-days: 3
 
@@ -200,8 +230,66 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  sign-nightly:
+    name: Sign the Nightly installer
+    needs: [prepare, windows]
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/approve-windows-release.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}-nightly.${{ needs.prepare.outputs.nightly }}
+      sha256: ${{ needs.windows.outputs.nightly_sha256 }}
+      bytes: ${{ needs.windows.outputs.nightly_bytes }}
+      source_commit: ${{ github.sha }}
+      publish: false
+
+  nightly:
+    name: Publish the Nightly for in-app updates
+    needs: [prepare, windows, sign-nightly]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      attestations: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-nightly
+          path: assets
+      - name: Attach the signature and replace the rolling nightly release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FULL: ${{ needs.prepare.outputs.version }}-nightly.${{ needs.prepare.outputs.nightly }}
+          SHA256: ${{ needs.windows.outputs.nightly_sha256 }}
+        run: |
+          set -euo pipefail
+          cd assets
+          msi="Fio-$FULL-Setup-x64.msi"
+          test "$(sha256sum "$msi" | cut -d' ' -f1)" = "$SHA256"
+          mkdir ../att
+          (cd ../att && gh attestation download "../assets/$msi" --repo "$GITHUB_REPOSITORY" \
+            --predicate-type https://github.com/Nowalski/Fio/attestations/windows-release/v1)
+          cat ../att/*.jsonl | grep -v '^[[:space:]]*$' | tail -n 1 | tr -d '\n' > "$msi.sigstore.json"
+          gh attestation verify "$msi" --repo "$GITHUB_REPOSITORY" --bundle "$msi.sigstore.json" \
+            --predicate-type https://github.com/Nowalski/Fio/attestations/windows-release/v1 \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/approve-windows-release.yml" \
+            --source-ref refs/heads/main --source-digest "$GITHUB_SHA"
+          files=("$msi" "$msi.sigstore.json" "Fio-$FULL-win64-Portable.zip")
+          sha256sum "${files[@]}" > "Fio-$FULL-SHA256SUMS.txt"
+          printf '%s\n\n%s\n\n%s\n' "# Fio $FULL" \
+            "Nightly test build from \`$GITHUB_SHA\`. It installs beside Fio Stable as **Fio Player Nightly**; choose **Nightly** under More → Updates to get it as an in-app update." \
+            "Windows 11 x64 only. Check downloads against the attached checksums." > ../notes.md
+          # One rolling release: the updater reads only tags/nightly.
+          gh release delete nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
+          gh release create nightly "${files[@]}" "Fio-$FULL-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" \
+            --prerelease --latest=false --target "$GITHUB_SHA" --title "Fio Nightly $FULL" --notes-file ../notes.md
+          echo "Published Nightly $FULL: https://github.com/$GITHUB_REPOSITORY/releases/tag/nightly" >> "$GITHUB_STEP_SUMMARY"
+
   draft:
-    name: Upload the draft release
+    name: Upload the Stable draft release
     needs: [prepare, windows, linux]
     if: always() && needs.prepare.result == 'success' && needs.windows.result == 'success' && (needs.linux.result == 'success' || needs.linux.result == 'skipped')
     runs-on: ubuntu-24.04
@@ -239,11 +327,16 @@ jobs:
           import re, sys
           version, where = sys.argv[1], sys.argv[2]
           text = open("../CHANGELOG.md", encoding="utf-8").read()
-          m = re.search(rf"(?ms)^## {re.escape(version)}\b[^\n]*\n(.*?)(?=^## |\Z)", text)
+          m = (re.search(rf"(?ms)^## {re.escape(version)}\b[^\n]*\n(.*?)(?=^## |\Z)", text)
+               or re.search(r"(?ms)^## Unreleased[^\n]*\n(.*?)(?=^## |\Z)", text))
           print(f"# Fio {version}\n\n{where}. No macOS download is available.\n")
-          print(m.group(1).strip())
+          print(m.group(1).strip() if m else "")
           print("\nCheck downloads against the attached checksums. The corresponding source is attached.")
           PY
+          # Keep one draft per version: replace an older, unapproved one.
+          old="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq ".[] | select(.draft and .tag_name == \"v$VERSION\") | .id")"
+          for id in $old; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
           gh release create "v$VERSION" "${files[@]}" "Fio-$VERSION-SHA256SUMS.txt" \
             --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Fio $VERSION" --notes-file ../notes.md
           {
