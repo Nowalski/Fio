@@ -108,8 +108,8 @@
 <p class="eyebrow">Signal · Windows · Linux</p><h2 id="scopes-title">Read the picture.</h2>
 <dl class="specs">
 <div><dt>Video scopes</dt><dd>RGB parade, waveform, vectorscope and histogram, live while playing and in fullscreen, on Windows and Linux. Hover to sample the rendered picture.</dd></div>
-<div><dt>HDR inspector</dt><dd>Windows. Minimum, mean and peak source luminance on supported paused HDR10 video, read before tone mapping.</dd></div>
-<div><dt>Live decode</dt><dd>Windows. Bitrate estimates and reported drops. Switch between automatic hardware decoding and CPU decoding.</dd></div>
+<div><dt>HDR inspector</dt><dd>Windows and Linux. Minimum, mean and peak source luminance on supported paused HDR10 video, read before tone mapping.</dd></div>
+<div><dt>Live decode</dt><dd>Windows and Linux. Bitrate estimates and reported drops. Switch between automatic hardware decoding and CPU decoding.</dd></div>
 </dl>
 </div>
 </section>
@@ -126,7 +126,7 @@
 <li><div class="item-head"><h4>Hold for 2×</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Hold <kbd>D</kbd> to play at double speed; let go and your own speed comes back.</p></li>
 <li><div class="item-head"><h4>Subtitles from speech</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Make a subtitle track with your own whisper.cpp program and model. It runs on your computer; Fio ships no model.</p></li>
 <li><div class="item-head"><h4>Skip intros, your way</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Skip clearly marked intros, or let Fio suggest one by comparing local episodes, for you to review. Named end credits offer Next episode.</p></li>
-<li><div class="item-head"><h4>Keep on top &amp; mini player</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Float Fio over your work. On Windows, a compact mini player suits listening.</p></li>
+<li><div class="item-head"><h4>Keep on top &amp; mini player</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Float Fio over your work. A compact mini player suits listening.</p></li>
 </ul>
 </section>
 <section class="group reveal" aria-labelledby="g-review">
@@ -136,7 +136,7 @@
 <li><div class="item-head"><h4>Preview, loop &amp; zoom the timeline</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Hover for a preview frame of local SDR video, and loop a range to watch it again and again. On Windows, also zoom in to a few seconds.</p></li>
 <li><div class="item-head"><h4>Timecoded notes</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Press <kbd>N</kbd> to note the frame you are on, jump back later and export the notes as Markdown.</p></li>
 <li><div class="item-head"><h4>Scene markers</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Edit and share local scene markers with actions like jumping to a time.</p></li>
-<li><div class="item-head"><h4>Cinema look &amp; JPEG XL</h4><p class="tags"><span>Windows</span></p></div><p>Optional grading and brightness for SDR viewing, and JPEG XL stills in the included runtime.</p></li>
+<li><div class="item-head"><h4>Cinema look &amp; JPEG XL</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Optional grading and brightness for SDR viewing, and JPEG XL stills.</p></li>
 </ul>
 </section>
 <section class="group reveal" aria-labelledby="g-library">
@@ -145,7 +145,7 @@
 <li><div class="item-head"><h4>Queue &amp; playlists</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Folders, M3U/PLS playlists and saved queues. Search, reorder and shuffle, and pick up local video where you stopped.</p></li>
 <li><div class="item-head"><h4>Chapters &amp; bookmarks</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Jump by chapter and keep bookmarks tied to the exact local file.</p></li>
 <li><div class="item-head"><h4>Direct streams</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Open a direct HTTP(S) media URL. HLS, DASH and DRM are not supported.</p></li>
-<li><div class="item-head"><h4>Verified updates</h4><p class="tags"><span>Windows</span></p></div><p>Checks only when you ask. Installs only an approved build whose signed record matches the download.</p></li>
+<li><div class="item-head"><h4>Update checks</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Checks only when you ask. Windows installs only an approved build whose signed record matches the download; Linux offers the new .deb for apt.</p></li>
 </ul>
 </section>
 </div>
@@ -184,7 +184,7 @@
 <article class="get-card">
 <h3><svg aria-hidden="true"><use href="#i-linux"/></svg> Linux</h3>
 <div class="actions"><a class="button primary" href="https://github.com/Nowalski/Fio/releases/download/v0.1.9/fio-player_0.1.9_amd64.deb">Download .deb <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
-<p>The official <code>.deb</code> is tested on <strong>Debian 13 amd64</strong> and uses your system libmpv. Other Linux distributions aren't verified. Frame Lab, scopes and review notes are included; a few Windows tools, such as the mini player and HDR inspector, aren't. <a href="https://github.com/Nowalski/Fio/blob/main/docs/linux.md">Linux guide</a>.</p>
+<p>The official <code>.deb</code> is tested on <strong>Debian 13 amd64</strong> and uses your system libmpv. Other Linux distributions aren't verified. It has the same viewing and review tools as Windows, from Frame Lab and scopes to the HDR inspector and mini player; install updates with apt. <a href="https://github.com/Nowalski/Fio/blob/main/docs/linux.md">Linux guide</a>.</p>
 </article>
 </div>
 <p class="release-links"><span>No macOS build yet.</span><a href="https://github.com/Nowalski/Fio/releases/tag/v0.1.9">Release notes</a><a href="https://github.com/Nowalski/Fio/releases/download/v0.1.9/Fio-0.1.9-SHA256SUMS.txt">Checksums</a><a href="https://github.com/Nowalski/Fio/releases/download/v0.1.9/Fio-0.1.9-Corresponding-Source.zip">Corresponding source</a></p>
