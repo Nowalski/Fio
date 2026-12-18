@@ -1448,9 +1448,40 @@ impl Desktop {
                 "escape" if self.fullscreen => self.fullscreen(),
                 "full" => self.fullscreen(),
                 "start_open" => self.ui.file_dialog("open"),
+                // Ctrl+S reaches here even while the button is disabled.
+                "screenshot" if !(self.loaded && self.tracks.video) => {}
                 "open" | "folder" | "append" | "save" | "screenshot" | "add_sub" | "compare"
                 | "scene_import" | "scene_export" | "export_notes" | "add_audio" => {
                     self.ui.file_dialog(op)
+                }
+                // G: type a time to jump to, as on Windows.
+                "goto" if self.can_seek() => {
+                    self.ui.set_entry("goto_text", &clock(self.position));
+                    self.ui.show("goto_error", false);
+                    self.ui.pop("goto");
+                }
+                "goto_go" => {
+                    let text = self.ui.entry("goto_text");
+                    match media::parse_time(&text) {
+                        Some(t) if t <= self.duration => {
+                            self.ui.dismiss();
+                            self.seek(t)?;
+                        }
+                        Some(_) => {
+                            self.ui.label(
+                                "goto_error",
+                                &format!("This file is {} long.", clock(self.duration)),
+                            );
+                            self.ui.show("goto_error", true);
+                        }
+                        None => {
+                            self.ui.label(
+                                "goto_error",
+                                "Use hours:minutes:seconds, minutes:seconds or seconds.",
+                            );
+                            self.ui.show("goto_error", true);
+                        }
+                    }
                 }
                 "start_stream" | "stream" => {
                     self.ui.show("stream_error", false);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Linux: G opens a Go to time box (h:mm:ss, m:ss or seconds), and Ctrl+Shift+O (folder), Ctrl+L (add to queue), Ctrl+S (save frame), Ctrl+B (bookmark) and Ctrl+K (bookmarks) work as on Windows.
+
 ## 0.1.12
 
 - Linux: dropping a subtitle file on a playing video adds it, as on Windows, instead of trying to replace the queue. An added subtitle is shown even after H hid subtitles.
