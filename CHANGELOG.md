@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.12
+
 - Linux: dropping a subtitle file on a playing video adds it, as on Windows, instead of trying to replace the queue. An added subtitle is shown even after H hid subtitles.
 - Linux: files dragged from a network share in the file manager (smb://, sftp:// and other GVFS mounts) now open through their mounted path instead of being ignored.
 - Linux: the Windows shortcuts [ and ] (speed down and up), Page Up and Page Down (previous and next file) and / (shortcut help) now work too.
