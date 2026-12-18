@@ -1,6 +1,25 @@
 name: Approve Windows release
 run-name: 'Approve Fio ${{ inputs.version }} Windows installer'
 on:
+  # "Build release" calls this to sign each Nightly. The signature still names
+  # this workflow, Main and the manual dispatch that started the build.
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      sha256:
+        type: string
+        required: true
+      bytes:
+        type: string
+        required: true
+      source_commit:
+        type: string
+        required: true
+      publish:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       version:
