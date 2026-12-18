@@ -20,6 +20,9 @@ pub enum Action {
     /// Pointer over the seek bar: (fraction of the rail, x in the bar), or None on leave.
     #[cfg(target_os = "linux")]
     Hover(Option<(f64, i32)>),
+    /// Wheel over the seek bar: (fraction of the rail, zoom steps, pan instead).
+    #[cfg(target_os = "linux")]
+    Zoom(f64, f64, bool),
     Vol(i32),
     Close,
 }
@@ -244,19 +247,50 @@ unsafe extern "C" fn motion(_: Ptr, _: Ptr, _: Ptr) -> i32 {
 #[cfg(target_os = "linux")]
 unsafe extern "C" fn seek_motion(w: Ptr, e: Ptr, _: Ptr) -> i32 {
     let (mut x, mut y) = (0., 0.);
-    let mut rail = Rect::default();
     unsafe {
         if gdk_event_get_coords(e, &mut x, &mut y) == 0 {
             return 0;
         }
-        gtk_range_get_range_rect(w, &mut rail);
+        emit(Action::Hover(Some((rail_fraction(w, x), x as i32))));
     }
+    0
+}
+/// The pointer's place along the seek bar's rail, 0 to 1.
+#[cfg(target_os = "linux")]
+unsafe fn rail_fraction(w: Ptr, x: f64) -> f64 {
+    let mut rail = Rect::default();
+    unsafe { gtk_range_get_range_rect(w, &mut rail) };
     // The slider knob's half width pads each end of the trough.
     let pad = (rail.height / 2).max(1);
     let span = f64::from((rail.width - 2 * pad).max(1));
-    let fraction = ((x - f64::from(rail.x + pad)) / span).clamp(0., 1.);
-    emit(Action::Hover(Some((fraction, x as i32))));
-    0
+    ((x - f64::from(rail.x + pad)) / span).clamp(0., 1.)
+}
+/// The wheel over the seek bar zooms the timeline instead of seeking.
+#[cfg(target_os = "linux")]
+unsafe extern "C" fn seek_scroll(w: Ptr, e: Ptr, _: Ptr) -> i32 {
+    let (mut x, mut y) = (0., 0.);
+    let (mut dx, mut dy) = (0., 0.);
+    let mut d = 0;
+    let mut mods = 0;
+    unsafe {
+        gdk_event_get_coords(e, &mut x, &mut y);
+        gdk_event_get_state(e, &mut mods);
+        let ticks = if gdk_event_get_scroll_direction(e, &mut d) != 0 {
+            match d {
+                0 => 1.,
+                1 => -1.,
+                _ => 0.,
+            }
+        } else if gdk_event_get_scroll_deltas(e, &mut dx, &mut dy) != 0 {
+            -dy.clamp(-4., 4.)
+        } else {
+            0.
+        };
+        if ticks != 0. {
+            emit(Action::Zoom(rail_fraction(w, x), ticks, mods & 1 != 0));
+        }
+    }
+    1
 }
 #[cfg(target_os = "linux")]
 unsafe extern "C" fn seek_leave(_: Ptr, _: Ptr, _: Ptr) -> i32 {
@@ -313,6 +347,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         0xff1b => "escape",
         0xffbe => "help",
         0xffc8 => "full",
+        48 | 0xffb0 if ctrl && cfg!(target_os = "linux") => "zoom_reset",
         _ if ctrl || mods & 8 != 0 => return 0,
         0x20 | 0x1008ff14 | 0x1008ff31 => "play",
         0xff51 if shift => "shift_left",
@@ -546,9 +581,10 @@ impl Ui {
             #[cfg(target_os = "linux")]
             {
                 let seek = ui.w("seek");
-                // Pointer motion and leave notifications for hover previews.
-                gtk_widget_add_events(seek, (1 << 2) | (1 << 13));
+                // Pointer motion, leave and (smooth) scroll notifications.
+                gtk_widget_add_events(seek, (1 << 2) | (1 << 13) | (1 << 21) | (1 << 23));
                 signal(seek, c"motion-notify-event", seek_motion as *const (), 0);
+                signal(seek, c"scroll-event", seek_scroll as *const (), 0);
                 signal(seek, c"leave-notify-event", seek_leave as *const (), 0);
                 let pop = ui.w("preview_popup");
                 gtk_popover_set_relative_to(pop, seek);

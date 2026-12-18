@@ -180,7 +180,7 @@ impl Desktop {
             self.ui.preview_hide();
             return;
         };
-        let ms = (fraction * self.duration * 1000.).max(0.) as u64;
+        let ms = (self.view_time(fraction) * 1000.).max(0.) as u64;
         let ms = (ms / STEP_MS) * STEP_MS;
         if self
             .preview

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Linux: timeline zoom. The mouse wheel over the seek bar zooms around the pointer (up to 256×, never below a quarter second), Shift+wheel pans, and Ctrl+0 shows the whole file. The end label shows the visible range. Same zoom steps as Windows.
 - Linux: the Cinema look and brightness trim for local Rec.709 SDR movies, under Viewing look in the playback menu, as on Windows. HDR files, streams and Frame Lab keep original colors.
 - Releases: each **Build release** run also publishes a signed Nightly (installs beside Stable as Fio Player Nightly) for the in-app Nightly update track.
 
