@@ -225,6 +225,62 @@ pub fn caption_color(private: bool) -> crate::caption_style::Color {
 pub fn save_caption_color(private: bool, color: crate::caption_style::Color) -> io::Result<()> {
     save_state(private, "caption-color.json", &serde_json::to_vec(&color)?)
 }
+/// Volume and caption size the viewer left Fio with, as on Windows.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Levels {
+    pub volume: f64,
+    pub caption_size: f64,
+}
+impl Default for Levels {
+    fn default() -> Self {
+        Self {
+            volume: 75.,
+            caption_size: 100.,
+        }
+    }
+}
+impl Levels {
+    /// Out-of-range or non-finite values fall back to the defaults.
+    fn clean(self) -> Self {
+        let d = Self::default();
+        let fit = |v: f64, lo: f64, hi: f64, or: f64| {
+            if v.is_finite() {
+                v.round().clamp(lo, hi)
+            } else {
+                or
+            }
+        };
+        Self {
+            volume: fit(self.volume, 0., 150., d.volume),
+            caption_size: fit(self.caption_size, 50., 220., d.caption_size),
+        }
+    }
+}
+pub fn levels(private: bool) -> Levels {
+    let Some(path) = state_root(private).map(|d| d.join("levels.json")) else {
+        return Levels::default();
+    };
+    let mut data = Vec::new();
+    if File::open(path)
+        .and_then(|f| f.take(257).read_to_end(&mut data))
+        .is_ok()
+        && data.len() < 257
+    {
+        serde_json::from_slice::<Levels>(&data)
+            .unwrap_or_default()
+            .clean()
+    } else {
+        Levels::default()
+    }
+}
+pub fn save_levels(private: bool, levels: Levels) -> io::Result<()> {
+    save_state(
+        private,
+        "levels.json",
+        &serde_json::to_vec(&levels.clean())?,
+    )
+}
 /// Atomically replace a small preference file in the private state folder.
 /// Private mode keeps preferences for the session only.
 fn save_state(private: bool, name: &str, data: &[u8]) -> io::Result<()> {
@@ -553,6 +609,41 @@ mod tests {
         assert!(edit_marks(&p, 123, true).is_err());
         assert_eq!(fs::read_to_string(&p).unwrap(), "rubbish");
         fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn levels_read_back_clamped_and_skip_private() {
+        let parse = |s: &str| {
+            serde_json::from_str::<Levels>(s)
+                .unwrap_or_default()
+                .clean()
+        };
+        assert_eq!(
+            parse(r#"{"volume":42.4,"caption_size":130}"#),
+            Levels {
+                volume: 42.,
+                caption_size: 130.
+            }
+        );
+        assert_eq!(
+            parse(r#"{"volume":900}"#),
+            Levels {
+                volume: 150.,
+                caption_size: 100.
+            }
+        );
+        assert_eq!(parse(r#"{"caption_size":1}"#).caption_size, 50.);
+        assert_eq!(parse("not json"), Levels::default());
+        assert_eq!(levels(true), Levels::default());
+        assert!(
+            save_levels(
+                true,
+                Levels {
+                    volume: 10.,
+                    caption_size: 60.
+                }
+            )
+            .is_ok()
+        );
     }
     #[test]
     fn clocks_and_metadata_are_plain() {

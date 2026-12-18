@@ -172,7 +172,9 @@ Fio's Linux bookmark store contains timestamps keyed by local file identity and
 modification details, not the file's path or a stream URL. Changed cuts do not
 reuse old positions. Files live in `$XDG_STATE_HOME/fio-player/bookmarks`
 (default `~/.local/state/fio-player/bookmarks`). `--private` disables reading or
-writing these bookmarks. Explicit queue and image exports still create files;
+writing these bookmarks. Volume and caption size are kept in
+`levels.json` in the same folder; `--private` neither reads nor writes it.
+Explicit queue and image exports still create files;
 queue files contain absolute paths. GTK, the desktop and playback components may
 manage their own caches and file chooser state.
 

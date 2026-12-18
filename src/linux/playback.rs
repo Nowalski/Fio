@@ -74,6 +74,7 @@ impl Desktop {
         }
         self.ab.saved_at = Some(std::time::Instant::now());
         self.resume_save();
+        self.levels_save();
     }
 
     /// Ask for a resume check once this file reports its duration.
