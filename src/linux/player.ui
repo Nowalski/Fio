@@ -2267,6 +2267,16 @@
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
+            <property name="label">Zoom picture    Ctrl+wheel     /     Move it    drag     /     Fit again    0</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
             <property name="label">Hold for 2×    D     /     Note    N     /     Frame Lab    L     /     Wipe    W     /     B offset    − +  (Shift: one frame)</property>
             <property name="xalign">0</property>
             <style>

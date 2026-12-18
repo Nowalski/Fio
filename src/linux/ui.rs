@@ -24,6 +24,12 @@ pub enum Action {
     #[cfg(target_os = "linux")]
     Zoom(f64, f64, bool),
     Vol(i32),
+    /// Ctrl+wheel over the picture: (zoom steps, x, y, view width, view height).
+    Picture(f64, f64, f64, f64, f64),
+    /// A left-button drag on a zoomed picture began.
+    PanStart,
+    /// Drag distance since PanStart: (dx, dy, view width, view height).
+    Pan(f64, f64, f64, f64),
     Close,
 }
 thread_local! {
@@ -33,6 +39,64 @@ thread_local! {
     static NATIVE:Cell<Ptr>=const{Cell::new(null_mut())};
     /// The next "marks" popup puts the cursor in the note field.
     static NOTE_FOCUS:Cell<bool>=const{Cell::new(false)};
+    /// The box that holds the picture, for zoom and pan coordinates.
+    static FILMS:Cell<Ptr>=const{Cell::new(null_mut())};
+    /// Set while the picture is zoomed, so a left drag pans it.
+    static ZOOMED:Cell<bool>=const{Cell::new(false)};
+    /// Root position where the current pan drag started.
+    static PAN_FROM:Cell<Option<(f64, f64)>>=const{Cell::new(None)};
+}
+pub fn set_zoomed(on: bool) {
+    ZOOMED.set(on);
+    if !on {
+        PAN_FROM.set(None);
+    }
+}
+/// The pointer over the picture box: (x, y, width, height), or None outside.
+unsafe fn films_point(e: Ptr) -> Option<(f64, f64, f64, f64)> {
+    let films = FILMS.get();
+    if films.is_null() {
+        return None;
+    }
+    let (mut rx, mut ry) = (0., 0.);
+    let (mut ox, mut oy) = (0, 0);
+    let (mut x, mut y) = (0, 0);
+    unsafe {
+        if gdk_event_get_root_coords(e, &mut rx, &mut ry) == 0 {
+            return None;
+        }
+        let top = gtk_widget_get_toplevel(films);
+        let window = gtk_widget_get_window(top);
+        if window.is_null() {
+            return None;
+        }
+        gdk_window_get_origin(window, &mut ox, &mut oy);
+        if gtk_widget_translate_coordinates(
+            top,
+            films,
+            rx as i32 - ox,
+            ry as i32 - oy,
+            &mut x,
+            &mut y,
+        ) == 0
+        {
+            return None;
+        }
+        let (w, h) = (
+            gtk_widget_get_allocated_width(films),
+            gtk_widget_get_allocated_height(films),
+        );
+        ((0..w).contains(&x) && (0..h).contains(&y)).then_some((
+            f64::from(x),
+            f64::from(y),
+            f64::from(w),
+            f64::from(h),
+        ))
+    }
+}
+unsafe fn root(e: Ptr) -> Option<(f64, f64)> {
+    let (mut x, mut y) = (0., 0.);
+    (unsafe { gdk_event_get_root_coords(e, &mut x, &mut y) } != 0).then_some((x, y))
 }
 fn emit(a: Action) {
     EVENTS.with_borrow_mut(|q| {
@@ -238,14 +302,37 @@ unsafe extern "C" fn mouse(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         emit(Action::Click("more"));
         return 1;
     }
-    if b == 1 && unsafe { gdk_event_get_event_type(e) } == 5 {
+    let kind = unsafe { gdk_event_get_event_type(e) };
+    if b == 1 && kind == 5 {
+        PAN_FROM.set(None);
         emit(Action::Click("full"));
+        return 1;
+    }
+    // GDK_BUTTON_PRESS on a zoomed picture starts a pan drag.
+    if b == 1 && kind == 4 && ZOOMED.get() && unsafe { films_point(e) }.is_some() {
+        PAN_FROM.set(unsafe { root(e) });
+        emit(Action::PanStart);
         return 1;
     }
     0
 }
-unsafe extern "C" fn motion(_: Ptr, _: Ptr, _: Ptr) -> i32 {
+unsafe extern "C" fn release(_: Ptr, _: Ptr, _: Ptr) -> i32 {
+    PAN_FROM.set(None);
+    0
+}
+unsafe extern "C" fn motion(_: Ptr, e: Ptr, _: Ptr) -> i32 {
     emit(Action::Move);
+    if let (Some((sx, sy)), Some((x, y))) = (PAN_FROM.get(), unsafe { root(e) }) {
+        let films = FILMS.get();
+        let (w, h) = unsafe {
+            (
+                gtk_widget_get_allocated_width(films),
+                gtk_widget_get_allocated_height(films),
+            )
+        };
+        emit(Action::Pan(x - sx, y - sy, f64::from(w), f64::from(h)));
+        return 1;
+    }
     0
 }
 #[cfg(target_os = "linux")]
@@ -304,6 +391,30 @@ unsafe extern "C" fn seek_leave(_: Ptr, _: Ptr, _: Ptr) -> i32 {
 unsafe extern "C" fn scroll(_: Ptr, e: Ptr, _: Ptr) -> i32 {
     let mut d = 0;
     let (mut x, mut y) = (0., 0.);
+    let mut mods = 0;
+    unsafe { gdk_event_get_state(e, &mut mods) };
+    if mods & 4 != 0 {
+        // Ctrl+wheel zooms the picture around the pointer, as on Windows.
+        let steps = unsafe {
+            if gdk_event_get_scroll_direction(e, &mut d) != 0 {
+                match d {
+                    0 => 0.25,
+                    1 => -0.25,
+                    _ => 0.,
+                }
+            } else if gdk_event_get_scroll_deltas(e, &mut x, &mut y) != 0 && y.abs() > 0.05 {
+                if y > 0. { -0.25 } else { 0.25 }
+            } else {
+                0.
+            }
+        };
+        if steps != 0.
+            && let Some((px, py, w, h)) = unsafe { films_point(e) }
+        {
+            emit(Action::Picture(steps, px, py, w, h));
+        }
+        return 1;
+    }
     let delta = unsafe {
         if gdk_event_get_scroll_direction(e, &mut d) != 0 {
             match d {
@@ -371,7 +482,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
             emit(Action::Vol(-5));
             return 1;
         }
-        48 | 0xffb0 => "lab_reset",
+        48 | 0xffb0 => "zero",
         100 if cfg!(target_os = "linux") && !shift => "hold_start",
         44 => "frame_back",
         46 => "frame_forward",
@@ -661,6 +772,8 @@ impl Ui {
             gtk_widget_add_events(win, (1 << 2) | (1 << 8) | (1 << 9) | (1 << 21) | (1 << 23));
             signal(win, c"motion-notify-event", motion as *const (), 0);
             signal(win, c"button-press-event", mouse as *const (), 0);
+            signal(win, c"button-release-event", release as *const (), 0);
+            FILMS.set(ui.w("films"));
             signal(win, c"scroll-event", scroll as *const (), 0);
             gtk_drag_dest_set(win, 7, null_mut(), 0, 2);
             gtk_drag_dest_add_uri_targets(win);
