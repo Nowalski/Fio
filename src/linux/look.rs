@@ -80,8 +80,10 @@ impl Desktop {
         if self.local().is_none() {
             return Some("Viewing looks are for local movies.");
         }
-        let primaries = self.player.get("video-params/primaries");
-        let gamma = self.player.get("video-params/gamma");
+        // The decoder's values: Fio's own tone mapping makes the filtered
+        // picture of an HDR file look like SDR to mpv.
+        let primaries = self.player.get("video-dec-params/primaries");
+        let gamma = self.player.get("video-dec-params/gamma");
         if primaries.is_empty() {
             return Some("Waiting for the picture…");
         }
