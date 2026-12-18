@@ -49,16 +49,24 @@ works for an MSI built elsewhere; then nothing is uploaded.
 
 ## 4. After publishing
 
-Publishing also runs **Deploy homepage**: it points the download links in
-`site/index.html` at the new release, checks that each link downloads without
-signing in, and pushes `site/` to the `gh-pages` branch that GitHub Pages
-serves. Nothing on Main changes, so update the links in `README.md` (and
-`site/index.html`, to match) in the next pull request, and raise the version
-for the next nightlies.
+Publishing also runs **Update downloads and homepage**
+(`tools/after-release.py`). It commits one change to Main:
+
+- the download, checksum, source and release-note links in `README.md` and
+  `site/index.html` point at the new version;
+- the changelog's `## Unreleased` section becomes `## <version>` (if you
+  didn't title it yourself) and a fresh `## Unreleased` starts above it;
+- the version in `Cargo.toml` and `Cargo.lock` goes up by one patch number,
+  so the next **Build release** makes nightlies of the next version.
+
+It checks that every link downloads without signing in, then pushes `site/`
+to the `gh-pages` branch that GitHub Pages serves. The README badges need no
+change: they read the latest stable and the latest nightly from GitHub. The
+"New in" sections are prose, so update them by hand when you like.
 
 Check the public downloads against the checksums and try **Check for updates**
 from the previous version.
 
-For a site-only change, run **Deploy homepage** by hand from Main. Leave the
-version empty to deploy `site/` exactly as it is, or give a stable version to
-point the downloads at it.
+Run **Update downloads and homepage** by hand from Main to redo this for a
+published version, or with the version empty to deploy `site/` as it is, for a
+site-only change.

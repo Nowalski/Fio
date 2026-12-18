@@ -285,7 +285,7 @@ jobs:
           # One rolling release: the updater reads only tags/nightly.
           gh release delete nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
           gh release create nightly "${files[@]}" "Fio-$FULL-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" \
-            --prerelease --latest=false --target "$GITHUB_SHA" --title "Fio Nightly $FULL" --notes-file ../notes.md
+            --prerelease --latest=false --target "$GITHUB_SHA" --title "Fio $FULL" --notes-file ../notes.md
           echo "Published Nightly $FULL: https://github.com/$GITHUB_REPOSITORY/releases/tag/nightly" >> "$GITHUB_STEP_SUMMARY"
 
   draft:

@@ -1,5 +1,5 @@
-name: Deploy homepage
-run-name: Deploy homepage ${{ inputs.version }}
+name: Update downloads and homepage
+run-name: Update downloads and homepage ${{ inputs.version }}
 on:
   # "Approve Windows release" calls this after it publishes a stable release.
   workflow_call:
@@ -7,12 +7,12 @@ on:
       version:
         type: string
         required: true
-  # Manual run, for a site-only change. Leave the version empty to deploy
-  # site/ exactly as it is on Main.
+  # Manual run. With a version it does what an approval does; leave it empty
+  # to deploy site/ exactly as it is on Main (for a site-only change).
   workflow_dispatch:
     inputs:
       version:
-        description: Stable version to point the download links at (empty keeps the links on Main)
+        description: Published stable version to point the downloads at (empty only deploys site/)
         required: false
         type: string
 permissions: {}
@@ -25,47 +25,57 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
-      contents: write # pushes the gh-pages branch that GitHub Pages serves
+      contents: write # pushes Main (links, changelog, next version) and gh-pages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           fetch-depth: 1
           persist-credentials: true
-      - name: Point the download links at the release
+      - name: Point README, homepage, changelog and version past the release
+        if: inputs.version != ''
+        shell: bash
+        env:
+          FIO_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$FIO_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must look like 1.2.3"; exit 1; }
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$FIO_VERSION" --jq '.draft or .prerelease')" = false \
+            || { echo "::error::v$FIO_VERSION is not a published stable release"; exit 1; }
+          python3 tools/after-release.py "$FIO_VERSION"
+          git diff --stat
+      - name: Check every download link works without signing in
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t urls < <(grep -ohE 'https://github\.com/Nowalski/Fio/releases/(download/v|tag/v)[^")]+' site/index.html README.md | sort -u)
+          (( ${#urls[@]} > 0 )) || { echo "::error::No release links found"; exit 1; }
+          for u in "${urls[@]}"; do
+            code=$(curl -sIL -o /dev/null -w '%{http_code}' --retry 3 "$u")
+            echo "$code $u"
+            [[ "$code" == 200 ]] || { echo "::error::$u answered $code"; exit 1; }
+          done
+      - name: Commit the update to Main
         if: inputs.version != ''
         shell: bash
         env:
           FIO_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          [[ "$FIO_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must look like 1.2.3"; exit 1; }
-          v="$FIO_VERSION"
-          sed -E -i \
-            -e "s#releases/download/v[0-9]+\.[0-9]+\.[0-9]+/#releases/download/v$v/#g" \
-            -e "s#releases/tag/v[0-9]+\.[0-9]+\.[0-9]+\"#releases/tag/v$v\"#g" \
-            -e "s#Fio-[0-9]+\.[0-9]+\.[0-9]+-(Setup-x64\.msi|win64-Portable\.zip|SHA256SUMS\.txt|Corresponding-Source\.zip)#Fio-$v-\1#g" \
-            -e "s#fio-player_[0-9]+\.[0-9]+\.[0-9]+_amd64\.deb#fio-player_${v}_amd64.deb#g" \
-            -e "s#<p class=\"eyebrow\">Version [0-9]+\.[0-9]+\.[0-9]+</p>#<p class=\"eyebrow\">Version $v</p>#" \
-            site/index.html
-          git diff --stat -- site/index.html
-      - name: Check every download link works without signing in
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t urls < <(grep -oE 'https://github\.com/Nowalski/Fio/releases/(download|tag)/[^"]+' site/index.html | sort -u)
-          (( ${#urls[@]} > 0 )) || { echo "::error::No release links found in site/index.html"; exit 1; }
-          for u in "${urls[@]}"; do
-            code=$(curl -sIL -o /dev/null -w '%{http_code}' --retry 3 "$u")
-            echo "$code $u"
-            [[ "$code" == 200 ]] || { echo "::error::$u answered $code"; exit 1; }
-          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898237+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet; then echo "Main already points at $FIO_VERSION." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          git commit -qam "After Fio $FIO_VERSION: point downloads at it and start the next version"
+          git push origin HEAD:main
+          echo "Updated Main: $(git log -1 --format=%h)." >> "$GITHUB_STEP_SUMMARY"
       - name: Push site/ to gh-pages
         shell: bash
         env:
           FIO_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          src="$GITHUB_SHA"
+          src="$(git rev-parse --short HEAD)"
           git config user.name "github-actions[bot]"
           git config user.email "41898237+github-actions[bot]@users.noreply.github.com"
           git fetch --depth 1 origin gh-pages
@@ -75,6 +85,6 @@ jobs:
             echo "The homepage is already up to date." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          (cd pages && git commit -qm "Deploy homepage from ${src:0:7}${FIO_VERSION:+ (Fio $FIO_VERSION)}" \
+          (cd pages && git commit -qm "Deploy homepage from $src${FIO_VERSION:+ (Fio $FIO_VERSION)}" \
              && git push origin HEAD:gh-pages)
-          echo "Deployed the homepage from ${src:0:7}." >> "$GITHUB_STEP_SUMMARY"
+          echo "Deployed the homepage from $src." >> "$GITHUB_STEP_SUMMARY"

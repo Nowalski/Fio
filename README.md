@@ -10,6 +10,7 @@ A free, open-source media player for Windows and Linux.<br>
 Clean when you just want to watch. Frame-precise when you want to see what changed.
 
 <a href="https://github.com/Nowalski/Fio/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/Nowalski/Fio?label=stable&amp;color=168d78"></a>
+<a href="https://github.com/Nowalski/Fio/releases/tag/nightly"><img alt="Latest nightly build" src="https://img.shields.io/github/v/release/Nowalski/Fio?include_prereleases&amp;filter=nightly&amp;display_name=release&amp;label=nightly&amp;color=6a5acd"></a>
 <a href="https://github.com/Nowalski/Fio/releases"><img alt="Total GitHub release asset downloads" src="https://img.shields.io/github/downloads/Nowalski/Fio/total?label=asset%20downloads&amp;color=168d78"></a>
 <a href="https://github.com/Nowalski/Fio/actions/workflows/pr-validation.yml"><img alt="CI: pull request checks" src="https://img.shields.io/badge/CI-pull%20request%20checks-168d78"></a>
 <a href="LICENSE"><img alt="License: GPL 3.0 or later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-168d78"></a>
@@ -50,7 +51,7 @@ Choose a package below, or open the [latest stable release](https://github.com/N
 
 ## New in 0.1.9
 
-Linux catches up with Windows, and both platforms get new viewing tools. See the [release notes](https://github.com/Nowalski/Fio/releases/tag/v0.1.9) for everything.
+Linux catches up with Windows, and both platforms get new viewing tools. See the [changelog](CHANGELOG.md) for everything.
 
 - **Linux:** Frame Lab, video scopes, intro detection, scene markers, review notes, timeline previews, resume, A-B loop, a second subtitle and queue search, reorder and shuffle.
 - **Hold <kbd>D</kbd>** to play at 2× until you let go.
