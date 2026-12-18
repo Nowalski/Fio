@@ -33,6 +33,7 @@ impl ReleaseVersion {
     }
     /// Separate MSI UpgradeCodes: compare only builds in the same track.
     /// Nightly holds the patch and serial in the MSI third (16-bit) field.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn numeric(self) -> [u16; 3] {
         let [major, minor, patch] = self.base;
         [

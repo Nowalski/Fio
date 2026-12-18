@@ -163,6 +163,7 @@ def package(stable):
             "Homepage: https://nowalski.github.io/Fio/\n"
             "Depends: libc6 (>= 2.41), libgcc-s1, libgtk-3-0t64 (>= 3.24), "
             "libglib2.0-0t64, libcairo2, libgl1, libegl1, libmpv2 (>= 0.38), adwaita-icon-theme, librsvg2-common\n"
+            "Recommends: libcurl4t64\n"
             "Description: Local-first desktop media player\n"
             " Watch local video, play music and direct HTTP(S) media, select tracks,\n"
             " jump to chapters and keep bookmarks for each local video.\n")

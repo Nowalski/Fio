@@ -32,7 +32,7 @@ Choose a package below, or open the [latest stable release](https://github.com/N
 | Platform | Get Fio 0.1.9 | Notes |
 | --- | --- | --- |
 | **Windows 11 x64** | [Installer (MSI)](https://github.com/Nowalski/Fio/releases/download/v0.1.9/Fio-0.1.9-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.9/Fio-0.1.9-win64-Portable.zip) | Full Windows feature set. Playback runtime included; no codec pack needed. |
-| **Linux** | [Debian 13 amd64 (.deb)](https://github.com/Nowalski/Fio/releases/download/v0.1.9/fio-player_0.1.9_amd64.deb) | A native GTK app using your system libmpv, with Frame Lab, scopes, review notes and intro detection. The official package is tested on Debian 13 amd64; other distributions are not verified. A few Windows tools, such as the mini player and HDR inspector, aren't included. [Linux guide](docs/linux.md) |
+| **Linux** | [Debian 13 amd64 (.deb)](https://github.com/Nowalski/Fio/releases/download/v0.1.9/fio-player_0.1.9_amd64.deb) | A native GTK app using your system libmpv, with Frame Lab, scopes, review notes and intro detection. The official package is tested on Debian 13 amd64; other distributions are not verified. It has the same viewing and review tools as Windows; updates are installed with apt. [Linux guide](docs/linux.md) |
 | macOS | — | No build yet. |
 
 [Release notes](https://github.com/Nowalski/Fio/releases/tag/v0.1.9) · [Checksums](https://github.com/Nowalski/Fio/releases/download/v0.1.9/Fio-0.1.9-SHA256SUMS.txt) · [Corresponding source](https://github.com/Nowalski/Fio/releases/download/v0.1.9/Fio-0.1.9-Corresponding-Source.zip)
@@ -103,7 +103,7 @@ Three viewing tools for Windows and Linux. Nothing is uploaded, and nothing chan
 | Direct HTTP(S) media URLs (not HLS, DASH or DRM) | ✓ | ✓ |
 | Optional hardware decoding | ✓ | ✓ |
 | JPEG XL stills (included runtime on Windows; Debian 13's FFmpeg on Linux) | ✓ | ✓ |
-| Verified in-app updates | ✓ | |
+| Check for updates in the app (Windows also verifies and installs the signed MSI; Linux offers the .deb for apt) | ✓ | ✓ |
 | Private mode (`--private`) | ✓ | ✓ |
 
 See the [Windows quick start](QUICKSTART.md) or the [Linux guide](docs/linux.md). The Linux column describes the official Debian 13 amd64 build.

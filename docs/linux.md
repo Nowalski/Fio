@@ -154,8 +154,15 @@ versions or CPUs is implied.
   JSON as Windows, without your media path. Private playback keeps markers
   for the session only.
 
-There is no Windows MSI self-updater or Windows taskbar integration in this
-Linux build, and intro scans never start on their own. It does not promise content warnings, automatic
+**Check for updates** (playback menu) asks GitHub for the latest stable
+release, only when you click it, using the system's libcurl. When a newer
+version exists it offers that release's `.deb`; download it, compare its
+checksum and install it with `sudo apt install ./fio-player_VERSION_amd64.deb`
+as above. Fio never installs packages itself, and the Linux package has no
+signed approval record like the Windows MSI.
+
+There is no Windows taskbar integration in this Linux build, and intro scans
+never start on their own. It does not promise content warnings, automatic
 scene classification, HDR output accuracy or frame-perfect review parity.
 
 ## Privacy

@@ -55,7 +55,7 @@ mod picture;
 mod playback_stats;
 #[cfg(windows)]
 mod proof;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod release_version;
 #[cfg(windows)]
 mod render;
