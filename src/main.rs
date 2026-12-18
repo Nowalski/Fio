@@ -19,6 +19,8 @@ fn main() {
 mod art;
 #[cfg(windows)]
 mod audio_output;
+#[cfg(any(windows, target_os = "linux"))]
+mod autosub;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod caption_style;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]

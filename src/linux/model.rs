@@ -263,6 +263,27 @@ pub fn hardware_decoding(private: bool) -> bool {
 pub fn save_hardware_decoding(private: bool, on: bool) -> io::Result<()> {
     save_state_flag(private, "hardware-decoding", on)
 }
+/// The whisper.cpp program and model the viewer chose.
+#[cfg(target_os = "linux")]
+pub fn whisper_tools(private: bool) -> crate::autosub::Tools {
+    let Some(path) = state_root(private).map(|d| d.join("whisper.json")) else {
+        return Default::default();
+    };
+    let mut data = Vec::new();
+    if File::open(path)
+        .and_then(|f| f.take(16_385).read_to_end(&mut data))
+        .is_ok()
+        && data.len() <= 16_384
+    {
+        serde_json::from_slice(&data).unwrap_or_default()
+    } else {
+        Default::default()
+    }
+}
+#[cfg(target_os = "linux")]
+pub fn save_whisper_tools(private: bool, tools: &crate::autosub::Tools) -> io::Result<()> {
+    save_state(private, "whisper.json", &serde_json::to_vec(tools)?)
+}
 /// Dialogue boost; off unless the viewer turned it on.
 #[cfg(target_os = "linux")]
 pub fn dialogue_boost(private: bool) -> bool {

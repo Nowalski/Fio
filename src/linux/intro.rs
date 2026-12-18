@@ -54,7 +54,7 @@ pub(super) fn skip_to(range: Option<(f64, f64)>, at: f64) -> Option<f64> {
 }
 
 impl Desktop {
-    fn file_path(&self) -> Option<&Path> {
+    pub(super) fn file_path(&self) -> Option<&Path> {
         match &self.source {
             Some(Source::File(path)) => Some(path),
             _ => None,

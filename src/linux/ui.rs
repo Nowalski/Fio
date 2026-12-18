@@ -87,6 +87,7 @@ const CLICKS: &[&str] = &[
     "scopes",
     "hwdec",
     "dialogue",
+    "autosub",
     "compare",
     "lab_mode",
     "lab_b_back",
@@ -148,6 +149,8 @@ const FILES: &[&str] = &[
     "compare",
     "scene_import",
     "scene_export",
+    "whisper_cli",
+    "whisper_model",
 ];
 unsafe extern "C" fn clicked(_: Ptr, d: Ptr) {
     emit(Action::Click(CLICKS[d as usize]));
@@ -731,6 +734,8 @@ impl Ui {
             "compare" => (c"Choose video B for Frame Lab", 0, None),
             "scene_import" => (c"Import scene markers", 0, None),
             "scene_export" => (c"Export scene markers", 1, Some(c"Fio scene markers.json")),
+            "whisper_cli" => (c"Choose the whisper-cli program", 0, None),
+            "whisper_model" => (c"Choose a whisper.cpp model (ggml-*.bin)", 0, None),
             _ => (c"Open media", 0, None),
         };
         unsafe {

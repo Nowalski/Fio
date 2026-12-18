@@ -1635,6 +1635,16 @@
           </object>
         </child>
         <child>
+          <object class="GtkButton" id="autosub">
+            <property name="visible">True</property>
+            <property name="label">Generate subtitles with whisper.cpp…</property>
+            <property name="tooltip-text">Transcribe speech on this computer with your own whisper.cpp program and model. Nothing is uploaded.</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
           <object class="GtkSeparator">
             <property name="visible">True</property>
             <property name="orientation">horizontal</property>
