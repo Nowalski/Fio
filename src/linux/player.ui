@@ -204,8 +204,11 @@
               </packing>
             </child>
             <child type="overlay">
-              <object class="GtkEventBox" id="splash">
+              <!-- A windowless box: an event box's own window would cover
+                   the toast, so start-screen errors were never seen. -->
+              <object class="GtkBox" id="splash">
                 <property name="visible">True</property>
+                <property name="orientation">vertical</property>
                 <property name="hexpand">1</property>
                 <property name="vexpand">1</property>
                 <child>
@@ -293,6 +296,9 @@
                       <class name="splash"/>
                     </style>
                   </object>
+                  <packing>
+                    <property name="expand">True</property>
+                  </packing>
                 </child>
                 <style>
                   <class name="hero-bg"/>

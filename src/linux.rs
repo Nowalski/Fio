@@ -960,7 +960,7 @@ impl Desktop {
             {
                 self.time_view = Default::default();
             }
-            self.ui.bounds("seek", 0., duration.max(1.), 1., 5.);
+            self.ui.bounds("seek", 0., duration.max(0.01), 1., 5.);
             self.ui.label(
                 "duration",
                 if self.live {

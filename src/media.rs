@@ -79,6 +79,42 @@ pub const QUEUES: &[&str] = &["fioqueue"];
 pub const CAPTIONS: &[&str] = &[
     "srt", "ass", "ssa", "vtt", "sup", "idx", "smi", "sami", "scc", "ttml",
 ];
+/// Orders names as people count: "Episode 2" before "Episode 10".
+pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let (mut a, mut b) = (a.as_bytes(), b.as_bytes());
+    while !a.is_empty() && !b.is_empty() {
+        if a[0].is_ascii_digit() && b[0].is_ascii_digit() {
+            let la = a.iter().take_while(|x| x.is_ascii_digit()).count();
+            let lb = b.iter().take_while(|x| x.is_ascii_digit()).count();
+            let (mut da, mut db) = (&a[..la], &b[..lb]);
+            while da.starts_with(b"0") {
+                da = &da[1..];
+            }
+            while db.starts_with(b"0") {
+                db = &db[1..];
+            }
+            let c = da
+                .len()
+                .cmp(&db.len())
+                .then_with(|| da.cmp(db))
+                .then_with(|| la.cmp(&lb));
+            if c != std::cmp::Ordering::Equal {
+                return c;
+            }
+            a = &a[la..];
+            b = &b[lb..];
+        } else {
+            let c = a[0].to_ascii_lowercase().cmp(&b[0].to_ascii_lowercase());
+            if c != std::cmp::Ordering::Equal {
+                return c;
+            }
+            a = &a[1..];
+            b = &b[1..];
+        }
+    }
+    a.len().cmp(&b.len())
+}
+
 pub fn extension(path: &Path, valid: &[&str]) -> bool {
     path.extension()
         .and_then(|s| s.to_str())
