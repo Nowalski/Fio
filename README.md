@@ -10,7 +10,7 @@ A free, open-source media player for Windows and Linux.<br>
 Clean when you just want to watch. Frame-precise when you want to see what changed.
 
 <a href="https://github.com/Nowalski/Fio/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/Nowalski/Fio?label=stable&amp;color=168d78"></a>
-<a href="https://github.com/Nowalski/Fio/releases/tag/nightly"><img alt="Latest nightly build" src="https://img.shields.io/github/v/release/Nowalski/Fio?include_prereleases&amp;filter=nightly&amp;display_name=release&amp;label=nightly&amp;color=6a5acd"></a>
+<a href="https://github.com/Nowalski/Fio/releases/tag/nightly"><img alt="Latest nightly build" src="https://img.shields.io/github/v/release/Nowalski/Fio?include_prereleases&amp;filter=*nightly*&amp;display_name=release&amp;label=nightly&amp;color=6a5acd"></a>
 <a href="https://github.com/Nowalski/Fio/releases"><img alt="Total GitHub release asset downloads" src="https://img.shields.io/github/downloads/Nowalski/Fio/total?label=asset%20downloads&amp;color=168d78"></a>
 <a href="https://github.com/Nowalski/Fio/actions/workflows/pr-validation.yml"><img alt="CI: pull request checks" src="https://img.shields.io/badge/CI-pull%20request%20checks-168d78"></a>
 <a href="LICENSE"><img alt="License: GPL 3.0 or later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-168d78"></a>
