@@ -113,8 +113,16 @@ versions or CPUs is implied.
   playing picture, plus mean and peak luma, the decoded format and any HDR
   light-level tags. Samples come from libmpv's in-memory scaled picture, at
   most about seven a second; nothing is saved. They are not source or display
-  measurements. The Windows pointer readout and PQ measurement aren't
-  included yet.
+  measurements.
+- **HDR inspector**: in the scopes window, pause on a frame of a tagged
+  BT.2020 PQ (HDR10) file and choose **Measure source nits**. A separate,
+  silent decoder reads that frame before tone mapping and reports the minimum,
+  linear average and peak in nits; the waveform and histogram then show source
+  PQ from 0 to 10,000 nits. HLG and SDR have no absolute source nits. The
+  Windows per-pixel pointer readout isn't included.
+- **Live decode readout** in the playback menu shows the active decoder (CPU
+  or GPU), video and audio bitrate, frame rates, demuxer cache and dropped
+  frames over the video, sampled twice a second only while it is on.
 
 - **L** (or **Frame Lab: compare with…** in the playback menu) opens a second
   local video as B. A keeps the audio and timeline; B is muted, follows A and

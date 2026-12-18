@@ -96,6 +96,8 @@ const CLICKS: &[&str] = &[
     "hwdec",
     "dialogue",
     "look_cinema",
+    "hdr_measure",
+    "decode",
     "look_reset",
     "autosub",
     "add_note",

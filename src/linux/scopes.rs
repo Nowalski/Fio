@@ -29,9 +29,16 @@ pub(super) struct ScopeState {
 
 /// Parade and waveform on top, vectorscope and histogram below. Plot
 /// pixels are 0x00RRGGBB; Cairo's ARGB32 needs an opaque alpha.
-pub(super) fn compose(frame: &Frame) -> Vec<u32> {
+/// With a source measurement of this paused frame, the waveform and
+/// histogram show source PQ (0 to 10,000 nits), as on Windows.
+pub(super) fn compose(frame: &Frame, source: Option<&crate::source_pq::Frame>) -> Vec<u32> {
     let mut out = vec![0xff00_0000; QUAD * QUAD];
     for (i, plot) in frame.plots.iter().enumerate() {
+        let plot = match (i, source) {
+            (1, Some(f)) if f.waveform.len() == SIDE * SIDE => &f.waveform,
+            (3, Some(f)) if f.histogram.len() == SIDE * SIDE => &f.histogram,
+            _ => plot,
+        };
         let (ox, oy) = ((i % 2) * SIDE, (i / 2) * SIDE);
         for y in 0..SIDE {
             let row = &plot[y * SIDE..(y + 1) * SIDE];
@@ -131,6 +138,7 @@ impl Desktop {
 
     fn scopes_stop(&mut self) {
         self.scopes = ScopeState::default();
+        self.hdr_stop();
         if let Ok(mut image) = IMAGE.lock() {
             *image = None;
         }
@@ -147,14 +155,22 @@ impl Desktop {
             self.scopes_stop();
             return;
         }
+        self.hdr_poll();
         let worker = self.scopes.worker.as_ref().expect("checked above");
         match worker.results.try_recv() {
             Ok(Some(frame)) => {
                 self.scopes.waiting = false;
+                let source = self.hdr_current();
                 if let Ok(mut image) = IMAGE.lock() {
-                    *image = Some(compose(&frame));
+                    *image = Some(compose(&frame, source));
                 }
-                self.ui.label("scopes_info", &describe(&frame));
+                let mut text = describe(&frame);
+                if source.is_some() {
+                    text.push_str(
+                        "\nWaveform and histogram: source PQ, 0 to 10,000 nits (log count).",
+                    );
+                }
+                self.ui.label("scopes_info", &text);
                 unsafe { gtk_widget_queue_draw(self.ui.w("scopes_area")) };
                 worker.recycle(frame);
             }
@@ -191,7 +207,7 @@ mod tests {
         let plots: [Vec<u32>; 4] =
             std::array::from_fn(|i| vec![0x10_0000 * (i as u32 + 1); SIDE * SIDE]);
         let frame = Frame::for_test(plots);
-        let out = compose(&frame);
+        let out = compose(&frame, None);
         assert_eq!(out.len(), QUAD * QUAD);
         assert_eq!(out[0], 0xff10_0000);
         assert_eq!(out[SIDE], 0xff20_0000);

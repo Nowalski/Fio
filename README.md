@@ -92,7 +92,7 @@ Three viewing tools for Windows and Linux. Nothing is uploaded, and nothing chan
 | Timecoded review notes with Markdown export | ✓ | ✓ |
 | Video scopes: waveform, parade, vectorscope, histogram | ✓ | ✓ |
 | A-B loop; scene markers | ✓ | ✓ |
-| HDR inspector and live decode readout | ✓ | |
+| HDR inspector and live decode readout | ✓ | ✓ |
 | Seek preview on local SDR video | ✓ | ✓ |
 | Timeline zoom | ✓ | ✓ |
 | Optional cinema grading and brightness for SDR viewing | ✓ | ✓ |
