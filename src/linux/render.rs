@@ -415,12 +415,14 @@ impl Surface {
             gtk_widget_show(cpu);
         }
         p.set("hwdec", "no")?;
+        super::turn::software(p)?;
         Ok(Self(Context::new(p, cpu, false)?))
     }
     /// A second, software-only surface (Frame Lab's B) in its own area.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn software(p: &Player, area: Ptr) -> Result<Self, String> {
         p.set("hwdec", "no")?;
+        super::turn::software(p)?;
         Ok(Self(Context::new(p, area, false)?))
     }
     /// After an update callback: how long until the next software frame
@@ -504,6 +506,7 @@ impl Surface {
 }
 
 pub fn probe(p: &Player, path: &std::path::Path) -> Result<(), String> {
+    super::turn::software(p)?;
     let mut ctx = Context::new(p, null_mut(), false)?;
     p.open_at(path, None, true)?;
     let mut state = 0;

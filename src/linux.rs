@@ -34,6 +34,7 @@ mod scenes;
 #[cfg(target_os = "linux")]
 mod scopes;
 mod tools;
+mod turn;
 mod ui;
 #[cfg(target_os = "linux")]
 mod updates;
@@ -99,9 +100,11 @@ struct Desktop {
     /// Picture zoom steps (0 = fit), pan, and the pan when a drag began.
     zoom: f64,
     pan: (f64, f64),
+    pan_from: (f64, f64),
+    /// Quarter turns from the Rotate button, in degrees clockwise.
+    turn: i64,
     /// The clock shows time left instead of time played.
     remaining: bool,
-    pan_from: (f64, f64),
     /// Last volume and caption size written to disk.
     levels: model::Levels,
     size: f64,
@@ -277,8 +280,9 @@ pub fn run() -> Result<(), String> {
         levels,
         zoom: 0.,
         pan: (0., 0.),
-        remaining: false,
         pan_from: (0., 0.),
+        turn: 0,
+        remaining: false,
         subpos: 100.,
         caption_color: model::caption_color(private),
         toast_until: None,
@@ -760,7 +764,8 @@ impl Desktop {
                     self.ui.choose("chapters", 0);
                     self.ui.choose("bookmarks", 0);
                     let _ = self.player.set("video-aspect-override", "-1");
-                    let _ = self.player.set("video-rotate", "0");
+                    self.turn = 0;
+                    let _ = turn::apply(&self.player, !self.surface.gl(), 0);
                     // Timing offsets belong to one file, as on Windows.
                     self.offsets_reset();
                     // A rejected option must not close the player or drop
@@ -1625,17 +1630,20 @@ impl Desktop {
                     }
                 }
                 "turn" => {
-                    // A crop is measured for the unrotated picture.
+                    // A crop is measured for the unrotated picture, and a
+                    // zoomed spot would swap axes; start both again.
                     self.crop_forget();
-                    let turn =
-                        (self.player.number("video-rotate").unwrap_or_default() as i32 + 90) % 360;
-                    self.player.set("video-rotate", &turn.to_string())?;
+                    self.picture_reset();
+                    self.turn = (self.turn + 90) % 360;
+                    turn::apply(&self.player, !self.surface.gl(), self.turn)?;
                 }
                 "reset" => {
                     self.player.set("video-aspect-override", "-1")?;
-                    self.player.set("video-rotate", "0")?;
+                    self.turn = 0;
+                    turn::apply(&self.player, !self.surface.gl(), 0)?;
                     self.ui.choose("aspect", 0);
                     self.crop_forget();
+                    self.picture_reset();
                 }
                 "reset_sub" => {
                     self.size = 100.;
