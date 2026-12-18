@@ -73,7 +73,8 @@ versions or CPUs is implied.
   ask, also on network or FUSE mounts, read audio through a private pipe, and
   are off in private playback.
 - The playback menu includes aspect, rotation, speed and save-frame controls.
-  **F1** shows shortcut help; **Ctrl+Q** closes Fio.
+  **[** and **]** step the speed; **Page Up** and **Page Down** change file.
+  **F1** or **/** shows shortcut help; **Ctrl+Q** closes Fio.
 - **Ctrl+F** (or **Search subtitle lines** under **S**) searches the lines of a
   local SRT or WebVTT file, ignoring case and accents. Choose a line to play
   from it. Embedded, ASS/SSA and picture subtitles are named as unsupported.
