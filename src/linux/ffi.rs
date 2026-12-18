@@ -4,6 +4,16 @@
 use std::ffi::{c_char, c_void};
 pub type Ptr = *mut c_void;
 pub type Str = *const c_char;
+/// GdkRectangle.
+#[cfg(target_os = "linux")]
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
 #[repr(C)]
 pub struct List {
     pub data: Ptr,
@@ -20,6 +30,8 @@ unsafe extern "C" {
     pub fn gtk_disable_setlocale();
     pub fn gtk_widget_set_name(w: Ptr, text: Str);
     pub fn gtk_widget_set_tooltip_text(w: Ptr, text: Str);
+    #[cfg(target_os = "linux")]
+    pub fn gtk_widget_set_has_tooltip(w: Ptr, has: i32);
     pub fn gtk_widget_grab_focus(w: Ptr);
     pub fn gtk_init_check(argc: *mut i32, argv: *mut *mut *mut c_char) -> i32;
     pub fn gtk_builder_new() -> Ptr;
@@ -90,6 +102,16 @@ unsafe extern "C" {
     pub fn gtk_popover_set_relative_to(w: Ptr, relative: Ptr);
     pub fn gtk_popover_popup(w: Ptr);
     pub fn gtk_popover_popdown(w: Ptr);
+    #[cfg(target_os = "linux")]
+    pub fn gtk_popover_set_pointing_to(w: Ptr, rect: *const Rect);
+    #[cfg(target_os = "linux")]
+    pub fn gtk_popover_set_modal(w: Ptr, modal: i32);
+    #[cfg(target_os = "linux")]
+    pub fn gtk_image_set_from_surface(img: Ptr, surface: Ptr);
+    #[cfg(target_os = "linux")]
+    pub fn gtk_range_get_range_rect(range: Ptr, rect: *mut Rect);
+    #[cfg(target_os = "linux")]
+    pub fn gdk_event_get_coords(e: Ptr, x: *mut f64, y: *mut f64) -> i32;
     pub fn gtk_file_chooser_native_new(
         title: Str,
         parent: Ptr,

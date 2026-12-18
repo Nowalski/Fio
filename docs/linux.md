@@ -90,6 +90,10 @@ versions or CPUs is implied.
   **Audio offset** moves audio by 50 ms, and **Keep on top** floats the window.
   Offsets reset for each file. **Add file…** beside the audio list loads a
   separate audio track.
+- Rest the pointer on the seek bar to see a small preview frame of that
+  moment. A separate, silent decoder makes it for local SDR video (it needs
+  FFmpeg 7.1 or later, as in Debian 13), keeps a few frames in memory only and
+  closes after a few idle seconds.
 - **Dialogue boost** (under Audio offset) lifts voices and evens out loud and
   quiet scenes with FFmpeg's built-in audio filters. It is off by default and
   remembered outside private playback.

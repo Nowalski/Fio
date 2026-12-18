@@ -2,6 +2,7 @@
 
 ## 0.1.9 - Linux catches up: Frame Lab, scopes, notes, Whisper subtitles and more
 
+- Linux: timeline previews. Rest the pointer on the seek bar to see the frame at that time, for local SDR video, as on Windows.
 - Linux: H hides or shows subtitles, and the queue can be searched, reordered (Move up / Move down for the playing file) and shuffled after the current file.
 - README, homepage and Linux guide now list what Linux has gained since 0.1.8.
 - Linux catches up with more Windows playback features: it resumes local files where you stopped (Home starts over), has an A-B loop in the playback menu, can show a second text subtitle at the top, and can add a separate audio file next to the audio track list.

@@ -17,6 +17,9 @@ pub enum Action {
     Slide(&'static str, f64),
     Files(&'static str, Vec<PathBuf>),
     Move,
+    /// Pointer over the seek bar: (fraction of the rail, x in the bar), or None on leave.
+    #[cfg(target_os = "linux")]
+    Hover(Option<(f64, i32)>),
     Vol(i32),
     Close,
 }
@@ -234,6 +237,28 @@ unsafe extern "C" fn mouse(_: Ptr, e: Ptr, _: Ptr) -> i32 {
 }
 unsafe extern "C" fn motion(_: Ptr, _: Ptr, _: Ptr) -> i32 {
     emit(Action::Move);
+    0
+}
+#[cfg(target_os = "linux")]
+unsafe extern "C" fn seek_motion(w: Ptr, e: Ptr, _: Ptr) -> i32 {
+    let (mut x, mut y) = (0., 0.);
+    let mut rail = Rect::default();
+    unsafe {
+        if gdk_event_get_coords(e, &mut x, &mut y) == 0 {
+            return 0;
+        }
+        gtk_range_get_range_rect(w, &mut rail);
+    }
+    // The slider knob's half width pads each end of the trough.
+    let pad = (rail.height / 2).max(1);
+    let span = f64::from((rail.width - 2 * pad).max(1));
+    let fraction = ((x - f64::from(rail.x + pad)) / span).clamp(0., 1.);
+    emit(Action::Hover(Some((fraction, x as i32))));
+    0
+}
+#[cfg(target_os = "linux")]
+unsafe extern "C" fn seek_leave(_: Ptr, _: Ptr, _: Ptr) -> i32 {
+    emit(Action::Hover(None));
     0
 }
 unsafe extern "C" fn scroll(_: Ptr, e: Ptr, _: Ptr) -> i32 {
@@ -516,6 +541,17 @@ impl Ui {
                 0,
             );
             signal(ui.w("cue_query"), c"changed", query_changed as *const (), 0);
+            #[cfg(target_os = "linux")]
+            {
+                let seek = ui.w("seek");
+                // Pointer motion and leave notifications for hover previews.
+                gtk_widget_add_events(seek, (1 << 2) | (1 << 13));
+                signal(seek, c"motion-notify-event", seek_motion as *const (), 0);
+                signal(seek, c"leave-notify-event", seek_leave as *const (), 0);
+                let pop = ui.w("preview_popup");
+                gtk_popover_set_relative_to(pop, seek);
+                gtk_popover_set_modal(pop, 0);
+            }
             signal(
                 ui.w("queue_find"),
                 c"changed",
@@ -707,6 +743,50 @@ impl Ui {
             unsafe {
                 gtk_popover_popdown(p);
             }
+        }
+    }
+    /// Shows a BGR0 timeline preview above the seek bar at `x`.
+    #[cfg(target_os = "linux")]
+    pub fn preview_show(&self, w: i32, h: i32, bgr0: &[u8], time: &str, x: i32) {
+        let row = w as usize * 4;
+        if w < 2 || h < 2 || bgr0.len() < row * h as usize {
+            return;
+        }
+        unsafe {
+            // CAIRO_FORMAT_RGB24 is 32-bit BGRx on little-endian, like bgr0.
+            let surface = cairo_image_surface_create(1, w, h);
+            if cairo_surface_status(surface) != 0 {
+                cairo_surface_destroy(surface);
+                return;
+            }
+            cairo_surface_flush(surface);
+            let stride = cairo_image_surface_get_stride(surface) as usize;
+            let data = cairo_image_surface_get_data(surface).cast::<u8>();
+            for (y, src) in bgr0.chunks_exact(row).take(h as usize).enumerate() {
+                std::ptr::copy_nonoverlapping(src.as_ptr(), data.add(y * stride), row);
+            }
+            cairo_surface_mark_dirty(surface);
+            gtk_image_set_from_surface(self.w("preview_image"), surface);
+            cairo_surface_destroy(surface);
+            let rect = Rect {
+                x,
+                y: 0,
+                width: 1,
+                height: 1,
+            };
+            let pop = self.w("preview_popup");
+            gtk_popover_set_pointing_to(pop, &rect);
+            // The frame replaces the seek bar's tooltip while it shows.
+            gtk_widget_set_has_tooltip(self.w("seek"), 0);
+            gtk_widget_show(pop);
+        }
+        self.label("preview_time", time);
+    }
+    #[cfg(target_os = "linux")]
+    pub fn preview_hide(&self) {
+        unsafe {
+            gtk_widget_hide(self.w("preview_popup"));
+            gtk_widget_set_has_tooltip(self.w("seek"), 1);
         }
     }
     pub fn busy(&self) -> bool {

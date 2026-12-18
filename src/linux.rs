@@ -17,6 +17,8 @@ mod model;
 mod notes;
 #[cfg(target_os = "linux")]
 mod playback;
+#[cfg(target_os = "linux")]
+mod preview;
 mod render;
 #[cfg(target_os = "linux")]
 mod scenes;
@@ -86,6 +88,8 @@ struct Desktop {
     caption_color: Color,
     toast_until: Option<Instant>,
     captions_hidden: bool,
+    #[cfg(target_os = "linux")]
+    preview: preview::Preview,
     last_motion: Instant,
     last_clock: Instant,
     tools: tools::Tools,
@@ -236,6 +240,8 @@ pub fn run() -> Result<(), String> {
         caption_color: model::caption_color(private),
         toast_until: None,
         captions_hidden: false,
+        #[cfg(target_os = "linux")]
+        preview: Default::default(),
         last_motion: start,
         last_clock: start,
         tools: Default::default(),
@@ -633,6 +639,7 @@ impl Desktop {
                     {
                         self.loop_forget();
                         self.resume_arm();
+                        self.preview_reset();
                     }
                     self.tick();
                     REDRAW.store(true, Ordering::Release);
@@ -851,7 +858,10 @@ impl Desktop {
     fn tick(&mut self) {
         self.sleep_tick();
         #[cfg(target_os = "linux")]
-        self.resume_restore();
+        {
+            self.resume_restore();
+            self.preview_poll();
+        }
         if self.toast_until.is_some_and(|t| t < Instant::now()) {
             self.toast_until = None;
             self.ui.show("toast", false);
@@ -1176,6 +1186,8 @@ impl Desktop {
                 return Ok(true);
             }
             Action::Move => self.motion(),
+            #[cfg(target_os = "linux")]
+            Action::Hover(at) => self.preview_hover(at),
             Action::Vol(v) => self.volume(self.volume + f64::from(v))?,
             Action::Files(op, paths) => self.files(op, paths)?,
             Action::Slide(name, v) => match name {
