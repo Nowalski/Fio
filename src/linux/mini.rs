@@ -21,11 +21,13 @@ impl Desktop {
         unsafe { gtk_window_is_maximized(self.ui.w("window")) != 0 }
     }
 
-    /// Compact for audio-only playback, expanded otherwise. Never fights a
-    /// maximized or fullscreen window the person chose.
+    /// Compact for audio-only playback, expanded otherwise. Never shrinks a
+    /// window the person maximized.
     pub(super) fn mini_sync(&mut self) {
         let audio = self.loaded && !self.tracks.video && !self.tracks.audio.is_empty();
-        let want = self.compact_audio && audio && !self.fullscreen && !self.maximized();
+        // Fullscreen covers the compact size and gives it back on exit, so
+        // it does not need to expand first.
+        let want = self.compact_audio && audio && (self.mini.active || !self.maximized());
         if want == self.mini.active {
             return;
         }

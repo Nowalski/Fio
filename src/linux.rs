@@ -142,6 +142,8 @@ struct Desktop {
     updates: updates::Updates,
     #[cfg(target_os = "linux")]
     time_view: crate::time_view::Timeline,
+    #[cfg(target_os = "linux")]
+    zoom_outside: bool,
     /// After Swap: (old A, offset, wipe, B position) to reopen as B.
     #[cfg(target_os = "linux")]
     lab_pending: Option<(PathBuf, f64, bool, f64)>,
@@ -307,6 +309,8 @@ pub fn run() -> Result<(), String> {
         updates: Default::default(),
         #[cfg(target_os = "linux")]
         time_view: Default::default(),
+        #[cfg(target_os = "linux")]
+        zoom_outside: false,
         #[cfg(target_os = "linux")]
         lab_pending: None,
     };
@@ -980,6 +984,8 @@ impl Desktop {
             let (lo, hi) = (0., self.duration);
             self.ui.value("seek", self.position.clamp(lo, hi.max(lo)));
         }
+        #[cfg(target_os = "linux")]
+        self.zoom_tick();
         if !was_ready && self.can_seek() {
             self.availability();
         }
@@ -1130,8 +1136,6 @@ impl Desktop {
     }
     fn fullscreen(&mut self) {
         self.fullscreen = !self.fullscreen;
-        #[cfg(target_os = "linux")]
-        self.mini_sync();
         self.ui.fullscreen(self.fullscreen);
         self.ui.icon(
             "full",
