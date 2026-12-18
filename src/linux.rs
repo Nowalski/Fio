@@ -57,6 +57,8 @@ struct Desktop {
     private: bool,
     queue: Vec<PathBuf>,
     current: Option<usize>,
+    /// Queue rows shown in the queue list, after the search filter.
+    queue_view: Vec<usize>,
     source: Option<Source>,
     pending: Option<mpsc::Receiver<Scan>>,
     target: Option<i64>,
@@ -83,6 +85,7 @@ struct Desktop {
     subpos: f64,
     caption_color: Color,
     toast_until: Option<Instant>,
+    captions_hidden: bool,
     last_motion: Instant,
     last_clock: Instant,
     tools: tools::Tools,
@@ -206,6 +209,7 @@ pub fn run() -> Result<(), String> {
         private,
         queue: vec![],
         current: None,
+        queue_view: vec![],
         source: None,
         pending: None,
         target: None,
@@ -231,6 +235,7 @@ pub fn run() -> Result<(), String> {
         subpos: 100.,
         caption_color: model::caption_color(private),
         toast_until: None,
+        captions_hidden: false,
         last_motion: start,
         last_clock: start,
         tools: Default::default(),
@@ -448,6 +453,24 @@ impl Desktop {
         self.availability();
         self.queue_ui();
     }
+    /// H hides or shows both subtitle tracks, like the Windows shell.
+    fn captions_toggle(&mut self) -> Result<(), String> {
+        let shown = |name| self.player.number(name).is_some_and(|v| v > 0.);
+        if !shown("sid") && !shown("secondary-sid") {
+            return Ok(());
+        }
+        self.captions_hidden = !self.captions_hidden;
+        let value = if self.captions_hidden { "no" } else { "yes" };
+        self.player.set("sub-visibility", value)?;
+        self.player.set("secondary-sub-visibility", value)?;
+        self.toast(if self.captions_hidden {
+            "Subtitles hidden. Press H to show."
+        } else {
+            "Subtitles shown."
+        });
+        Ok(())
+    }
+
     fn toast(&mut self, message: &str) {
         self.ui.label("toast", message);
         self.ui.show("toast", true);
@@ -727,23 +750,76 @@ impl Desktop {
                 .chain(self.marks.iter().map(|v| *v as f64 / 1000.)),
         );
     }
-    fn queue_ui(&self) {
+    fn queue_ui(&mut self) {
+        let titles = self.queue.iter().map(|p| file_title(p)).collect::<Vec<_>>();
+        self.queue_view = model::queue_matches(&titles, &self.ui.entry("queue_find"));
         let mut list = self
-            .queue
+            .queue_view
             .iter()
-            .enumerate()
-            .map(|(i, p)| format!("{}    {}", i + 1, file_title(p)))
+            .map(|&i| format!("{}    {}", i + 1, titles[i]))
             .collect::<Vec<_>>();
+        let active = self
+            .current
+            .and_then(|c| self.queue_view.iter().position(|&i| i == c));
         if list.is_empty() {
-            list.push("Open files to begin".into());
+            list.push(if self.queue.is_empty() {
+                "Open files to begin".into()
+            } else {
+                "No matching files".into()
+            });
         }
+        let active = if self.queue_view.is_empty() {
+            Some(0)
+        } else {
+            active
+        };
+        self.ui.choices("items", &list, active);
+        let count = if self.queue_view.len() == self.queue.len() {
+            format!("{} local items", self.queue.len())
+        } else {
+            format!(
+                "{} of {} local items",
+                self.queue_view.len(),
+                self.queue.len()
+            )
+        };
+        self.ui.label("queue_count", &count);
+        self.ui.enable("items", !self.queue_view.is_empty());
+        self.ui.enable("save", !self.queue.is_empty());
+        self.ui.enable("queue_find", !self.queue.is_empty());
+        let after = self.current.map_or(0, |i| i + 1);
         self.ui
-            .choices("items", &list, Some(self.current.unwrap_or(0)));
+            .enable("queue_shuffle", self.queue.len().saturating_sub(after) > 1);
         self.ui
-            .label("queue_count", &format!("{} local items", self.queue.len()));
-        for id in ["items", "save"] {
-            self.ui.enable(id, !self.queue.is_empty());
+            .enable("queue_up", self.current.is_some_and(|i| i > 0));
+        self.ui.enable(
+            "queue_down",
+            self.current.is_some_and(|i| i + 1 < self.queue.len()),
+        );
+    }
+    /// Moves the playing file one place earlier or later in the queue.
+    fn queue_move(&mut self, later: bool) {
+        let Some(i) = self.current else { return };
+        let j = if later { i + 1 } else { i.wrapping_sub(1) };
+        if j < self.queue.len() {
+            self.queue.swap(i, j);
+            self.current = Some(j);
+            self.queue_ui();
+            self.availability();
         }
+    }
+    fn queue_shuffle(&mut self) {
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1, |d| d.as_nanos() as u64);
+        model::shuffle_after(&mut self.queue, self.current, seed);
+        self.queue_ui();
+        self.availability();
+        self.toast(if self.current.is_some() {
+            "Shuffled the files after this one."
+        } else {
+            "Shuffled the queue."
+        });
     }
     fn can_seek(&self) -> bool {
         self.loaded && !self.live && self.duration > 0.
@@ -1123,7 +1199,11 @@ impl Desktop {
                         self.color_subs(color)?;
                     }
                 }
-                "items" => self.open_index(i, false)?,
+                "items" => {
+                    if let Some(&q) = self.queue_view.get(i) {
+                        self.open_index(q, false)?
+                    }
+                }
                 #[cfg(target_os = "linux")]
                 "scene_warnings" => self.scenes_mode(i),
                 "chapters" => {
@@ -1248,6 +1328,11 @@ impl Desktop {
                 "search_subs" => self.cue_open(),
                 "cue_filter" => self.cue_results(),
                 "cue_play" => self.cue_play(None)?,
+                "queue_filter" => self.queue_ui(),
+                "queue_shuffle" => self.queue_shuffle(),
+                "queue_up" => self.queue_move(false),
+                "queue_down" => self.queue_move(true),
+                "hide_subs" if self.loaded => self.captions_toggle()?,
                 "mute" => {
                     self.player
                         .set("mute", if self.muted { "no" } else { "yes" })?;

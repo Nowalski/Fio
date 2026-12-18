@@ -40,18 +40,31 @@ versions or CPUs is implied.
 
 - Open files, a folder, a local M3U/PLS playlist, or a saved Fio queue. Drop
   local files onto the window, or start with `fio-player -- movie.mkv`.
+- The queue (**Q**) can be searched by file name. **Move up** and **Move down**
+  change where the playing file sits, and **Shuffle** mixes the files after it.
+- Local files resume where you stopped; **Home** starts over. Positions are
+  kept per file in `$XDG_STATE_HOME/fio-player/resume-v1` and are not read or
+  written in private playback.
 - **Ctrl+O** opens files, **Ctrl+U** a direct HTTP(S) stream, **Q** the queue.
   No automatic URL loading from dropped text, playlists or command-line input.
   HLS, DASH and DRM are outside the supported set.
 - **Space** pauses, **Left/Right** seek, **Shift+Left/Right** change items,
   **comma/period** step frames, **F** toggles fullscreen, **Esc** exits
-  fullscreen, **Up/Down** adjust volume, **M** mutes. The volume control
+  fullscreen, **Up/Down** adjust volume, **M** mutes, and holding **D** plays at 2× until you let go. The volume control
   is per-player and starts at 75%; it can exceed 100%, which can clip.
 - **S** opens audio and subtitle selection, external captions, subtitle size and
-  position. Bitmap or authored styles may ignore these adjustments.
+  position. Bitmap or authored styles may ignore these adjustments. A second
+  text subtitle can be shown at the top, and **H** hides or shows both.
+- **S → Generate subtitles with whisper.cpp…** makes a subtitle track with your own
+  [whisper.cpp](https://github.com/ggml-org/whisper.cpp) `whisper-cli` and a
+  model file you choose. Fio decodes the audio to a private temporary 16 kHz
+  WAV, runs the program on your computer, loads the result as **Whisper
+  (local)** and deletes the temporary files. Fio ships no speech model and
+  uploads nothing.
 - **C** shows chapters and bookmarks. **B** stores a bookmark for the exact
   local cut. **Skip intro** appears for explicitly named opening chapters with
-  a bounded end.
+  a bounded end. When a chapter late in the file is named as end credits,
+  **Next episode** (or **Skip credits**) appears; nothing skips by itself.
 - **C → Find intro using episodes in this folder…** compares the start of up
   to five episodes of the same season (names like `S01E09`) and proposes a
   repeated section. **Use current chapter as intro…** drafts the playing
@@ -75,7 +88,13 @@ versions or CPUs is implied.
   only and is not offered for rotated video.
 - **S → Subtitle timing** shifts subtitles by 0.1 s, the playback menu's
   **Audio offset** moves audio by 50 ms, and **Keep on top** floats the window.
-  Offsets reset for each file.
+  Offsets reset for each file. **Add file…** beside the audio list loads a
+  separate audio track.
+- **Dialogue boost** (under Audio offset) lifts voices and evens out loud and
+  quiet scenes with FFmpeg's built-in audio filters. It is off by default and
+  remembered outside private playback.
+- **A-B loop** in the playback menu repeats the range between the two points
+  you set; **Clear** stops it. Loops reset for each file.
 
 - **Ctrl+I** (or **Video scopes** in the playback menu) opens a separate
   window with the RGB parade, waveform, vectorscope and RGB histogram of the
@@ -92,7 +111,11 @@ versions or CPUs is implied.
   Minus / plus shift B by 10 ms, Shift+minus / Shift+plus by one frame, and
   0 or **Reset** puts it back. **Swap** exchanges A and B and **Close B** leaves Frame
   Lab. Where A + offset falls outside B's length, B goes dark instead of
-  holding a stale frame. Timecoded notes and exports are Windows-only for now.
+  holding a stale frame. **N** (or **Note** in the
+  Frame Lab bar) leaves a timecoded note on the current frame.
+
+- **Review notes** live under Chapters (the bookmarks button): add a note,
+  jump to one, remove it, or export this file's notes as Markdown.
 
 - **Scene markers** live under Chapters (the bookmarks button). Choose **Mark
   start**, then **Mark end and add** to save a warning marker for this exact

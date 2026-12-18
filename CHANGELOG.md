@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.9 - Linux catches up: Frame Lab, scopes, notes, Whisper subtitles and more
 
+- Linux: H hides or shows subtitles, and the queue can be searched, reordered (Move up / Move down for the playing file) and shuffled after the current file.
+- README, homepage and Linux guide now list what Linux has gained since 0.1.8.
 - Linux catches up with more Windows playback features: it resumes local files where you stopped (Home starts over), has an A-B loop in the playback menu, can show a second text subtitle at the top, and can add a separate audio file next to the audio track list.
 - Linux: timecoded review notes, as on Windows. Press N (or Note in the Frame Lab bar) to note the current frame, jump back to any note, and export the file's notes as Markdown from the bookmarks menu.
 - Generate subtitles from speech with your own whisper.cpp, on Windows and Linux. Fio decodes the audio to a private temporary file, runs the whisper-cli program and model you choose, and loads the result as a "Whisper (local)" track. Nothing is uploaded, Fio ships no speech model, and the temporary files are deleted afterwards. Find it in the Subtitles menu.
