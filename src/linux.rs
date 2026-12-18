@@ -95,6 +95,8 @@ struct Desktop {
     paused: bool,
     muted: bool,
     volume: f64,
+    /// Last volume and caption size written to disk.
+    levels: model::Levels,
     size: f64,
     subpos: f64,
     caption_color: Color,
@@ -221,7 +223,8 @@ pub fn run() -> Result<(), String> {
         return Err("Use --smoke or --bench with one moving video and no --pause.".into());
     }
     let ui = Ui::new()?;
-    let player = Player::new(api()?, 0, true, muted, !software, 75.)?;
+    let levels = model::levels(private);
+    let player = Player::new(api()?, 0, true, muted, !software, levels.volume)?;
     player.set("volume-max", "150")?;
     player.observe(1, "track-list")?;
     player.observe(2, "chapter-list")?;
@@ -262,8 +265,9 @@ pub fn run() -> Result<(), String> {
         fullscreen: false,
         paused: true,
         muted,
-        volume: 75.,
-        size: 100.,
+        volume: levels.volume,
+        size: levels.caption_size,
+        levels,
         subpos: 100.,
         caption_color: model::caption_color(private),
         toast_until: None,
@@ -1160,6 +1164,17 @@ impl Desktop {
         }
         Ok(())
     }
+    /// Remember volume and caption size when they changed; Private mode
+    /// writes nothing.
+    fn levels_save(&mut self) {
+        let now = model::Levels {
+            volume: self.volume,
+            caption_size: self.size,
+        };
+        if now != self.levels && model::save_levels(self.private, now).is_ok() {
+            self.levels = now;
+        }
+    }
     fn volume(&mut self, v: f64) -> Result<(), String> {
         let v = v.round().clamp(0., 150.);
         self.player.set("volume", &v.to_string())?;
@@ -1276,6 +1291,7 @@ impl Desktop {
             Action::Close | Action::Click("quit") => {
                 #[cfg(target_os = "linux")]
                 self.resume_save();
+                self.levels_save();
                 return Ok(true);
             }
             Action::Move => self.motion(),
