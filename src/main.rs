@@ -60,6 +60,8 @@ mod release_version;
 #[cfg(windows)]
 mod render;
 #[cfg(any(windows, target_os = "linux"))]
+mod review_notes;
+#[cfg(any(windows, target_os = "linux"))]
 mod scopes;
 #[cfg(windows)]
 mod seek_index;

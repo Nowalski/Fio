@@ -25,6 +25,8 @@ thread_local! {
     static QUIET:Cell<bool>=const{Cell::new(false)};
     static POP:Cell<Ptr>=const{Cell::new(null_mut())};
     static NATIVE:Cell<Ptr>=const{Cell::new(null_mut())};
+    /// The next "marks" popup puts the cursor in the note field.
+    static NOTE_FOCUS:Cell<bool>=const{Cell::new(false)};
 }
 fn emit(a: Action) {
     EVENTS.with_borrow_mut(|q| {
@@ -88,6 +90,11 @@ const CLICKS: &[&str] = &[
     "hwdec",
     "dialogue",
     "autosub",
+    "add_note",
+    "jump_note",
+    "del_note",
+    "export_notes",
+    "lab_note",
     "compare",
     "lab_mode",
     "lab_b_back",
@@ -151,6 +158,7 @@ const FILES: &[&str] = &[
     "scene_export",
     "whisper_cli",
     "whisper_model",
+    "export_notes",
 ];
 unsafe extern "C" fn clicked(_: Ptr, d: Ptr) {
     emit(Action::Click(CLICKS[d as usize]));
@@ -162,6 +170,9 @@ unsafe extern "C" fn query_changed(_: Ptr, _: Ptr) {
     if !QUIET.get() {
         emit(Action::Click("cue_filter"));
     }
+}
+unsafe extern "C" fn note_activate(_: Ptr, _: Ptr) {
+    emit(Action::Click("add_note"));
 }
 unsafe extern "C" fn query_activate(_: Ptr, _: Ptr) {
     emit(Action::Click("cue_play"));
@@ -288,6 +299,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         102 => "full",
         113 => "queue",
         98 => "add_mark",
+        110 if cfg!(target_os = "linux") => "lab_note",
         99 => "marks",
         115 => "captions",
         114 => "repeat",
@@ -482,6 +494,12 @@ impl Ui {
                 signal(pop, c"closed", dismissed as *const (), 0);
             }
             signal(ui.w("address"), c"activate", connect as *const (), 0);
+            signal(
+                ui.w("note_text"),
+                c"activate",
+                note_activate as *const (),
+                0,
+            );
             signal(ui.w("cue_query"), c"changed", query_changed as *const (), 0);
             signal(
                 ui.w("cue_query"),
@@ -652,8 +670,15 @@ impl Ui {
                 gtk_widget_grab_focus(self.w("address"));
             } else if id == "search" {
                 gtk_widget_grab_focus(self.w("cue_query"));
+            } else if id == "marks" && NOTE_FOCUS.replace(false) {
+                gtk_widget_grab_focus(self.w("note_text"));
             }
         }
+    }
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn pop_note(&self) {
+        NOTE_FOCUS.set(true);
+        self.pop("marks");
     }
     pub fn dismiss(&self) {
         let p = POP.replace(null_mut());
@@ -737,6 +762,7 @@ impl Ui {
             "scene_export" => (c"Export scene markers", 1, Some(c"Fio scene markers.json")),
             "whisper_cli" => (c"Choose the whisper-cli program", 0, None),
             "whisper_model" => (c"Choose a whisper.cpp model (ggml-*.bin)", 0, None),
+            "export_notes" => (c"Export review notes", 1, Some(c"Fio review notes.md")),
             _ => (c"Open media", 0, None),
         };
         unsafe {
