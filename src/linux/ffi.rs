@@ -42,6 +42,13 @@ unsafe extern "C" {
         error: *mut *mut Error,
     ) -> u32;
     pub fn gtk_builder_get_object(b: Ptr, name: Str) -> Ptr;
+    pub fn gtk_builder_get_objects(b: Ptr) -> *mut List;
+    pub fn gtk_widget_get_accessible(w: Ptr) -> Ptr;
+    pub fn gtk_widget_get_tooltip_text(w: Ptr) -> *mut c_char;
+    pub fn gtk_button_get_label(b: Ptr) -> Str;
+    pub fn gtk_button_get_type() -> usize;
+    pub fn gtk_range_get_type() -> usize;
+    pub fn gtk_combo_box_get_type() -> usize;
     pub fn gtk_css_provider_new() -> Ptr;
     pub fn gtk_css_provider_load_from_data(
         p: Ptr,
@@ -202,8 +209,12 @@ unsafe extern "C" {
     pub fn g_signal_handler_disconnect(w: Ptr, handler: usize);
     pub fn g_object_unref(o: Ptr);
     pub fn g_object_set(o: Ptr, property: Str, ...);
-    #[cfg(target_os = "linux")]
     pub fn g_type_check_instance_is_a(o: Ptr, typ: usize) -> i32;
+}
+#[link(name = "atk-1.0")]
+unsafe extern "C" {
+    pub fn atk_object_set_name(o: Ptr, name: Str);
+    pub fn atk_object_get_name(o: Ptr) -> Str;
 }
 #[link(name = "gio-2.0")]
 unsafe extern "C" {

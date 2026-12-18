@@ -262,6 +262,57 @@ unsafe extern "C" fn queue_changed(_: Ptr, _: Ptr) {
         emit(Action::Click("queue_filter"));
     }
 }
+/// GTK gives screen readers no name for icon-only buttons, sliders and
+/// lists. Name them after the first phrase of their tooltip, as the
+/// Windows shell names its controls.
+unsafe fn name_controls(builder: Ptr) {
+    unsafe {
+        let list = gtk_builder_get_objects(builder);
+        let mut node = list;
+        while !node.is_null() {
+            let o = (*node).data;
+            node = (*node).next;
+            let button = g_type_check_instance_is_a(o, gtk_button_get_type()) != 0;
+            if !button
+                && g_type_check_instance_is_a(o, gtk_range_get_type()) == 0
+                && g_type_check_instance_is_a(o, gtk_combo_box_get_type()) == 0
+            {
+                continue;
+            }
+            if button {
+                let label = gtk_button_get_label(o);
+                if !label.is_null() && *label != 0 {
+                    continue;
+                }
+            }
+            let acc = gtk_widget_get_accessible(o);
+            if acc.is_null() {
+                continue;
+            }
+            let current = atk_object_get_name(acc);
+            if !current.is_null() && *current != 0 {
+                continue;
+            }
+            let tip = gtk_widget_get_tooltip_text(o);
+            if tip.is_null() {
+                continue;
+            }
+            let text = std::ffi::CStr::from_ptr(tip).to_string_lossy().into_owned();
+            g_free(tip.cast());
+            let name = text
+                .split("  ·  ")
+                .next()
+                .and_then(|first| first.split(". ").next())
+                .unwrap_or_default()
+                .trim_end_matches('.')
+                .trim();
+            if !name.is_empty() {
+                atk_object_set_name(acc, c(name).as_ptr());
+            }
+        }
+        g_slist_free(list);
+    }
+}
 unsafe extern "C" fn position_click(_: Ptr, _: Ptr, _: Ptr) -> i32 {
     emit(Action::Click("time_mode"));
     1
@@ -702,6 +753,7 @@ impl Ui {
                 g_object_unref(builder);
                 return Err(error(err));
             }
+            name_controls(builder);
             let ui = Self {
                 builder,
                 timer: g_timeout_add(120, timer, null_mut()),
