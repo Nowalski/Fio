@@ -682,6 +682,7 @@ impl Ui {
             ui.choices(
                 "speed",
                 &[
+                    "0.25×",
                     "0.5×",
                     "0.75×",
                     "Normal · 1×",
@@ -689,8 +690,10 @@ impl Ui {
                     "1.5×",
                     "1.75×",
                     "2×",
+                    "3×",
+                    "4×",
                 ],
-                Some(2),
+                Some(3),
             );
             gtk_widget_show(win);
             Ok(ui)
