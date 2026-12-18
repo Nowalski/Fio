@@ -129,6 +129,7 @@ unsafe fn error(e: *mut Error) -> String {
     }
 }
 const CLICKS: &[&str] = &[
+    "goto_go",
     "open",
     "start_open",
     "stream",
@@ -260,6 +261,9 @@ unsafe extern "C" fn queue_changed(_: Ptr, _: Ptr) {
     if !QUIET.get() {
         emit(Action::Click("queue_filter"));
     }
+}
+unsafe extern "C" fn goto_activate(_: Ptr, _: Ptr) {
+    emit(Action::Click("goto_go"));
 }
 unsafe extern "C" fn note_activate(_: Ptr, _: Ptr) {
     emit(Action::Click("add_note"));
@@ -469,7 +473,12 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         || (cfg!(target_os = "macos") && mods & ((1 << 4) | (1 << 26) | (1 << 28)) != 0);
     let lower = if (65..=90).contains(&k) { k + 32 } else { k };
     let op = match lower {
+        111 if ctrl && shift => "folder",
         111 if ctrl => "open",
+        108 if ctrl => "append",
+        115 if ctrl => "screenshot",
+        98 if ctrl => "add_mark",
+        107 if ctrl => "marks",
         117 if ctrl => "stream",
         113 if ctrl => "quit",
         102 if ctrl => "search_subs",
@@ -513,6 +522,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         115 => "captions",
         114 => "repeat",
         122 => "sleep_menu",
+        103 => "goto",
         91 => "speed_down",
         93 => "speed_up",
         0x1008ff16 | 0xff55 => "prev",
@@ -717,18 +727,25 @@ impl Ui {
                 signal(ui.w(name), c"change-value", slide as *const (), i);
             }
             for name in [
-                "queue", "more", "stream", "marks", "captions", "help", "search",
+                "queue", "more", "stream", "marks", "captions", "help", "search", "goto",
             ] {
                 let pop = ui.w(&format!("{name}_popup"));
                 let anchor = match name {
                     "help" => "more",
                     "search" => "captions",
+                    "goto" => "position",
                     _ => name,
                 };
                 gtk_popover_set_relative_to(pop, ui.w(anchor));
                 signal(pop, c"closed", dismissed as *const (), 0);
             }
             signal(ui.w("address"), c"activate", connect as *const (), 0);
+            signal(
+                ui.w("goto_text"),
+                c"activate",
+                goto_activate as *const (),
+                0,
+            );
             signal(
                 ui.w("note_text"),
                 c"activate",
@@ -929,6 +946,8 @@ impl Ui {
             gtk_popover_popup(target);
             if id == "stream" {
                 gtk_widget_grab_focus(self.w("address"));
+            } else if id == "goto" {
+                gtk_widget_grab_focus(self.w("goto_text"));
             } else if id == "search" {
                 gtk_widget_grab_focus(self.w("cue_query"));
             } else if id == "marks" && NOTE_FOCUS.replace(false) {
@@ -1015,6 +1034,10 @@ impl Ui {
         unsafe {
             gtk_entry_set_text(self.w(id), c"".as_ptr());
         }
+    }
+    pub fn set_entry(&self, id: &str, text: &str) {
+        let text = c(text);
+        unsafe { gtk_entry_set_text(self.w(id), text.as_ptr()) }
     }
     pub fn clear_address(&self) {
         unsafe {

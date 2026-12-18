@@ -15,7 +15,7 @@ pub fn title(path: &Path) -> String {
         .into_owned()
 }
 
-pub use crate::media::natural_cmp;
+pub use crate::media::{natural_cmp, parse_time};
 
 /// Scans only the folder selected by the user; never recursively follows links.
 pub fn scan(
@@ -107,28 +107,6 @@ pub fn scan(
         }
     }
     (queue, failed, reason)
-}
-pub fn parse_time(text: &str) -> Option<f64> {
-    let p: Vec<_> = text.trim().split(':').collect();
-    if p.is_empty() || p.len() > 3 {
-        return None;
-    }
-    let mut secs = 0.;
-    for (i, x) in p.iter().enumerate() {
-        if x.is_empty()
-            || (!x
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b == b'.' && i == p.len() - 1)))
-        {
-            return None;
-        }
-        let part = x.parse::<f64>().ok()?;
-        if !part.is_finite() || part < 0. || (i > 0 && part >= 60.) {
-            return None;
-        }
-        secs = secs * 60. + part;
-    }
-    secs.is_finite().then_some(secs)
 }
 pub fn seek_time(x: i32, left: i32, width: i32, duration: f64) -> f64 {
     if width <= 0 || !duration.is_finite() || duration <= 0. {

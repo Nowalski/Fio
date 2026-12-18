@@ -988,6 +988,60 @@
       </object>
     </child>
   </object>
+  <object class="GtkPopover" id="goto_popup">
+    <property name="visible">False</property>
+    <child>
+      <object class="GtkBox">
+        <property name="visible">True</property>
+        <property name="spacing">8</property>
+        <property name="orientation">vertical</property>
+        <property name="margin">14</property>
+        <property name="width-request">240</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Go to time</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkEntry" id="goto_text">
+            <property name="visible">True</property>
+            <property name="placeholder-text">1:23:45, 12:30 or 90</property>
+            <property name="width-chars">20</property>
+            <property name="max-length">32</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="goto_error">
+            <property name="visible">False</property>
+            <property name="label"/>
+            <property name="xalign">0</property>
+            <property name="wrap">1</property>
+            <property name="max-width-chars">32</property>
+            <style>
+              <class name="problem"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="goto_go">
+            <property name="visible">True</property>
+            <property name="label">Go</property>
+            <style>
+              <class name="primary"/>
+            </style>
+          </object>
+        </child>
+        <style>
+          <class name="pcontent"/>
+        </style>
+      </object>
+    </child>
+  </object>
   <object class="GtkPopover" id="more_popup">
     <property name="visible">False</property>
     <child>
@@ -2177,7 +2231,7 @@
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
-            <property name="label">Open    Ctrl+O     /     Stream    Ctrl+U</property>
+            <property name="label">Open    Ctrl+O     /     Folder    Ctrl+Shift+O     /     Add to queue    Ctrl+L     /     Stream    Ctrl+U</property>
             <property name="xalign">0</property>
             <style>
               <class name="subtle"/>
@@ -2217,7 +2271,7 @@
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
-            <property name="label">Frame step    ,   .     /     Go to start    Home</property>
+            <property name="label">Frame step    ,   .     /     Go to start    Home     /     Go to a time    G</property>
             <property name="xalign">0</property>
             <style>
               <class name="subtle"/>
@@ -2227,7 +2281,7 @@
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
-            <property name="label">Chapters    C     /     Bookmark here    B</property>
+            <property name="label">Chapters    C or Ctrl+K     /     Bookmark here    B or Ctrl+B     /     Save frame    Ctrl+S</property>
             <property name="xalign">0</property>
             <style>
               <class name="subtle"/>

@@ -240,6 +240,29 @@ pub fn safe_resume(at: f64, duration: f64) -> Option<f64> {
         .then_some(at)
 }
 
+/// "h:mm:ss", "m:ss" or seconds, with an optional fraction at the end.
+pub fn parse_time(text: &str) -> Option<f64> {
+    let p: Vec<_> = text.trim().split(':').collect();
+    if p.is_empty() || p.len() > 3 {
+        return None;
+    }
+    let mut secs = 0.;
+    for (i, x) in p.iter().enumerate() {
+        if x.is_empty()
+            || (!x
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b == b'.' && i == p.len() - 1)))
+        {
+            return None;
+        }
+        let part = x.parse::<f64>().ok()?;
+        if !part.is_finite() || part < 0. || (i > 0 && part >= 60.) {
+            return None;
+        }
+        secs = secs * 60. + part;
+    }
+    secs.is_finite().then_some(secs)
+}
 #[cfg(test)]
 #[test]
 fn queue_export_shares_its_import_limits() {
@@ -419,6 +442,15 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn typed_times_parse_like_the_windows_field() {
+        assert_eq!(parse_time("1:02:03"), Some(3723.));
+        assert_eq!(parse_time(" 12:30 "), Some(750.));
+        assert_eq!(parse_time("90"), Some(90.));
+        for bad in ["", "1:60", "-5", "1:2:3:4", "a", "1.5:00"] {
+            assert_eq!(parse_time(bad), None, "{bad}");
+        }
+    }
     #[test]
     fn stream_addresses_need_explicit_http_and_never_format_credentials_or_tokens() {
         let stream =
