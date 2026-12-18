@@ -40,7 +40,8 @@ impl Desktop {
             return;
         }
         let (start, end) = self.time_view.limits(self.duration);
-        if self.zoom_outside != !(start..=end).contains(&self.position) {
+        let outside = !(start..=end).contains(&self.position);
+        if outside != self.zoom_outside {
             self.zoom_apply();
         }
     }
