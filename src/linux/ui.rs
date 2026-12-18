@@ -95,6 +95,10 @@ const CLICKS: &[&str] = &[
     "del_note",
     "export_notes",
     "lab_note",
+    "add_audio",
+    "loop_a",
+    "loop_b",
+    "loop_clear",
     "compare",
     "lab_mode",
     "lab_b_back",
@@ -140,6 +144,7 @@ const COMBOS: &[&str] = &[
     "bookmarks",
     "audio",
     "subs",
+    "subs2",
     "caption_color",
     "sleep",
     "cue_results",
@@ -159,6 +164,7 @@ const FILES: &[&str] = &[
     "whisper_cli",
     "whisper_model",
     "export_notes",
+    "add_audio",
 ];
 unsafe extern "C" fn clicked(_: Ptr, d: Ptr) {
     emit(Action::Click(CLICKS[d as usize]));
@@ -763,6 +769,7 @@ impl Ui {
             "whisper_cli" => (c"Choose the whisper-cli program", 0, None),
             "whisper_model" => (c"Choose a whisper.cpp model (ggml-*.bin)", 0, None),
             "export_notes" => (c"Export review notes", 1, Some(c"Fio review notes.md")),
+            "add_audio" => (c"Add a separate audio file", 0, None),
             _ => (c"Open media", 0, None),
         };
         unsafe {

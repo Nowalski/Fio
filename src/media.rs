@@ -196,6 +196,14 @@ pub fn is_local_audio(path: &Path) -> bool {
 const QUEUE_BYTES: u64 = 4 * 1024 * 1024;
 const QUEUE_ITEMS: usize = 20_000;
 
+/// A saved position worth resuming: not in the first or last five seconds
+/// of something at least 30 seconds long.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub fn safe_resume(at: f64, duration: f64) -> Option<f64> {
+    (at.is_finite() && duration.is_finite() && duration >= 30. && at >= 5. && at < duration - 5.)
+        .then_some(at)
+}
+
 #[cfg(test)]
 #[test]
 fn queue_export_shares_its_import_limits() {

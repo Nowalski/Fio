@@ -15,6 +15,8 @@ mod lab;
 mod model;
 #[cfg(target_os = "linux")]
 mod notes;
+#[cfg(target_os = "linux")]
+mod playback;
 mod render;
 #[cfg(target_os = "linux")]
 mod scenes;
@@ -94,6 +96,8 @@ struct Desktop {
     autosub: autosub::Autosub,
     #[cfg(target_os = "linux")]
     notes: notes::Notes,
+    #[cfg(target_os = "linux")]
+    ab: playback::Loop,
     /// Speed to restore when the hold-for-2x key is released.
     #[cfg(target_os = "linux")]
     hold: Option<f64>,
@@ -241,6 +245,8 @@ pub fn run() -> Result<(), String> {
         #[cfg(target_os = "linux")]
         notes: Default::default(),
         #[cfg(target_os = "linux")]
+        ab: Default::default(),
+        #[cfg(target_os = "linux")]
         hold: None,
         #[cfg(target_os = "linux")]
         scenes: Default::default(),
@@ -261,6 +267,8 @@ pub fn run() -> Result<(), String> {
     app.scenes_init();
     app.sleep_choices();
     app.offsets_ui();
+    #[cfg(target_os = "linux")]
+    app.loop_ui();
     app.crop_ui();
     app.ui.label(
         "version",
@@ -489,6 +497,8 @@ impl Desktop {
     fn open(&mut self, source: Source, index: Option<usize>, pause: bool) -> Result<(), String> {
         self.ui.dismiss();
         #[cfg(target_os = "linux")]
+        self.resume_save();
+        #[cfg(target_os = "linux")]
         self.lab_close();
         self.sleep_file_changed();
         self.crop_forget();
@@ -596,6 +606,11 @@ impl Desktop {
                         self.toast(&e);
                     }
                     self.ui.show("splash", false);
+                    #[cfg(target_os = "linux")]
+                    {
+                        self.loop_forget();
+                        self.resume_arm();
+                    }
                     self.tick();
                     REDRAW.store(true, Ordering::Release);
                 }
@@ -649,6 +664,8 @@ impl Desktop {
             &subtitles,
             Some(t.subs.iter().position(|n| n.selected).map_or(0, |i| i + 1)),
         );
+        #[cfg(target_os = "linux")]
+        self.second_ui();
         let mut chapters = t
             .chapters
             .iter()
@@ -757,6 +774,8 @@ impl Desktop {
     }
     fn tick(&mut self) {
         self.sleep_tick();
+        #[cfg(target_os = "linux")]
+        self.resume_restore();
         if self.toast_until.is_some_and(|t| t < Instant::now()) {
             self.toast_until = None;
             self.ui.show("toast", false);
@@ -1031,6 +1050,8 @@ impl Desktop {
             #[cfg(target_os = "linux")]
             "export_notes" => self.notes_export(path)?,
             #[cfg(target_os = "linux")]
+            "add_audio" => self.audio_add(path)?,
+            #[cfg(target_os = "linux")]
             "scene_export" => self.scenes_export(path)?,
             "add_sub" => {
                 if !media::is_local_caption(path) {
@@ -1073,7 +1094,11 @@ impl Desktop {
             self.motion();
         }
         match action {
-            Action::Close | Action::Click("quit") => return Ok(true),
+            Action::Close | Action::Click("quit") => {
+                #[cfg(target_os = "linux")]
+                self.resume_save();
+                return Ok(true);
+            }
             Action::Move => self.motion(),
             Action::Vol(v) => self.volume(self.volume + f64::from(v))?,
             Action::Files(op, paths) => self.files(op, paths)?,
@@ -1127,6 +1152,8 @@ impl Desktop {
                         self.player.set("aid", &track.id.to_string())?;
                     }
                 }
+                #[cfg(target_os = "linux")]
+                "subs2" => self.second_select(i)?,
                 "subs" => {
                     if i == 0 {
                         self.player.set("sid", "no")?;
@@ -1143,7 +1170,9 @@ impl Desktop {
                 "full" => self.fullscreen(),
                 "start_open" => self.ui.file_dialog("open"),
                 "open" | "folder" | "append" | "save" | "screenshot" | "add_sub" | "compare"
-                | "scene_import" | "scene_export" | "export_notes" => self.ui.file_dialog(op),
+                | "scene_import" | "scene_export" | "export_notes" | "add_audio" => {
+                    self.ui.file_dialog(op)
+                }
                 "start_stream" | "stream" => {
                     self.ui.show("stream_error", false);
                     self.ui.pop("stream");
@@ -1269,6 +1298,15 @@ impl Desktop {
                 "autosub" => self.autosub_click()?,
                 #[cfg(target_os = "linux")]
                 "add_note" => self.note_add()?,
+                #[cfg(target_os = "linux")]
+                "loop_a" if self.loaded => self.loop_start()?,
+                #[cfg(target_os = "linux")]
+                "loop_b" if self.loaded => self.loop_end()?,
+                #[cfg(target_os = "linux")]
+                "loop_clear" => {
+                    self.loop_forget();
+                    self.toast("Loop cleared.");
+                }
                 #[cfg(target_os = "linux")]
                 "jump_note" => self.note_go()?,
                 #[cfg(target_os = "linux")]
