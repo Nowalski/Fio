@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Generate subtitles from speech with your own whisper.cpp, on Windows and Linux. Fio decodes the audio to a private temporary file, runs the whisper-cli program and model you choose, and loads the result as a "Whisper (local)" track. Nothing is uploaded, Fio ships no speech model, and the temporary files are deleted afterwards. Find it in the Subtitles menu.
 - Credits skip on Windows and Linux: when a file's chapters name the end credits, Fio offers Next episode (or Skip credits when a scene follows them). Nothing skips by itself, and on Windows the button can be dismissed.
 - Dialogue boost on Windows and Linux: lifts voices and evens out loud and quiet scenes, using FFmpeg's built-in audio filters. Find it in Sound and volume (V) on Windows and in the playback menu under Audio offset on Linux. Off by default and remembered outside private windows.
 - Hold D to play at 2× until you let go, on Windows and Linux. Your own speed comes back on release, including when focus moves to another window.

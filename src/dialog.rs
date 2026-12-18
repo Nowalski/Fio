@@ -16,6 +16,8 @@ pub enum Pick {
     Comparison,
     Queue,
     SceneMarkers,
+    WhisperProgram,
+    WhisperModel,
 }
 pub fn pick(parent: usize, mode: Pick) -> windows::core::Result<Vec<PathBuf>> {
     unsafe {
@@ -75,6 +77,16 @@ pub fn pick(parent: usize, mode: Pick) -> windows::core::Result<Vec<PathBuf>> {
                 w!("*.fio-scenes.json;*.json"),
             ),
             Pick::Queue => (w!("Load a Fio queue"), w!("Fio queue"), w!("*.fioqueue")),
+            Pick::WhisperProgram => (
+                w!("Choose whisper-cli.exe from whisper.cpp"),
+                w!("whisper.cpp program"),
+                w!("whisper-cli.exe;*.exe"),
+            ),
+            Pick::WhisperModel => (
+                w!("Choose a whisper.cpp model"),
+                w!("whisper.cpp models"),
+                w!("ggml-*.bin;*.bin"),
+            ),
             Pick::Comparison => (
                 w!("Compare against this file"),
                 w!("Video and audio"),

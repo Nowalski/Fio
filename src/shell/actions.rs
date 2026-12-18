@@ -185,6 +185,12 @@ impl App {
                 let mut items = vec![
                     enabled(ADD_CAPTION, "Load subtitles…"),
                     (
+                        AUTOSUB,
+                        self.autosub_label(),
+                        self.loaded && self.stream.is_none(),
+                        false,
+                    ),
+                    (
                         TOGGLE_CAPTIONS,
                         "Temporarily hide subtitles\tH".into(),
                         self.info
@@ -1151,6 +1157,7 @@ impl App {
                     self.toggle(Drawer::Transcript)
                 }
                 CUE_GO => self.cue_play_selected(),
+                AUTOSUB => self.autosub_click(),
                 CUE_LOAD if self.loaded => {
                     self.cue_expect_reload();
                     PostMessageW(self.hwnd, PICK, ADD_CAPTION, 0);

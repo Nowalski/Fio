@@ -1,5 +1,7 @@
 //! Desktop player for GTK platforms. Input, GL ownership and all application
 //! state stay on this thread. Media discovery and image decoding are isolated.
+#[cfg(target_os = "linux")]
+mod autosub;
 mod bench;
 #[cfg(target_os = "linux")]
 mod dialogue;
@@ -84,6 +86,10 @@ struct Desktop {
     hwdec: bool,
     #[cfg(target_os = "linux")]
     dialogue: bool,
+    #[cfg(target_os = "linux")]
+    whisper: crate::autosub::Tools,
+    #[cfg(target_os = "linux")]
+    autosub: autosub::Autosub,
     /// Speed to restore when the hold-for-2x key is released.
     #[cfg(target_os = "linux")]
     hold: Option<f64>,
@@ -225,6 +231,10 @@ pub fn run() -> Result<(), String> {
         #[cfg(target_os = "linux")]
         dialogue: model::dialogue_boost(private),
         #[cfg(target_os = "linux")]
+        whisper: model::whisper_tools(private),
+        #[cfg(target_os = "linux")]
+        autosub: Default::default(),
+        #[cfg(target_os = "linux")]
         hold: None,
         #[cfg(target_os = "linux")]
         scenes: Default::default(),
@@ -309,6 +319,8 @@ pub fn run() -> Result<(), String> {
         app.cue_poll();
         #[cfg(target_os = "linux")]
         app.intro_poll();
+        #[cfg(target_os = "linux")]
+        app.autosub_poll();
         #[cfg(target_os = "linux")]
         app.scopes_poll();
         #[cfg(target_os = "linux")]
@@ -487,6 +499,8 @@ impl Desktop {
         self.intro = None;
         #[cfg(target_os = "linux")]
         self.intro_forget();
+        #[cfg(target_os = "linux")]
+        self.autosub_forget();
         self.paused = true;
         self.ui.show("toast", false);
         self.empty();
@@ -1006,6 +1020,8 @@ impl Desktop {
             #[cfg(target_os = "linux")]
             "scene_import" => self.scenes_import(path)?,
             #[cfg(target_os = "linux")]
+            "whisper_cli" | "whisper_model" => self.autosub_chose(op, path)?,
+            #[cfg(target_os = "linux")]
             "scene_export" => self.scenes_export(path)?,
             "add_sub" => {
                 if !media::is_local_caption(path) {
@@ -1231,6 +1247,8 @@ impl Desktop {
                 "hwdec" => self.hwdec_toggle()?,
                 #[cfg(target_os = "linux")]
                 "dialogue" => self.dialogue_toggle()?,
+                #[cfg(target_os = "linux")]
+                "autosub" => self.autosub_click()?,
                 // Key repeat sends more presses; only the first one counts.
                 #[cfg(target_os = "linux")]
                 "hold_start"

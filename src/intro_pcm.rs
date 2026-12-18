@@ -114,7 +114,12 @@ fn limit_for_duration(duration_ms: u64) -> Result<u64, IntroPcmError> {
     Ok(ms)
 }
 
-fn open_decoder(api: Arc<Api>, pipe: &str, format: &str) -> Result<Player, IntroPcmError> {
+fn open_decoder(
+    api: Arc<Api>,
+    pipe: &str,
+    format: &str,
+    rate: u32,
+) -> Result<Player, IntroPcmError> {
     let raw = unsafe { (api.mpv_create)() };
     if raw.is_null() {
         return Err(IntroPcmError::DecoderUnavailable);
@@ -144,7 +149,7 @@ fn open_decoder(api: Arc<Api>, pipe: &str, format: &str) -> Result<Player, Intro
         ("ao-pcm-file", pipe),
         ("ao-pcm-waveheader", "yes"),
         ("ao-pcm-append", "no"),
-        ("audio-samplerate", "8000"),
+        ("audio-samplerate", &rate.to_string()),
         ("audio-channels", "mono"),
         ("audio-format", "s16"),
         ("ad-lavc-threads", "1"),
@@ -162,7 +167,10 @@ fn open_decoder(api: Arc<Api>, pipe: &str, format: &str) -> Result<Player, Intro
         ("demuxer-max-back-bytes", "2MiB"),
         ("end", "240.000"),
         // Align the audio sample clock to t=0 (including leading audio delay).
-        ("af", "lavfi=[aresample=8000:async=1:first_pts=0]"),
+        (
+            "af",
+            &format!("lavfi=[aresample={rate}:async=1:first_pts=0]"),
+        ),
     ] {
         let key = CString::new(key).map_err(|_| IntroPcmError::DecoderUnavailable)?;
         let value = CString::new(value).map_err(|_| IntroPcmError::DecoderUnavailable)?;
@@ -328,7 +336,7 @@ fn decode(
     let format = local_format(path, allow_mapped)?;
     let path = path.to_str().ok_or(IntroPcmError::UnsupportedLocalFile)?;
     let (pipe, name) = Pipe::create()?;
-    let player = open_decoder(api, &name, format)?;
+    let player = open_decoder(api, &name, format, SAMPLE_RATE as u32)?;
     let state = CaptureState::default();
     thread::scope(|scope| {
         let capture = &state;
@@ -347,6 +355,68 @@ fn decode(
         let pcm = parse_pcm(&bytes?, limit)?;
         Ok(DecodedEpisode { duration_ms, pcm })
     })
+}
+
+/// Decode a whole local file's audio to a 16 kHz mono 16-bit WAV, the
+/// input whisper.cpp expects. The file goes to `out`, which the caller
+/// keeps in a private folder and deletes when done. Returns the media
+/// duration in milliseconds.
+pub(crate) fn whisper_wav(
+    api: Arc<Api>,
+    path: &Path,
+    out: &Path,
+    cancel: &AtomicBool,
+    allow_mapped: bool,
+) -> Result<u64, IntroPcmError> {
+    let format = local_format(path, allow_mapped)?;
+    let path = path.to_str().ok_or(IntroPcmError::UnsupportedLocalFile)?;
+    let out = out.to_str().ok_or(IntroPcmError::DecoderUnavailable)?;
+    let player = open_decoder(api, out, format, 16_000)?;
+    player
+        .command(&["loadfile", path, "replace", "-1", "pause=yes"])
+        .map_err(|_| IntroPcmError::UnsupportedLocalFile)?;
+    let mut duration = None;
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(IntroPcmError::Cancelled);
+        }
+        let event = unsafe { (player.api.mpv_wait_event)(player.raw, 0.1).as_ref() };
+        let Some(event) = event else {
+            return Err(IntroPcmError::DecoderUnavailable);
+        };
+        match event.id {
+            8 => {
+                // MPV_EVENT_FILE_LOADED: drop the sampling cap, then play out.
+                let ms = player
+                    .number("duration")
+                    .filter(|d| d.is_finite() && *d > 0.0 && d * 1_000.0 <= MAX_MEDIA_MS as f64)
+                    .map(|d| (d * 1_000.0).round() as u64)
+                    .ok_or(IntroPcmError::MissingDuration)?;
+                player
+                    .set("options/end", "none")
+                    .and_then(|()| player.set("pause", "no"))
+                    .map_err(|_| IntroPcmError::DecoderUnavailable)?;
+                duration = Some(ms);
+            }
+            7 => {
+                // MPV_EVENT_END_FILE before keep-open held the end.
+                let file = unsafe { event.data.cast::<EndFile>().as_ref() };
+                if file.is_none_or(|e| e.reason != 0 || e.error != 0) {
+                    return Err(IntroPcmError::NoAudio);
+                }
+                return duration.ok_or(IntroPcmError::NoAudio);
+            }
+            1 => return Err(IntroPcmError::DecoderUnavailable),
+            _ if duration.is_some() && player.flag("eof-reached") => {
+                // keep-open holds the end; stopping closes and finalises the WAV.
+                player
+                    .command(&["stop"])
+                    .map_err(|_| IntroPcmError::InvalidAudio)?;
+                return duration.ok_or(IntroPcmError::NoAudio);
+            }
+            _ => {}
+        }
+    }
 }
 
 #[cfg(test)]

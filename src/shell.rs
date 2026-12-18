@@ -26,6 +26,7 @@ use windows_sys::{
     core::w,
 };
 mod actions;
+mod autosub_ui;
 mod crop_ui;
 mod cue_search;
 mod decode;
@@ -247,6 +248,9 @@ const SLEEP_EXTEND: usize = 433;
 const SLEEP_PRESET: usize = 434;
 const SUB_SEARCH: usize = 441;
 const CROP_WINDOW: usize = 442;
+const AUTOSUB: usize = 443;
+const AUTOSUB_CLI: usize = 444;
+const AUTOSUB_MODEL: usize = 445;
 const TBM_GETPOS: u32 = WM_USER;
 const DECODE_TOOL: usize = 418;
 const TOGGLE_CAPTIONS: usize = 419;
@@ -286,6 +290,7 @@ struct App {
     decode: decode::View,
     hdr: pq_ui::HdrView,
     intro_scan: intro_scan::IntroScan,
+    autosub: autosub_ui::Autosub,
     cues: cue_search::Cues,
     crop: crop_ui::CropView,
     sleep: sleep::Sleep,

@@ -278,6 +278,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         hover: None,
         preview: Default::default(),
         intro_scan: Default::default(),
+        autosub: Default::default(),
         cues: Default::default(),
         crop: Default::default(),
         sleep: Default::default(),
@@ -728,6 +729,8 @@ unsafe fn pick(hwnd: HWND, id: usize) {
         COMPARE => Pick::Comparison,
         LOAD_QUEUE => Pick::Queue,
         SCENE_IMPORT => Pick::SceneMarkers,
+        AUTOSUB_CLI => Pick::WhisperProgram,
+        AUTOSUB_MODEL => Pick::WhisperModel,
         _ => Pick::Media,
     };
     let (parent, generation) =
@@ -743,6 +746,7 @@ unsafe fn pick(hwnd: HWND, id: usize) {
         }
         Ok(files) if id == COMPARE => app.begin_compare(files[0].clone()),
         Ok(files) if id == SCENE_IMPORT => app.load_scene_ranges(&files[0]),
+        Ok(files) if matches!(id, AUTOSUB_CLI | AUTOSUB_MODEL) => app.autosub_chose(id, &files[0]),
         Ok(files) if matches!(id, ADD_CAPTION | ADD_AUDIO) => {
             app.open_sidecar(&files[0], id == ADD_AUDIO)
         }
@@ -856,6 +860,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
         }
         intro_scan::READY => {
             mutate(App::intro_ready);
+            return 0;
+        }
+        autosub_ui::READY => {
+            mutate(App::autosub_ready);
             return 0;
         }
         cue_search::READY => {
