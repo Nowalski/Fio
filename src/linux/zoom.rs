@@ -33,6 +33,18 @@ impl Desktop {
         }
     }
 
+    /// While zoomed, say so when playback runs out of the visible span (as
+    /// Windows does) instead of leaving the knob pinned at an edge silently.
+    pub(super) fn zoom_tick(&mut self) {
+        if !self.time_view.zoomed() {
+            return;
+        }
+        let (start, end) = self.time_view.limits(self.duration);
+        if self.zoom_outside != !(start..=end).contains(&self.position) {
+            self.zoom_apply();
+        }
+    }
+
     /// Point the seek bar, its marks and the end label at the visible span.
     pub(super) fn zoom_apply(&mut self) {
         let (start, end) = self.time_view.limits(self.duration);
@@ -40,12 +52,18 @@ impl Desktop {
         if self.can_seek() {
             self.ui.value("seek", self.position.clamp(start, end));
         }
+        self.zoom_outside = self.time_view.zoomed() && !(start..=end).contains(&self.position);
         let label = if self.time_view.zoomed() {
             format!(
-                "{} – {}  ({:.0}×)",
+                "{} – {}  ({:.0}×){}",
                 clock(start),
                 clock(end),
-                1. / self.time_view.span
+                1. / self.time_view.span,
+                if self.zoom_outside {
+                    "  ·  playhead outside"
+                } else {
+                    ""
+                }
             )
         } else if self.live {
             "Live".to_owned()

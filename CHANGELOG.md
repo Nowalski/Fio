@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Linux: a zoomed timeline says "playhead outside" when playback leaves the visible range, as on Windows, and the compact audio window keeps its size across fullscreen.
 - Linux: Check for updates in the playback menu asks GitHub for the latest stable release (through the system's libcurl, only when clicked) and offers its .deb to install with apt. Fio never installs packages itself.
 - README and homepage: Linux now lists the same viewing and review tools as Windows.
 - Linux: JPEG XL stills are listed as supported; Debian 13's FFmpeg decodes them through libjxl.
