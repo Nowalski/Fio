@@ -1319,6 +1319,16 @@
           </object>
         </child>
         <child>
+          <object class="GtkButton" id="compact">
+            <property name="visible">True</property>
+            <property name="label">Compact audio window: on</property>
+            <property name="tooltip-text">Shrink the window to a small player while music or other audio-only files play</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
           <object class="GtkButton" id="decode">
             <property name="visible">True</property>
             <property name="label">Live decode readout: off</property>

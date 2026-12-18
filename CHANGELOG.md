@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Linux: JPEG XL stills are listed as supported; Debian 13's FFmpeg decodes them through libjxl.
+- Linux: compact audio window. While an audio-only file plays, the window shrinks to a small now-playing player and returns to its size when video plays, as on Windows (unless maximized or fullscreen). Turn it off in the playback menu. The now-playing card also shows tagged titles and albums.
 - Linux: HDR inspector. In the scopes window, Measure source nits reads a paused BT.2020 PQ frame before tone mapping (min, linear average and peak nits) and switches the waveform and histogram to source PQ, using the Windows probe.
 - Linux: Live decode readout in the playback menu: active decoder, bitrates, frame rates, cache and dropped frames over the video, as on Windows.
 - Linux: timeline zoom. The mouse wheel over the seek bar zooms around the pointer (up to 256×, never below a quarter second), Shift+wheel pans, and Ctrl+0 shows the whole file. The end label shows the visible range. Same zoom steps as Windows.

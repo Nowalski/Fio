@@ -284,6 +284,15 @@ pub fn whisper_tools(private: bool) -> crate::autosub::Tools {
 pub fn save_whisper_tools(private: bool, tools: &crate::autosub::Tools) -> io::Result<()> {
     save_state(private, "whisper.json", &serde_json::to_vec(tools)?)
 }
+/// The compact audio window is on unless the viewer turned it off.
+#[cfg(target_os = "linux")]
+pub fn compact_audio(private: bool) -> bool {
+    !state_flag(private, "compact-audio-off")
+}
+#[cfg(target_os = "linux")]
+pub fn save_compact_audio(private: bool, on: bool) -> io::Result<()> {
+    save_state_flag(private, "compact-audio-off", !on)
+}
 /// Dialogue boost; off unless the viewer turned it on.
 #[cfg(target_os = "linux")]
 pub fn dialogue_boost(private: bool) -> bool {

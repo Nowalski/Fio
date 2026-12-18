@@ -18,6 +18,8 @@ mod intro;
 mod lab;
 #[cfg(target_os = "linux")]
 mod look;
+#[cfg(target_os = "linux")]
+mod mini;
 mod model;
 #[cfg(target_os = "linux")]
 mod notes;
@@ -130,6 +132,10 @@ struct Desktop {
     hdr: hdr::HdrState,
     #[cfg(target_os = "linux")]
     decode: decode::DecodeView,
+    #[cfg(target_os = "linux")]
+    mini: mini::Mini,
+    #[cfg(target_os = "linux")]
+    compact_audio: bool,
     #[cfg(target_os = "linux")]
     time_view: crate::time_view::Timeline,
     /// After Swap: (old A, offset, wipe, B position) to reopen as B.
@@ -290,6 +296,10 @@ pub fn run() -> Result<(), String> {
         #[cfg(target_os = "linux")]
         decode: Default::default(),
         #[cfg(target_os = "linux")]
+        mini: Default::default(),
+        #[cfg(target_os = "linux")]
+        compact_audio: model::compact_audio(private),
+        #[cfg(target_os = "linux")]
         time_view: Default::default(),
         #[cfg(target_os = "linux")]
         lab_pending: None,
@@ -298,6 +308,8 @@ pub fn run() -> Result<(), String> {
     app.hwdec_apply()?;
     #[cfg(target_os = "linux")]
     app.dialogue_apply()?;
+    #[cfg(target_os = "linux")]
+    app.compact_init();
     #[cfg(target_os = "linux")]
     app.scenes_init();
     app.sleep_choices();
@@ -694,10 +706,17 @@ impl Desktop {
                 Some(Source::File(p)) => file_title(p),
                 _ => "Network stream".into(),
             };
-            self.ui.label("headline", &title);
-            let artist = model::label(&self.player.get("metadata/by-key/artist"));
+            let tagged = model::label(&self.player.get("metadata/by-key/title"));
             self.ui
-                .label("byline", if artist.is_empty() { "Audio" } else { &artist });
+                .label("headline", if tagged.is_empty() { &title } else { &tagged });
+            let byline = ["artist", "album"]
+                .map(|k| model::label(&self.player.get(&format!("metadata/by-key/{k}"))))
+                .into_iter()
+                .filter(|v| !v.is_empty())
+                .collect::<Vec<_>>()
+                .join("  ·  ");
+            self.ui
+                .label("byline", if byline.is_empty() { "Audio" } else { &byline });
         } else {
             self.ui.show("splash", false);
         }
@@ -741,6 +760,8 @@ impl Desktop {
         self.crop_ui();
         // A loaded or newly selected subtitle file.
         self.cue_sync();
+        #[cfg(target_os = "linux")]
+        self.mini_sync();
     }
     fn update_marks(&self) {
         let mut labels = self
@@ -1102,6 +1123,8 @@ impl Desktop {
     }
     fn fullscreen(&mut self) {
         self.fullscreen = !self.fullscreen;
+        #[cfg(target_os = "linux")]
+        self.mini_sync();
         self.ui.fullscreen(self.fullscreen);
         self.ui.icon(
             "full",
@@ -1442,6 +1465,8 @@ impl Desktop {
                 "hdr_measure" => self.hdr_click(),
                 #[cfg(target_os = "linux")]
                 "decode" => self.decode_toggle(),
+                #[cfg(target_os = "linux")]
+                "compact" => self.compact_toggle(),
                 #[cfg(target_os = "linux")]
                 "look_cinema" => self.look_cinema(),
                 #[cfg(target_os = "linux")]

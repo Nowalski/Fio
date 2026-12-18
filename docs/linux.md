@@ -85,6 +85,14 @@ versions or CPUs is implied.
 - **Timeline zoom**: the mouse wheel over the seek bar zooms the timeline
   around the pointer, Shift+wheel pans and Ctrl+0 shows the whole file again.
   The end of the bar shows the visible range. Zoom never changes playback.
+- **Stills**: JPEG, PNG, WebP, AVIF, TIFF, GIF and **JPEG XL** open like
+  video when the system FFmpeg can decode them. Debian 13's FFmpeg includes
+  JPEG XL (libjxl).
+- **Compact audio window**: while music or another audio-only file plays,
+  the window shrinks to a small now-playing player with the same controls,
+  then returns to its earlier size when video plays. It leaves maximized and
+  fullscreen windows alone. Turn it off in the playback menu; the choice is
+  remembered outside private playback.
 - **Viewing look** in the playback menu adds the Cinema grade and a brightness
   trim (−30 to +30) to local Rec.709 SDR movies, as on Windows. **Original**
   turns both off. HDR files, streams and Frame Lab always show original

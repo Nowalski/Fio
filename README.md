@@ -85,7 +85,7 @@ Three viewing tools for Windows and Linux. Nothing is uploaded, and nothing chan
 | Skip clearly marked intros; Next episode at named end credits | ✓ | ✓ |
 | Intro suggestions from matching local episodes, for you to review | ✓ | ✓ |
 | Keep on top | ✓ | ✓ |
-| Compact mini player | ✓ | |
+| Compact mini player | ✓ | ✓ |
 | **Review** | | |
 | Frame stepping and saving the current frame | ✓ | ✓ |
 | Frame Lab: split view, draggable wipe, offsets | ✓ | ✓ |
@@ -102,7 +102,7 @@ Three viewing tools for Windows and Linux. Nothing is uploaded, and nothing chan
 | Chapters and per-file bookmarks | ✓ | ✓ |
 | Direct HTTP(S) media URLs (not HLS, DASH or DRM) | ✓ | ✓ |
 | Optional hardware decoding | ✓ | ✓ |
-| JPEG XL stills in the included runtime | ✓ | |
+| JPEG XL stills (included runtime on Windows; Debian 13's FFmpeg on Linux) | ✓ | ✓ |
 | Verified in-app updates | ✓ | |
 | Private mode (`--private`) | ✓ | ✓ |
 
