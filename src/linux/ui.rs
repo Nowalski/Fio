@@ -407,6 +407,26 @@ unsafe extern "C" fn focus_out(_: Ptr, _: Ptr, _: Ptr) -> i32 {
     emit(Action::Click("hold_end"));
     0
 }
+/// The local path GIO maps a mounted remote URI to, such as
+/// `/run/user/1000/gvfs/smb-share:...` for `smb://`. None when not mounted.
+unsafe fn gvfs_path(uri: *const std::ffi::c_char) -> Option<PathBuf> {
+    unsafe {
+        let file = g_file_new_for_uri(uri);
+        if file.is_null() {
+            return None;
+        }
+        let raw = g_file_get_path(file);
+        g_object_unref(file);
+        if raw.is_null() {
+            return None;
+        }
+        let path = std::ffi::CStr::from_ptr(raw).to_bytes().to_vec();
+        g_free(raw.cast());
+        use std::os::unix::ffi::OsStringExt;
+        let path = PathBuf::from(std::ffi::OsString::from_vec(path));
+        path.is_absolute().then_some(path)
+    }
+}
 unsafe extern "C" fn dropped(_: Ptr, _: Ptr, _: i32, _: i32, s: Ptr, _: u32, _: u32, _: Ptr) {
     unsafe {
         let uris = gtk_selection_data_get_uris(s);
@@ -424,6 +444,10 @@ unsafe extern "C" fn dropped(_: Ptr, _: Ptr, _: i32, _: i32, s: Ptr, _: u32, _: 
                 && u.host_str().is_none()
                 && let Ok(p) = u.to_file_path()
             {
+                files.push(p);
+            } else if let Some(p) = gvfs_path(item) {
+                // smb://, sftp:// and other GVFS mounts from the file
+                // manager: use the local FUSE path GVFS provides, if any.
                 files.push(p);
             }
         }
@@ -932,5 +956,19 @@ impl Ui {
             NATIVE.set(chooser);
             gtk_native_dialog_show(chooser);
         }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    #[test]
+    fn dropped_uris_map_to_local_paths_only_when_gio_has_one() {
+        let local = unsafe { super::gvfs_path(c"file:///tmp/fio%20clip.mkv".as_ptr()) };
+        assert_eq!(
+            local.as_deref(),
+            Some(std::path::Path::new("/tmp/fio clip.mkv"))
+        );
+        let remote = unsafe { super::gvfs_path(c"https://example.invalid/clip.mkv".as_ptr()) };
+        assert_eq!(remote, None);
     }
 }

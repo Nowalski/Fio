@@ -193,6 +193,11 @@ unsafe extern "C" {
     #[cfg(target_os = "linux")]
     pub fn g_type_check_instance_is_a(o: Ptr, typ: usize) -> i32;
 }
+#[link(name = "gio-2.0")]
+unsafe extern "C" {
+    pub fn g_file_new_for_uri(uri: *const c_char) -> Ptr;
+    pub fn g_file_get_path(file: Ptr) -> *mut c_char;
+}
 #[link(name = "glib-2.0")]
 unsafe extern "C" {
     pub fn g_error_free(e: *mut Error);

@@ -1202,6 +1202,16 @@ impl Desktop {
         let Some(path) = paths.first() else {
             return Ok(());
         };
+        // As on Windows: one subtitle file dropped or opened on a playing
+        // video is added to it instead of replacing the queue.
+        let op = if op == "open" && paths.len() == 1 && media::is_local_caption(path) {
+            if !self.loaded || !self.tracks.video {
+                return Err("Open a video before adding subtitles.".into());
+            }
+            "add_sub"
+        } else {
+            op
+        };
         match op {
             #[cfg(target_os = "linux")]
             "compare" => self.lab_open(path.clone())?,
@@ -1226,6 +1236,12 @@ impl Desktop {
                     path.to_str().ok_or("Invalid subtitle filename.")?,
                     "select",
                 ])?;
+                // A subtitle loaded on purpose should be seen, even after H.
+                if self.captions_hidden {
+                    self.captions_hidden = false;
+                    let _ = self.player.set("sub-visibility", "yes");
+                    let _ = self.player.set("secondary-sub-visibility", "yes");
+                }
                 self.toast("Subtitles added.");
             }
             "save" => {

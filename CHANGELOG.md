@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Linux: dropping a subtitle file on a playing video adds it, as on Windows, instead of trying to replace the queue. An added subtitle is shown even after H hid subtitles.
+- Linux: files dragged from a network share in the file manager (smb://, sftp:// and other GVFS mounts) now open through their mounted path instead of being ignored.
 - Security: serde_json 1.0.157 and serde 1.0.230. Fixes RUSTSEC-2026-0650 (deeply nested JSON, such as a hostile update or release answer, could overflow the stack), RUSTSEC-2026-0649 and RUSTSEC-2026-0659, and replaces the yanked serde 1.0.229.
 - Linux: Fio is offered under Open With for more of the formats it plays (FLV, WMV/ASF, 3GP, Ogg Theora, AAC, Opus, Vorbis, Matroska and WebM audio, AIFF, WMA, APE, WavPack, AC-3, DTS, AMR, and M3U8 playlists).
 ## 0.1.10
