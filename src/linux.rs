@@ -1403,6 +1403,20 @@ impl Desktop {
                         self.handle(Action::Click(if left { "prev" } else { "next" }))?;
                     }
                 }
+                "speed_down" | "speed_up" if self.loaded && !self.live => {
+                    let now = self.ui.selection("speed").unwrap_or(2);
+                    let i = if op == "speed_up" {
+                        (now + 1).min(SPEED.len() - 1)
+                    } else {
+                        now.saturating_sub(1)
+                    };
+                    self.ui.choose("speed", i);
+                    self.player.set("speed", SPEED[i])?;
+                    self.toast(&format!(
+                        "Speed {}×",
+                        SPEED[i].trim_end_matches('0').trim_end_matches('.')
+                    ));
+                }
                 "prev" if self.current.is_some_and(|i| i > 0) => {
                     self.open_index(self.current.unwrap_or(1) - 1, false)?
                 }

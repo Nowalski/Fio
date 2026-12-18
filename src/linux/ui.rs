@@ -349,7 +349,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         108 if cfg!(target_os = "linux") && !ctrl => "compare",
         119 if cfg!(target_os = "linux") && !ctrl => "lab_mode",
         0xff1b => "escape",
-        0xffbe => "help",
+        0xffbe | 47 | 63 => "help",
         0xffc8 => "full",
         48 | 0xffb0 if ctrl && cfg!(target_os = "linux") => "zoom_reset",
         _ if ctrl || mods & 8 != 0 => return 0,
@@ -385,8 +385,10 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         115 => "captions",
         114 => "repeat",
         122 => "sleep_menu",
-        0x1008ff16 => "prev",
-        0x1008ff17 => "next",
+        91 => "speed_down",
+        93 => "speed_up",
+        0x1008ff16 | 0xff55 => "prev",
+        0x1008ff17 | 0xff56 => "next",
         _ => return 0,
     };
     emit(Action::Click(op));
