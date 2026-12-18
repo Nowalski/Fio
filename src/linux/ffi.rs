@@ -57,6 +57,18 @@ unsafe extern "C" {
     pub fn gtk_toggle_button_get_active(w: Ptr) -> i32;
     pub fn gtk_window_fullscreen(w: Ptr);
     pub fn gtk_window_unfullscreen(w: Ptr);
+    #[cfg(target_os = "linux")]
+    pub fn gtk_window_resize(w: Ptr, width: i32, height: i32);
+    #[cfg(target_os = "linux")]
+    pub fn gtk_window_get_size(w: Ptr, width: *mut i32, height: *mut i32);
+    #[cfg(target_os = "linux")]
+    pub fn gtk_window_is_maximized(w: Ptr) -> i32;
+    #[cfg(target_os = "linux")]
+    pub fn gtk_widget_get_style_context(w: Ptr) -> Ptr;
+    #[cfg(target_os = "linux")]
+    pub fn gtk_style_context_add_class(c: Ptr, name: Str);
+    #[cfg(target_os = "linux")]
+    pub fn gtk_style_context_remove_class(c: Ptr, name: Str);
     pub fn gtk_widget_show(w: Ptr);
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn gtk_widget_hide(w: Ptr);
