@@ -7,6 +7,7 @@
 - Linux: the Windows shortcuts [ and ] (speed down and up), Page Up and Page Down (previous and next file) and / (shortcut help) now work too.
 - Linux: playback speed now carries over to the next file instead of snapping back to 1×, and the speed menu offers the same 0.25× to 4× steps as Windows.
 - Linux: volume and caption size are remembered between launches, as on Windows (not in Private mode).
+- Linux: a second subtitle track and subtitles hidden with H no longer carry over to the next file, where the same track number could be a different language. Windows already reset both.
 
 ## 0.1.11
 

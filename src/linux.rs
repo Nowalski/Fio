@@ -509,6 +509,17 @@ impl Desktop {
         self.availability();
         self.queue_ui();
     }
+    /// The second subtitle track and H belong to one file, as on Windows.
+    /// libmpv would otherwise keep the same track number and hidden state
+    /// for the next file, which may be a different language.
+    fn subs_forget(&mut self) {
+        let _ = self.player.set("secondary-sid", "no");
+        if self.captions_hidden {
+            self.captions_hidden = false;
+            let _ = self.player.set("sub-visibility", "yes");
+            let _ = self.player.set("secondary-sub-visibility", "yes");
+        }
+    }
     /// H hides or shows both subtitle tracks, like the Windows shell.
     fn captions_toggle(&mut self) -> Result<(), String> {
         let shown = |name| self.player.number(name).is_some_and(|v| v > 0.);
@@ -601,6 +612,7 @@ impl Desktop {
         self.paused = true;
         self.ui.show("toast", false);
         self.empty();
+        self.subs_forget();
         let result = match &source {
             Source::File(path) => self.player.open_at(path, None, pause),
             Source::Stream(url) => self.player.open_stream(url, pause),
