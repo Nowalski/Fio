@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Linux: messages on the start screen and the audio card are visible again. A file that couldn't play, skipped queue entries or an update check started there used to show nothing.
+- Linux: opening a folder sorts it like Windows: numbers in natural order ("Episode 2" before "Episode 10") and pictures after videos.
+- Linux: clips shorter than a second get a full-length seek bar, and the HDR inspector no longer checks the file on disk several times a second (slow on network drives).
 - Linux: a zoomed timeline says "playhead outside" when playback leaves the visible range, as on Windows, and the compact audio window keeps its size across fullscreen.
 - Linux: Check for updates in the playback menu asks GitHub for the latest stable release (through the system's libcurl, only when clicked) and offers its .deb to install with apt. Fio never installs packages itself.
 - README and homepage: Linux now lists the same viewing and review tools as Windows.

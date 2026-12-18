@@ -15,11 +15,12 @@ use std::{
     time::SystemTime,
 };
 
-/// A measurement belongs to one file (as it was on disk) and one time.
+/// A measurement belongs to one file and one time. The file's size and
+/// date are checked once, around the measurement itself, not on every poll:
+/// a stat on a slow network drive would stall the window.
 #[derive(Clone, Debug, PartialEq)]
 struct Key {
     path: PathBuf,
-    stamp: Option<(u64, SystemTime)>,
     at: u64,
 }
 
@@ -84,7 +85,6 @@ impl Desktop {
     fn hdr_key(&self) -> Option<Key> {
         let path = self.local()?.to_path_buf();
         Some(Key {
-            stamp: stamp(&path),
             path,
             at: self.position.to_bits(),
         })
@@ -213,6 +213,7 @@ impl Desktop {
             .name("fio-hdr-source".into())
             .spawn(move || {
                 let wanted = || active.load(Ordering::Acquire);
+                let before = stamp(&job_key.path);
                 let measured = crate::source_pq::measure(
                     &job_key.path,
                     f64::from_bits(job_key.at),
@@ -220,7 +221,7 @@ impl Desktop {
                     |s| stage.store(s as u8, Ordering::Release),
                 )
                 .and_then(|f| {
-                    if stamp(&job_key.path) == job_key.stamp {
+                    if before.is_some() && stamp(&job_key.path) == before {
                         Ok(f)
                     } else {
                         Err(MeasureError::Unsupported(

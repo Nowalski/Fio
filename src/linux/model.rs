@@ -45,7 +45,20 @@ pub fn files(paths: Vec<PathBuf>) -> (Vec<PathBuf>, usize) {
                     .take(20_001)
                     .map(|item| item.path())
                     .collect::<Vec<_>>();
-                files.sort_by_cached_key(|p| file_title(p).to_lowercase());
+                // As on Windows: videos before pictures, numbers in
+                // natural order ("Episode 2" before "Episode 10").
+                files.sort_by(|a, b| {
+                    let name = |p: &PathBuf| {
+                        p.file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned()
+                    };
+                    media::is_picture(a)
+                        .cmp(&media::is_picture(b))
+                        .then_with(|| media::natural_cmp(&name(a), &name(b)))
+                        .then_with(|| name(a).cmp(&name(b)))
+                });
                 (files, 0)
             })
         } else if media::extension(&p, media::LISTS) {
@@ -476,6 +489,24 @@ pub fn shuffle_after<T>(items: &mut [T], keep: Option<usize>, mut seed: u64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn folders_open_in_natural_order_with_pictures_last() {
+        let dir = std::env::temp_dir().join(format!("fio-order-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in ["Ep 10.mkv", "cover.jpg", "Ep 2.mkv", "ep 1.mp4"] {
+            std::fs::write(dir.join(n), b"").unwrap();
+        }
+        let (files, skipped) = super::files(vec![dir.clone()]);
+        let names: Vec<_> = files.iter().map(|p| super::file_title(p)).collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(skipped, 0);
+        assert_eq!(names.len(), 4);
+        assert!(names[0].starts_with("ep 1"), "{names:?}");
+        assert!(names[1].starts_with("Ep 2"), "{names:?}");
+        assert!(names[2].starts_with("Ep 10"), "{names:?}");
+        assert!(names[3].starts_with("cover"), "{names:?}");
+    }
+
     #[test]
     fn queue_search_and_shuffle() {
         let titles = ["Pilot".to_string(), "Fall".into(), "pilot B".into()];
