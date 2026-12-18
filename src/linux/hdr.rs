@@ -94,11 +94,12 @@ impl Desktop {
         if !self.loaded || !self.tracks.video || self.tracks.still || self.local().is_none() {
             return Some("Open a local video to measure source nits.");
         }
-        let width = self.player.number("video-params/w").unwrap_or_default() as usize;
-        let height = self.player.number("video-params/h").unwrap_or_default() as usize;
+        // The decoder's values, before any tone mapping filter.
+        let width = self.player.number("video-dec-params/w").unwrap_or_default() as usize;
+        let height = self.player.number("video-dec-params/h").unwrap_or_default() as usize;
         source_block(
-            &self.player.get("video-params/gamma"),
-            &self.player.get("video-params/primaries"),
+            &self.player.get("video-dec-params/gamma"),
+            &self.player.get("video-dec-params/primaries"),
             width,
             height,
         )

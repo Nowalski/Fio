@@ -28,6 +28,8 @@ pub(super) struct Lab {
     held: Option<f64>,
     last_nudge: Option<Instant>,
     playing: bool,
+    /// B is always drawn in software, so it tone maps HDR like A does.
+    tone: super::tone::Tone,
 }
 
 /// Where B should be for A's position, kept inside B's length.
@@ -86,6 +88,7 @@ impl Desktop {
             held: None,
             last_nudge: None,
             playing: false,
+            tone: Default::default(),
         });
         self.lab_layout();
         Ok(())
@@ -274,6 +277,9 @@ impl Desktop {
                     }
                     _ => {}
                 }
+            }
+            if lab.loaded {
+                lab.tone.sync(&lab.player, true);
             }
             if lab.loaded && !failed && !a_seeking {
                 let (target, outside) = b_target(a_pos, lab.offset, lab.player.number("duration"));

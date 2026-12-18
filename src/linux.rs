@@ -33,6 +33,7 @@ mod render;
 mod scenes;
 #[cfg(target_os = "linux")]
 mod scopes;
+mod tone;
 mod tools;
 mod turn;
 mod ui;
@@ -103,6 +104,8 @@ struct Desktop {
     pan_from: (f64, f64),
     /// Quarter turns from the Rotate button, in degrees clockwise.
     turn: i64,
+    /// HDR tone mapping for the software surface.
+    tone: tone::Tone,
     /// The clock shows time left instead of time played.
     remaining: bool,
     /// Last volume and caption size written to disk.
@@ -282,6 +285,7 @@ pub fn run() -> Result<(), String> {
         pan: (0., 0.),
         pan_from: (0., 0.),
         turn: 0,
+        tone: tone::Tone::default(),
         remaining: false,
         subpos: 100.,
         caption_color: model::caption_color(private),
@@ -669,6 +673,9 @@ impl Desktop {
         #[cfg(target_os = "linux")]
         self.decode_file_changed();
         self.crop_forget();
+        // The next file may be SDR; its first frames must not pass
+        // through this one's tone mapping.
+        self.tone.clear(&self.player);
         self.cues_forget();
         self.pending = None;
         self.target = None;
@@ -1013,6 +1020,7 @@ impl Desktop {
     }
     fn tick(&mut self) {
         self.sleep_tick();
+        self.tone.sync(&self.player, !self.surface.gl());
         #[cfg(target_os = "linux")]
         {
             self.resume_restore();

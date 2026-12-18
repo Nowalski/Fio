@@ -13,6 +13,12 @@ Debian 13 test matrix yet, so turn it off if a file looks wrong.
 `--experimental-opengl` is for renderer developers only; certain Mesa contexts
 produce black or corrupted frames even when captions and playback advance.
 Restart without that flag or use `--software` for ordinary playback.
+HDR10 (PQ) and HLG files are tone mapped to SDR on the software surface with
+FFmpeg's `zscale` and `tonemap` (Hable) filters, so highlights and bright colors
+are compressed instead of clipped. The picture is tone mapped at up to
+1920 × 1080 and then scaled to the window. This costs CPU: in a 4 vCPU
+2.1 GHz test container a 1080p HDR10 test clip went from about a quarter of
+one core to about one core, with no dropped frames.
 Do not confuse `fio-player` with the unrelated `fio` disk benchmark.
 
 ## Install an official package
