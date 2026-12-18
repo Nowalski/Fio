@@ -440,8 +440,49 @@ pub fn edit_marks(path: &Path, at: u64, add: bool) -> io::Result<Vec<u64>> {
     result?;
     Ok(v)
 }
+/// Queue rows whose title contains `query`, ignoring case. An empty query
+/// keeps every row.
+pub fn queue_matches(titles: &[String], query: &str) -> Vec<usize> {
+    let key = query.trim().to_lowercase();
+    titles
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| t.to_lowercase().contains(&key).then_some(i))
+        .collect()
+}
+
+/// Shuffles the items after `keep` (or all items when nothing is playing),
+/// so the current file stays where it is.
+pub fn shuffle_after<T>(items: &mut [T], keep: Option<usize>, mut seed: u64) {
+    let from = keep.map_or(0, |i| i + 1).min(items.len());
+    let rest = &mut items[from..];
+    seed |= 1;
+    for i in (1..rest.len()).rev() {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        rest.swap(i, (seed % (i as u64 + 1)) as usize);
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn queue_search_and_shuffle() {
+        let titles = ["Pilot".to_string(), "Fall".into(), "pilot B".into()];
+        assert_eq!(super::queue_matches(&titles, " PIL"), [0, 2]);
+        assert_eq!(super::queue_matches(&titles, ""), [0, 1, 2]);
+        let mut v: Vec<u32> = (0..50).collect();
+        super::shuffle_after(&mut v, Some(9), 42);
+        assert_eq!(v[..10], (0..10).collect::<Vec<_>>()[..]);
+        assert_ne!(v, (0..50).collect::<Vec<_>>());
+        v.sort_unstable();
+        assert_eq!(v, (0..50).collect::<Vec<_>>());
+        let mut one = [7];
+        super::shuffle_after(&mut one, None, 1);
+        super::shuffle_after(&mut one, Some(3), 1);
+        assert_eq!(one, [7]);
+    }
     use super::*;
     #[test]
     fn intros_need_both_a_name_and_a_bounded_end() {

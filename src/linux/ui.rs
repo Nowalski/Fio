@@ -165,6 +165,9 @@ const FILES: &[&str] = &[
     "whisper_model",
     "export_notes",
     "add_audio",
+    "queue_shuffle",
+    "queue_up",
+    "queue_down",
 ];
 unsafe extern "C" fn clicked(_: Ptr, d: Ptr) {
     emit(Action::Click(CLICKS[d as usize]));
@@ -175,6 +178,11 @@ unsafe extern "C" fn connect(_: Ptr, _: Ptr) {
 unsafe extern "C" fn query_changed(_: Ptr, _: Ptr) {
     if !QUIET.get() {
         emit(Action::Click("cue_filter"));
+    }
+}
+unsafe extern "C" fn queue_changed(_: Ptr, _: Ptr) {
+    if !QUIET.get() {
+        emit(Action::Click("queue_filter"));
     }
 }
 unsafe extern "C" fn note_activate(_: Ptr, _: Ptr) {
@@ -301,6 +309,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         100 if cfg!(target_os = "linux") && !shift => "hold_start",
         44 => "frame_back",
         46 => "frame_forward",
+        104 => "hide_subs",
         109 => "mute",
         102 => "full",
         113 => "queue",
@@ -507,6 +516,12 @@ impl Ui {
                 0,
             );
             signal(ui.w("cue_query"), c"changed", query_changed as *const (), 0);
+            signal(
+                ui.w("queue_find"),
+                c"changed",
+                queue_changed as *const (),
+                0,
+            );
             signal(
                 ui.w("cue_query"),
                 c"activate",

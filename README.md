@@ -31,7 +31,7 @@ Choose a package below, or open the [latest stable release](https://github.com/N
 | Platform | Get Fio 0.1.8 | Notes |
 | --- | --- | --- |
 | **Windows 11 x64** | [Installer (MSI)](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-win64-Portable.zip) | Full Windows feature set. Playback runtime included; no codec pack needed. |
-| **Linux** | [Debian 13 amd64 (.deb)](https://github.com/Nowalski/Fio/releases/download/v0.1.8/fio-player_0.1.8_amd64.deb) | A native GTK app using your system libmpv. The official package is tested on Debian 13 amd64; other distributions are not verified. Frame Lab, scopes and some other Windows tools aren't included. [Linux guide](docs/linux.md) |
+| **Linux** | [Debian 13 amd64 (.deb)](https://github.com/Nowalski/Fio/releases/download/v0.1.8/fio-player_0.1.8_amd64.deb) | A native GTK app using your system libmpv, with Frame Lab, scopes, review notes and intro detection. The official package is tested on Debian 13 amd64; other distributions are not verified. A few Windows tools, such as the mini player and HDR inspector, aren't included. [Linux guide](docs/linux.md) |
 | macOS | — | No build yet. |
 
 [Release notes](https://github.com/Nowalski/Fio/releases/tag/v0.1.8) · [Checksums](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-SHA256SUMS.txt) · [Corresponding source](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-Corresponding-Source.zip)
@@ -66,24 +66,30 @@ Three viewing tools for Windows and Linux. Nothing is uploaded, and nothing chan
 | --- | :---: | :---: |
 | **Playback** | | |
 | Subtitle search, size, position, colour and timing | ✓ | ✓ |
-| A second subtitle track; <kbd>H</kbd> to hide captions | ✓ | |
+| A second subtitle track; <kbd>H</kbd> to hide captions | ✓ | ✓ |
+| Subtitles from speech with your own [whisper.cpp](https://github.com/ggml-org/whisper.cpp), made on your computer | ✓ | ✓ |
 | Audio offset, sleep timer, black-bar crop | ✓ | ✓ |
-| Skip clearly marked intros | ✓ | ✓ |
-| Intro suggestions from matching local episodes, for you to review | ✓ | |
+| Dialogue boost; add a separate audio file | ✓ | ✓ |
+| Hold <kbd>D</kbd> to play at 2× | ✓ | ✓ |
+| Skip clearly marked intros; Next episode at named end credits | ✓ | ✓ |
+| Intro suggestions from matching local episodes, for you to review | ✓ | ✓ |
 | Keep on top | ✓ | ✓ |
 | Compact mini player | ✓ | |
 | **Review** | | |
 | Frame stepping and saving the current frame | ✓ | ✓ |
-| Frame Lab: split view, draggable wipe, offsets, timecoded notes | ✓ | |
-| Video scopes, HDR inspector and live decode readout | ✓ | |
-| Zoom and loop the timeline; seek preview on local SDR video | ✓ | |
-| Scene markers | ✓ | |
+| Frame Lab: split view, draggable wipe, offsets | ✓ | ✓ |
+| Timecoded review notes with Markdown export | ✓ | ✓ |
+| Video scopes: waveform, parade, vectorscope, histogram | ✓ | ✓ |
+| A-B loop; scene markers | ✓ | ✓ |
+| HDR inspector and live decode readout | ✓ | |
+| Timeline zoom; seek preview on local SDR video | ✓ | |
 | Optional cinema grading and brightness for SDR viewing | ✓ | |
 | **Library** | | |
 | Folders, M3U/PLS playlists and saved queues | ✓ | ✓ |
-| Search, reorder and shuffle the queue; resume local video | ✓ | |
+| Search, reorder and shuffle the queue; resume local video | ✓ | ✓ |
 | Chapters and per-file bookmarks | ✓ | ✓ |
 | Direct HTTP(S) media URLs (not HLS, DASH or DRM) | ✓ | ✓ |
+| Optional hardware decoding | ✓ | ✓ |
 | JPEG XL stills in the included runtime | ✓ | |
 | Verified in-app updates | ✓ | |
 | Private mode (`--private`) | ✓ | ✓ |
@@ -120,7 +126,7 @@ The test PC ran Windows 11 on a Ryzen 7 9800X3D with an RTX 5080, using syntheti
 
 - **No account:** no sign-in, ads, analytics or paid tier. Recents, resume positions and preferences stay on your computer.
 - **Private mode:** `FioPlayer.exe --private` (or `fio-player --private`) plays without reading or saving those settings. Exports you ask for still create files.
-- **Nothing uploaded:** subtitle search, intro suggestions and scopes all run on your machine.
+- **Nothing uploaded:** subtitle search, intro suggestions, scopes and Whisper subtitles all run on your machine. Fio ships no speech model; you choose your own whisper.cpp program and model.
 - **Updates on request:** the Windows updater looks for a release only when you ask, and never in a private session.
 
 ## Build from source

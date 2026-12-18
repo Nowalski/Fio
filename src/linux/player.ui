@@ -769,6 +769,13 @@
           </object>
         </child>
         <child>
+          <object class="GtkSearchEntry" id="queue_find">
+            <property name="visible">True</property>
+            <property name="placeholder-text">Search the queue</property>
+            <property name="tooltip-text">Show only files whose name contains this text</property>
+          </object>
+        </child>
+        <child>
           <object class="GtkComboBoxText" id="items">
             <property name="visible">True</property>
             <property name="tooltip-text">Select a file in your queue</property>
@@ -779,6 +786,44 @@
           <object class="GtkBox">
             <property name="visible">True</property>
             <property name="spacing">6</property>
+            <property name="homogeneous">True</property>
+            <child>
+              <object class="GtkButton" id="queue_up">
+                <property name="visible">True</property>
+                <property name="label">Move up</property>
+                <property name="tooltip-text">Play this file one place earlier</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="queue_down">
+                <property name="visible">True</property>
+                <property name="label">Move down</property>
+                <property name="tooltip-text">Play this file one place later</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="queue_shuffle">
+                <property name="visible">True</property>
+                <property name="label">Shuffle</property>
+                <property name="tooltip-text">Shuffle the files after the one playing</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <property name="homogeneous">True</property>
             <child>
               <object class="GtkButton" id="folder">
                 <property name="visible">True</property>
@@ -2053,7 +2098,7 @@
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
-            <property name="label">Search subtitles    Ctrl+F     /     Sleep timer    Z     /     Scopes    Ctrl+I</property>
+            <property name="label">Search subtitles    Ctrl+F     /     Hide subtitles    H     /     Sleep timer    Z     /     Scopes    Ctrl+I</property>
             <property name="xalign">0</property>
             <style>
               <class name="subtle"/>
