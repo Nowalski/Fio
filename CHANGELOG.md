@@ -10,6 +10,7 @@
 - Linux: volume and caption size are remembered between launches, as on Windows (not in Private mode).
 - Linux: a second subtitle track and subtitles hidden with H no longer carry over to the next file, where the same track number could be a different language. Windows already reset both.
 - Linux: Ctrl+wheel zooms the picture around the pointer, a drag moves the zoomed picture and 0 fits it again, as on Windows. In Frame Lab, 0 still resets the comparison.
+- Linux: a click on the picture plays or pauses and a middle-click on the seek bar shows the whole file again, as on Windows.
 
 ## 0.1.11
 

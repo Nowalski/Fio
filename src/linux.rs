@@ -1507,6 +1507,18 @@ impl Desktop {
                     self.open_index(self.current.unwrap_or(1) - 1, false)?
                 }
                 "next" => self.open_index(self.current.map_or(0, |i| i + 1), false)?,
+                // A click on the picture; Frame Lab, stills and audio-only
+                // files keep their own click behaviour.
+                "picture_click" => {
+                    #[cfg(target_os = "linux")]
+                    let lab = self.lab.is_some();
+                    #[cfg(not(target_os = "linux"))]
+                    let lab = false;
+                    if self.loaded && self.tracks.video && !lab && (self.duration > 0. || self.live)
+                    {
+                        self.handle(Action::Click("play"))?;
+                    }
+                }
                 "play" if self.loaded => {
                     if self.ended {
                         self.seek(0.)?;
