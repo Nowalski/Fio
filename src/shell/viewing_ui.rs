@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 struct Cue {
     range: Range,
     from_chapter: bool,
+    /// An end-credits chapter: skip goes past it, or to the next file.
+    credits: bool,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct SceneDraft {
@@ -436,6 +438,21 @@ impl App {
         ));
     }
 
+    fn embedded_credits(&self) -> Option<Range> {
+        let (start, end, label) = crate::chapter_meta::closing(
+            &self.info.chapters,
+            self.state.duration,
+            self.info.chapter_boundaries_reliable,
+        )?;
+        Some(Range {
+            kind: Kind::Action,
+            start,
+            end,
+            label: label.to_owned(),
+            action: None,
+        })
+    }
+
     fn embedded_intro(&self) -> Option<Range> {
         viewing::chapter_intro(
             &self.info.chapters,
@@ -791,6 +808,7 @@ impl App {
                 cue = Some(Cue {
                     range: r.clone(),
                     from_chapter: false,
+                    credits: false,
                 });
             } else if let Some(r) = self.viewing.ranges.iter().find(|r| {
                 r.kind == Kind::Action
@@ -800,6 +818,7 @@ impl App {
                 cue = Some(Cue {
                     range: r.clone(),
                     from_chapter: false,
+                    credits: false,
                 });
             } else if let Some(r) = self
                 .viewing
@@ -810,6 +829,7 @@ impl App {
                 cue = Some(Cue {
                     range: r.clone(),
                     from_chapter: false,
+                    credits: false,
                 });
             } else if !self.viewing.ranges.iter().any(|r| r.kind == Kind::Intro)
                 && let Some(r) = self.embedded_intro()
@@ -818,6 +838,18 @@ impl App {
                 cue = Some(Cue {
                     range: r,
                     from_chapter: true,
+                    credits: false,
+                });
+            } else if let Some(r) = self.embedded_credits()
+                && self.viewing.dismissal.as_ref() != Some(&r)
+                && (r.start..r.end).contains(&at)
+                && (r.end < self.state.duration - 1.
+                    || self.queue.step(1, self.queue_repeat).is_some())
+            {
+                cue = Some(Cue {
+                    range: r,
+                    from_chapter: true,
+                    credits: true,
                 });
             }
         }
@@ -832,6 +864,21 @@ impl App {
             return;
         }
         if let Some(cue) = self.viewing.cue.clone() {
+            if cue.credits {
+                self.viewing.dismissal = Some(cue.range.clone());
+                self.viewing.cue = None;
+                self.layout_scene_cue();
+                if !skip {
+                    return;
+                }
+                if cue.range.end < self.state.duration - 1. {
+                    self.seek(cue.range.end);
+                    self.notify("Skipped the credits.");
+                } else {
+                    self.move_queue(1);
+                }
+                return;
+            }
             match (skip, cue.range.action) {
                 (true, Some(MarkerAction::Jump { to }))
                     if (0.0..self.state.duration - 0.1).contains(&to) =>
@@ -875,12 +922,18 @@ impl App {
             let visible = self.local_viewing() && !self.state.eof && !self.mini && !self.closing;
             if let Some(cue) = self.viewing.cue.as_ref().filter(|_| visible) {
                 let warning = cue.range.kind == Kind::Warning;
-                let manual = cue.range.kind == Kind::Action;
+                let manual = cue.range.kind == Kind::Action || cue.credits;
                 let (left, top, width, _) = self.picture_frame();
                 let total = (width - 24).clamp(150, if warning || manual { 504 } else { 224 });
                 let x = (left + width - total - 12).max(8);
                 let y = top + 16;
-                let action = if let Some(MarkerAction::Jump { to }) = cue.range.action {
+                let action = if cue.credits {
+                    if cue.range.end < self.state.duration - 1. {
+                        format!("Skip credits     {}", stamp(cue.range.end, false))
+                    } else {
+                        "Next episode".into()
+                    }
+                } else if let Some(MarkerAction::Jump { to }) = cue.range.action {
                     format!("Jump to {}  ·  {}", stamp(to, false), cue.range.label)
                 } else if warning {
                     format!("Warning: {}  ·  Skip scene", cue.range.label)

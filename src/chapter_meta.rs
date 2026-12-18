@@ -52,6 +52,43 @@ pub(crate) fn opening(
     })
 }
 
+/// A named end-credits chapter in the second half of a reliable table, at
+/// most 20 minutes long. The end is the next chapter's start, so a scene
+/// after the credits stays reachable; without one, the credits run to the
+/// end of the file.
+#[cfg(any(windows, target_os = "linux"))]
+pub(crate) fn closing(
+    chapters: &[(f64, String)],
+    duration: f64,
+    reliable: bool,
+) -> Option<(f64, f64, &str)> {
+    if !reliable || !duration.is_finite() || duration <= 0. {
+        return None;
+    }
+    chapters.iter().enumerate().find_map(|(i, (start, label))| {
+        let end = chapters.get(i + 1).map_or(duration, |next| next.0);
+        let name = label.trim().to_ascii_lowercase();
+        (matches!(
+            name.as_str(),
+            "credits"
+                | "end credits"
+                | "ending credits"
+                | "closing credits"
+                | "end titles"
+                | "closing titles"
+                | "ending"
+                | "ending theme"
+                | "outro"
+                | "ed"
+                | "abspann"
+        ) && start.is_finite()
+            && *start >= duration * 0.5
+            && end <= duration
+            && (5. ..=1_200.).contains(&(end - start)))
+        .then_some((*start, end, label.as_str()))
+    })
+}
+
 /// Prefill a user-selected range, not an automatic intro classification.
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) fn current_range(
@@ -135,5 +172,37 @@ mod tests {
         assert!(opening(&rows[..2], 22., reliable).is_none());
         assert!(opening(&rows, 10., reliable).is_none());
         assert!(opening(&[(19., "End Credits".into())], 22., reliable).is_none());
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn closing_credits_run_to_the_next_chapter_or_the_end() {
+        let rows = [
+            (0., "Cold open".into()),
+            (540., "Opening Titles".into()),
+            (2400., "End Credits".into()),
+            (2580., "Post-credits scene".into()),
+        ];
+        assert_eq!(
+            closing(&rows, 2640., true),
+            Some((2400., 2580., "End Credits"))
+        );
+        assert_eq!(
+            closing(&rows[..3], 2640., true),
+            Some((2400., 2640., "End Credits"))
+        );
+        assert!(closing(&rows, 2640., false).is_none());
+        // Early "Ending" chapters and generic names are not credits.
+        assert!(closing(&[(0., "Ending".into()), (10., "Act".into())], 2640., true).is_none());
+        assert!(
+            closing(
+                &[(0., "A".into()), (2400., "Chapter 9".into())],
+                2640.,
+                true
+            )
+            .is_none()
+        );
+        // A long final act merely named "Ending" is not a credits roll.
+        assert!(closing(&[(0., "A".into()), (1300., "Ending".into())], 2640., true).is_none());
     }
 }

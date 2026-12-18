@@ -65,6 +65,24 @@ impl Desktop {
         skip_to(self.introscan.accepted, self.position)
     }
 
+    /// During a named end-credits chapter: skip past it when a scene
+    /// follows, else offer the next file in the queue (`None` target).
+    pub(super) fn credits_cue(&self) -> Option<(String, Option<f64>)> {
+        let (start, end, _) = crate::chapter_meta::closing(
+            &self.tracks.chapters,
+            self.duration,
+            self.tracks.chapter_boundaries_reliable,
+        )?;
+        if !(start..end).contains(&self.position) {
+            return None;
+        }
+        if end < self.duration - 1. {
+            return Some((format!("Skip credits    {}", clock(end)), Some(end)));
+        }
+        let next = self.current.map_or(0, |i| i + 1);
+        (next < self.queue.len()).then(|| ("Next episode".to_string(), None))
+    }
+
     /// A new file starts with no intro, no draft and no running scan.
     pub(super) fn intro_forget(&mut self) {
         if let Some((_, cancel)) = self.introscan.job.take() {
