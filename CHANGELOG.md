@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.9 - Linux catches up: Frame Lab, scopes, notes, Whisper subtitles and more
 
 - Linux: H hides or shows subtitles, and the queue can be searched, reordered (Move up / Move down for the playing file) and shuffled after the current file.
 - README, homepage and Linux guide now list what Linux has gained since 0.1.8.
