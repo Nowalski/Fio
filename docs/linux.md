@@ -85,6 +85,8 @@ versions or CPUs is implied.
   timer only pauses Fio and is not saved.
 - **Timeline zoom**: the mouse wheel over the seek bar zooms the timeline
   around the pointer, Shift+wheel pans and Ctrl+0 shows the whole file again.
+  Ctrl+wheel over the picture zooms it around the pointer (up to 16×); drag
+  to move a zoomed picture and press 0 to fit it again. A new file starts fitted.
   The end of the bar shows the visible range. Zoom never changes playback.
 - **Stills**: JPEG, PNG, WebP, AVIF, TIFF, GIF and **JPEG XL** open like
   video when the system FFmpeg can decode them. Debian 13's FFmpeg includes

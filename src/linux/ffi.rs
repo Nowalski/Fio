@@ -131,6 +131,18 @@ unsafe extern "C" {
     pub fn gtk_range_get_range_rect(range: Ptr, rect: *mut Rect);
     #[cfg(target_os = "linux")]
     pub fn gdk_event_get_coords(e: Ptr, x: *mut f64, y: *mut f64) -> i32;
+    pub fn gdk_event_get_root_coords(e: Ptr, x: *mut f64, y: *mut f64) -> i32;
+    pub fn gtk_widget_get_window(w: Ptr) -> Ptr;
+    pub fn gtk_widget_get_toplevel(w: Ptr) -> Ptr;
+    pub fn gdk_window_get_origin(w: Ptr, x: *mut i32, y: *mut i32) -> i32;
+    pub fn gtk_widget_translate_coordinates(
+        src: Ptr,
+        dest: Ptr,
+        x: i32,
+        y: i32,
+        dx: *mut i32,
+        dy: *mut i32,
+    ) -> i32;
     pub fn gtk_file_chooser_native_new(
         title: Str,
         parent: Ptr,

@@ -23,6 +23,7 @@ mod mini;
 mod model;
 #[cfg(target_os = "linux")]
 mod notes;
+mod picture;
 #[cfg(target_os = "linux")]
 mod playback;
 #[cfg(target_os = "linux")]
@@ -95,6 +96,10 @@ struct Desktop {
     paused: bool,
     muted: bool,
     volume: f64,
+    /// Picture zoom steps (0 = fit), pan, and the pan when a drag began.
+    zoom: f64,
+    pan: (f64, f64),
+    pan_from: (f64, f64),
     /// Last volume and caption size written to disk.
     levels: model::Levels,
     size: f64,
@@ -268,6 +273,9 @@ pub fn run() -> Result<(), String> {
         volume: levels.volume,
         size: levels.caption_size,
         levels,
+        zoom: 0.,
+        pan: (0., 0.),
+        pan_from: (0., 0.),
         subpos: 100.,
         caption_color: model::caption_color(private),
         toast_until: None,
@@ -509,6 +517,56 @@ impl Desktop {
         self.availability();
         self.queue_ui();
     }
+    /// Ctrl+wheel zoom around the pointer, as on Windows. Frame Lab and
+    /// audio-only files keep the fitted picture.
+    fn picture_zoom(&mut self, steps: f64, x: f64, y: f64, w: f64, h: f64) {
+        #[cfg(target_os = "linux")]
+        if self.lab.is_some() {
+            return;
+        }
+        if !self.loaded || !self.tracks.video {
+            return;
+        }
+        let aspect = match (
+            self.player.number("video-out-params/dw"),
+            self.player.number("video-out-params/dh"),
+        ) {
+            (Some(dw), Some(dh)) if dh > 0. => dw / dh,
+            _ => w / h.max(1.),
+        };
+        let frame = picture::fit(w, h, aspect);
+        let (zoom, pan) = picture::step(self.zoom, self.pan, steps, (x, y), frame);
+        self.picture_apply(zoom, pan);
+        self.toast(&format!(
+            "Zoom {:.0}%   ·   0 resets",
+            2f64.powf(zoom) * 100.
+        ));
+    }
+    fn picture_pan(&mut self, dx: f64, dy: f64, w: f64, h: f64) {
+        if self.zoom <= 0. {
+            return;
+        }
+        let z = 2f64.powf(self.zoom);
+        let pan = picture::clamp_pan(
+            self.pan_from.0 + dx / (w.max(1.) * z),
+            self.pan_from.1 + dy / (h.max(1.) * z),
+        );
+        self.picture_apply(self.zoom, pan);
+    }
+    fn picture_apply(&mut self, zoom: f64, pan: (f64, f64)) {
+        let _ = self.player.set("video-zoom", &zoom.to_string());
+        let _ = self.player.set("video-pan-x", &pan.0.to_string());
+        let _ = self.player.set("video-pan-y", &pan.1.to_string());
+        self.zoom = zoom;
+        self.pan = pan;
+        ui::set_zoomed(zoom > 0.);
+    }
+    /// A new file, or 0, shows the whole picture again.
+    fn picture_reset(&mut self) {
+        if self.zoom > 0. || self.pan != (0., 0.) {
+            self.picture_apply(0., (0., 0.));
+        }
+    }
     /// The second subtitle track and H belong to one file, as on Windows.
     /// libmpv would otherwise keep the same track number and hidden state
     /// for the next file, which may be a different language.
@@ -613,6 +671,7 @@ impl Desktop {
         self.ui.show("toast", false);
         self.empty();
         self.subs_forget();
+        self.picture_reset();
         let result = match &source {
             Source::File(path) => self.player.open_at(path, None, pause),
             Source::Stream(url) => self.player.open_stream(url, pause),
@@ -1307,6 +1366,9 @@ impl Desktop {
                 return Ok(true);
             }
             Action::Move => self.motion(),
+            Action::Picture(steps, x, y, w, h) => self.picture_zoom(steps, x, y, w, h),
+            Action::PanStart => self.pan_from = self.pan,
+            Action::Pan(dx, dy, w, h) => self.picture_pan(dx, dy, w, h),
             #[cfg(target_os = "linux")]
             Action::Hover(at) => self.preview_hover(at),
             #[cfg(target_os = "linux")]
@@ -1605,6 +1667,14 @@ impl Desktop {
                 "lab_b_plus" => self.lab_nudge(0.010),
                 #[cfg(target_os = "linux")]
                 "lab_reset" => self.lab_reset(),
+                #[cfg(target_os = "linux")]
+                "zero" if self.lab.is_some() => self.lab_reset(),
+                "zero" => {
+                    if self.zoom > 0. {
+                        self.picture_reset();
+                        self.toast("Zoom 100%");
+                    }
+                }
                 #[cfg(target_os = "linux")]
                 "lab_swap" => self.lab_swap()?,
                 #[cfg(target_os = "linux")]
