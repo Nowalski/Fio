@@ -28,13 +28,13 @@ Clean when you just want to watch. Frame-precise when you want to see what chang
 
 Choose a package below, or open the [latest stable release](https://github.com/Nowalski/Fio/releases/latest) for all assets. The download badge counts release asset requests, not unique users or installs.
 
-| Platform | Get Fio 0.1.8 | Notes |
+| Platform | Get Fio 0.1.9 | Notes |
 | --- | --- | --- |
-| **Windows 11 x64** | [Installer (MSI)](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-win64-Portable.zip) | Full Windows feature set. Playback runtime included; no codec pack needed. |
-| **Linux** | [Debian 13 amd64 (.deb)](https://github.com/Nowalski/Fio/releases/download/v0.1.8/fio-player_0.1.8_amd64.deb) | A native GTK app using your system libmpv, with Frame Lab, scopes, review notes and intro detection. The official package is tested on Debian 13 amd64; other distributions are not verified. A few Windows tools, such as the mini player and HDR inspector, aren't included. [Linux guide](docs/linux.md) |
+| **Windows 11 x64** | [Installer (MSI)](https://github.com/Nowalski/Fio/releases/download/v0.1.9/Fio-0.1.9-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.9/Fio-0.1.9-win64-Portable.zip) | Full Windows feature set. Playback runtime included; no codec pack needed. |
+| **Linux** | [Debian 13 amd64 (.deb)](https://github.com/Nowalski/Fio/releases/download/v0.1.9/fio-player_0.1.9_amd64.deb) | A native GTK app using your system libmpv, with Frame Lab, scopes, review notes and intro detection. The official package is tested on Debian 13 amd64; other distributions are not verified. A few Windows tools, such as the mini player and HDR inspector, aren't included. [Linux guide](docs/linux.md) |
 | macOS | — | No build yet. |
 
-[Release notes](https://github.com/Nowalski/Fio/releases/tag/v0.1.8) · [Checksums](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-SHA256SUMS.txt) · [Corresponding source](https://github.com/Nowalski/Fio/releases/download/v0.1.8/Fio-0.1.8-Corresponding-Source.zip)
+[Release notes](https://github.com/Nowalski/Fio/releases/tag/v0.1.9) · [Checksums](https://github.com/Nowalski/Fio/releases/download/v0.1.9/Fio-0.1.9-SHA256SUMS.txt) · [Corresponding source](https://github.com/Nowalski/Fio/releases/download/v0.1.9/Fio-0.1.9-Corresponding-Source.zip)
 
 <details>
 <summary><b>Installing and updating</b></summary>
@@ -42,13 +42,23 @@ Choose a package below, or open the [latest stable release](https://github.com/N
 
 - **Windows installer:** a per-user MSI. It adds a Start Menu entry and offers an optional Desktop shortcut you can deselect during setup.
 - **Windows portable:** extract the whole ZIP into a new folder and run `FioPlayer.exe`.
-- **Linux (.deb for Debian 13 amd64):** compare `sha256sum fio-player_0.1.8_amd64.deb` with the checksums file, then run `sudo apt install ./fio-player_0.1.8_amd64.deb`. See the [Linux guide](docs/linux.md).
+- **Linux (.deb for Debian 13 amd64):** compare `sha256sum fio-player_0.1.9_amd64.deb` with the checksums file, then run `sudo apt install ./fio-player_0.1.9_amd64.deb`. See the [Linux guide](docs/linux.md).
 - **Warnings:** the Windows downloads are unsigned, so Windows may show a reputation warning.
 - **Updates:** in an installed Windows copy, **More → Check for updates** looks for a release only when you ask. It downloads a release only when its signed approval matches the file, and **Install and close Fio** then opens the normal Windows Installer. Nothing runs automatically. From 0.1.3 or earlier, install 0.1.4 or later manually first. [How update verification works](docs/windows-updates.md)
 
 </details>
 
-## New in 0.1.8
+## New in 0.1.9
+
+Linux catches up with Windows, and both platforms get new viewing tools. See the [release notes](https://github.com/Nowalski/Fio/releases/tag/v0.1.9) for everything.
+
+- **Linux:** Frame Lab, video scopes, intro detection, scene markers, review notes, timeline previews, resume, A-B loop, a second subtitle and queue search, reorder and shuffle.
+- **Hold <kbd>D</kbd>** to play at 2× until you let go.
+- **Dialogue boost** lifts voices and evens out loud and quiet scenes.
+- **Credits skip** offers Next episode when a file's chapters name the end credits.
+- **Subtitles from speech** with your own [whisper.cpp](https://github.com/ggml-org/whisper.cpp), made on your computer. Nothing is uploaded.
+
+## Added in 0.1.8
 
 Three viewing tools for Windows and Linux. Nothing is uploaded, and nothing changes until you choose.
 
