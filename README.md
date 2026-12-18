@@ -29,13 +29,13 @@ Clean when you just want to watch. Frame-precise when you want to see what chang
 
 Choose a package below, or open the [latest stable release](https://github.com/Nowalski/Fio/releases/latest) for all assets. The download badge counts release asset requests, not unique users or installs.
 
-| Platform | Get Fio 0.1.9 | Notes |
+| Platform | Get Fio 0.1.10 | Notes |
 | --- | --- | --- |
-| **Windows 11 x64** | [Installer (MSI)](https://github.com/Nowalski/Fio/releases/download/v0.1.9/Fio-0.1.9-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.9/Fio-0.1.9-win64-Portable.zip) | Full Windows feature set. Playback runtime included; no codec pack needed. |
-| **Linux** | [Debian 13 amd64 (.deb)](https://github.com/Nowalski/Fio/releases/download/v0.1.9/fio-player_0.1.9_amd64.deb) | A native GTK app using your system libmpv, with Frame Lab, scopes, review notes and intro detection. The official package is tested on Debian 13 amd64; other distributions are not verified. It has the same viewing and review tools as Windows; updates are installed with apt. [Linux guide](docs/linux.md) |
+| **Windows 11 x64** | [Installer (MSI)](https://github.com/Nowalski/Fio/releases/download/v0.1.10/Fio-0.1.10-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.10/Fio-0.1.10-win64-Portable.zip) | Full Windows feature set. Playback runtime included; no codec pack needed. |
+| **Linux** | [Debian 13 amd64 (.deb)](https://github.com/Nowalski/Fio/releases/download/v0.1.10/fio-player_0.1.10_amd64.deb) | A native GTK app using your system libmpv, with Frame Lab, scopes, review notes and intro detection. The official package is tested on Debian 13 amd64; other distributions are not verified. It has the same viewing and review tools as Windows; updates are installed with apt. [Linux guide](docs/linux.md) |
 | macOS | — | No build yet. |
 
-[Release notes](https://github.com/Nowalski/Fio/releases/tag/v0.1.9) · [Checksums](https://github.com/Nowalski/Fio/releases/download/v0.1.9/Fio-0.1.9-SHA256SUMS.txt) · [Corresponding source](https://github.com/Nowalski/Fio/releases/download/v0.1.9/Fio-0.1.9-Corresponding-Source.zip)
+[Release notes](https://github.com/Nowalski/Fio/releases/tag/v0.1.10) · [Checksums](https://github.com/Nowalski/Fio/releases/download/v0.1.10/Fio-0.1.10-SHA256SUMS.txt) · [Corresponding source](https://github.com/Nowalski/Fio/releases/download/v0.1.10/Fio-0.1.10-Corresponding-Source.zip)
 
 <details>
 <summary><b>Installing and updating</b></summary>
@@ -43,7 +43,7 @@ Choose a package below, or open the [latest stable release](https://github.com/N
 
 - **Windows installer:** a per-user MSI. It adds a Start Menu entry and offers an optional Desktop shortcut you can deselect during setup.
 - **Windows portable:** extract the whole ZIP into a new folder and run `FioPlayer.exe`.
-- **Linux (.deb for Debian 13 amd64):** compare `sha256sum fio-player_0.1.9_amd64.deb` with the checksums file, then run `sudo apt install ./fio-player_0.1.9_amd64.deb`. See the [Linux guide](docs/linux.md).
+- **Linux (.deb for Debian 13 amd64):** compare `sha256sum fio-player_0.1.10_amd64.deb` with the checksums file, then run `sudo apt install ./fio-player_0.1.10_amd64.deb`. See the [Linux guide](docs/linux.md).
 - **Warnings:** the Windows downloads are unsigned, so Windows may show a reputation warning.
 - **Updates:** in an installed Windows copy, **More → Check for updates** looks for a release only when you ask. It downloads a release only when its signed approval matches the file, and **Install and close Fio** then opens the normal Windows Installer. Nothing runs automatically. From 0.1.3 or earlier, install 0.1.4 or later manually first. [How update verification works](docs/windows-updates.md)
 
