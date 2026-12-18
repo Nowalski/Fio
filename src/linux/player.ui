@@ -555,7 +555,7 @@
                 <child>
                   <object class="GtkButton" id="prev">
                     <property name="visible">True</property>
-                    <property name="tooltip-text">Previous file  ·  Shift+Left</property>
+                    <property name="tooltip-text">Previous file  ·  Page Up</property>
                     <child>
                       <object class="GtkImage" id="prev_icon">
                         <property name="visible">True</property>
@@ -620,7 +620,7 @@
                 <child>
                   <object class="GtkButton" id="next">
                     <property name="visible">True</property>
-                    <property name="tooltip-text">Next file  ·  Shift+Right</property>
+                    <property name="tooltip-text">Next file  ·  Page Down</property>
                     <child>
                       <object class="GtkImage" id="next_icon">
                         <property name="visible">True</property>
@@ -2197,7 +2197,7 @@
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
-            <property name="label">Seek ±5 s    ←  →     /     Volume    ↑  ↓</property>
+            <property name="label">Seek ±5 s    ←  →     /     ±30 s    Shift + ←  →     /     Volume    ↑  ↓</property>
             <property name="xalign">0</property>
             <style>
               <class name="subtle"/>
@@ -2207,7 +2207,7 @@
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
-            <property name="label">Previous / next    Shift + ←  →  or  Page Up / Down     /     Speed    [  ]</property>
+            <property name="label">Previous / next    Page Up / Down     /     Speed    [  ]</property>
             <property name="xalign">0</property>
             <style>
               <class name="subtle"/>

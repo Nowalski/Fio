@@ -48,10 +48,10 @@ versions or CPUs is implied.
 - **Ctrl+O** opens files, **Ctrl+U** a direct HTTP(S) stream, **Q** the queue.
   No automatic URL loading from dropped text, playlists or command-line input.
   HLS, DASH and DRM are outside the supported set.
-- **Space** pauses, **Left/Right** seek, **Shift+Left/Right** change items,
+- **Space** pauses, **Left/Right** seek, **Shift+Left/Right** seek 30 seconds,
   **comma/period** step frames, **F** toggles fullscreen, **Esc** exits
   fullscreen, **Up/Down** adjust volume, **M** mutes, and holding **D** plays at 2× until you let go. The volume control
-  is per-player and starts at 75%; it can exceed 100%, which can clip.
+  is per-player, starts at 75% and is remembered between launches; it can exceed 100%, which can clip.
 - **S** opens audio and subtitle selection, external captions, subtitle size and
   position. Bitmap or authored styles may ignore these adjustments. A second
   text subtitle can be shown at the top, and **H** hides or shows both.
