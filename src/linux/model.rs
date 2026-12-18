@@ -316,6 +316,17 @@ pub fn scenes_path(p: &Path, private: bool) -> Option<PathBuf> {
             .join(marks.file_name()?),
     )
 }
+/// The last position in a file, keyed like bookmarks.
+#[cfg(target_os = "linux")]
+pub fn resume_path(p: &Path, private: bool) -> Option<PathBuf> {
+    let marks = marks_path(p, private)?;
+    Some(
+        marks
+            .parent()?
+            .with_file_name("resume-v1")
+            .join(marks.file_name()?),
+    )
+}
 /// Atomic replace with a private directory and file, like bookmarks.
 #[cfg(target_os = "linux")]
 pub fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {

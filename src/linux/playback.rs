@@ -1,0 +1,201 @@
+//! Windows playback helpers that Linux lacked: resume where you stopped,
+//! an A-B loop, a second (top) subtitle, and a separate audio file.
+use super::{Desktop, Source, model};
+use crate::{media, review_notes::stamp};
+use std::path::Path;
+
+/// Loop points for the current file. mpv keeps `ab-loop-*` across files,
+/// so a new file always clears them.
+#[derive(Default)]
+pub(super) struct Loop {
+    start: Option<f64>,
+    end: Option<f64>,
+    /// Set on load; the saved time is applied once the duration is known.
+    resume: bool,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Saved {
+    position: f64,
+    duration: f64,
+}
+
+impl Desktop {
+    fn local(&self) -> Option<&Path> {
+        match &self.source {
+            Some(Source::File(p)) => Some(p),
+            _ => None,
+        }
+    }
+
+    // ----- Resume ------------------------------------------------------
+
+    /// Remember where this file stopped, or forget it near the start or end.
+    pub(super) fn resume_save(&self) {
+        if !self.loaded || self.live {
+            return;
+        }
+        let Some(path) = self
+            .local()
+            .and_then(|p| model::resume_path(p, self.private))
+        else {
+            return;
+        };
+        match media::safe_resume(self.position, self.duration) {
+            Some(position) => {
+                let saved = Saved {
+                    position,
+                    duration: self.duration,
+                };
+                if let Ok(bytes) = serde_json::to_vec(&saved) {
+                    let _ = model::write_private(&path, &bytes);
+                }
+            }
+            None => {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+
+    /// Ask for a resume check once this file reports its duration.
+    pub(super) fn resume_arm(&mut self) {
+        self.ab.resume = true;
+    }
+
+    /// Continue from the saved time when it still fits this exact file.
+    pub(super) fn resume_restore(&mut self) {
+        if !self.ab.resume || !self.loaded || self.duration <= 0. {
+            return;
+        }
+        self.ab.resume = false;
+        let Some(path) = self
+            .local()
+            .and_then(|p| model::resume_path(p, self.private))
+        else {
+            return;
+        };
+        let Some(saved) = std::fs::read(&path)
+            .ok()
+            .filter(|b| b.len() < 256)
+            .and_then(|b| serde_json::from_slice::<Saved>(&b).ok())
+        else {
+            return;
+        };
+        let duration = self.duration;
+        if (saved.duration - duration).abs() > 1. {
+            return;
+        }
+        if let Some(at) = media::safe_resume(saved.position, duration)
+            && self.seek(at).is_ok()
+        {
+            self.toast(&format!(
+                "Resumed at {}. Press Home to start over.",
+                stamp(at, false)
+            ));
+        }
+    }
+
+    // ----- A-B loop ----------------------------------------------------
+
+    pub(super) fn loop_forget(&mut self) {
+        self.ab.start = None;
+        self.ab.end = None;
+        let _ = self.player.set("ab-loop-a", "no");
+        let _ = self.player.set("ab-loop-b", "no");
+        self.loop_ui();
+    }
+
+    pub(super) fn loop_start(&mut self) -> Result<(), String> {
+        let at = self.position.clamp(0., self.duration.max(0.));
+        self.player.set("ab-loop-b", "no")?;
+        self.player.set("ab-loop-a", &format!("{at:.7}"))?;
+        self.ab.start = Some(at);
+        self.ab.end = None;
+        self.toast(&format!(
+            "Loop start set at {}. Now set the end.",
+            stamp(at, true)
+        ));
+        self.loop_ui();
+        Ok(())
+    }
+
+    pub(super) fn loop_end(&mut self) -> Result<(), String> {
+        let at = self.position.clamp(0., self.duration.max(0.));
+        let Some(start) = self.ab.start.filter(|s| at - s >= 0.02) else {
+            return Err("Set an end after the loop start.".into());
+        };
+        self.player.set("ab-loop-b", &format!("{at:.7}"))?;
+        self.ab.end = Some(at);
+        self.toast(&format!(
+            "Looping {} to {}.",
+            stamp(start, true),
+            stamp(at, true)
+        ));
+        self.loop_ui();
+        Ok(())
+    }
+
+    pub(super) fn loop_ui(&self) {
+        let ready = self.loaded && !self.live && self.duration > 0.;
+        self.ui.enable("loop_a", ready);
+        self.ui.enable("loop_b", ready && self.ab.start.is_some());
+        self.ui.enable("loop_clear", self.ab.start.is_some());
+        let text = match (self.ab.start, self.ab.end) {
+            (Some(a), Some(b)) => {
+                format!("A-B loop  ·  {} to {}", stamp(a, false), stamp(b, false))
+            }
+            (Some(a), None) => format!("A-B loop  ·  from {}", stamp(a, false)),
+            _ => "A-B loop".into(),
+        };
+        self.ui.label("loop_text", &text);
+    }
+
+    // ----- Second subtitle and separate audio ----------------------------
+
+    /// Text tracks that can show on top, excluding the main subtitle.
+    fn second_choices(&self) -> Vec<(i64, String)> {
+        self.tracks
+            .subs
+            .iter()
+            .filter(|t| t.text && !t.selected)
+            .map(|t| (t.id, t.label.clone()))
+            .collect()
+    }
+
+    pub(super) fn second_ui(&self) {
+        let choices = self.second_choices();
+        let current = self.player.number("secondary-sid").map(|v| v as i64);
+        let rows: Vec<String> = std::iter::once("Off".to_owned())
+            .chain(choices.iter().map(|(_, l)| l.clone()))
+            .collect();
+        let active = choices
+            .iter()
+            .position(|(id, _)| Some(*id) == current)
+            .map_or(0, |i| i + 1);
+        self.ui.choices("subs2", &rows, Some(active));
+        self.ui.enable("subs2", !choices.is_empty());
+    }
+
+    pub(super) fn second_select(&mut self, i: usize) -> Result<(), String> {
+        if i == 0 {
+            return self.player.set("secondary-sid", "no");
+        }
+        if let Some((id, _)) = self.second_choices().get(i - 1) {
+            self.player.set("secondary-sid", &id.to_string())?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn audio_add(&mut self, path: &Path) -> Result<(), String> {
+        if !self.loaded || !self.tracks.video {
+            return Err("Open a video before adding an audio track.".into());
+        }
+        if !media::is_local_audio(path) {
+            return Err("Choose a local audio file.".into());
+        }
+        let path = path.to_str().ok_or("Invalid audio filename.")?;
+        self.player.command(&["audio-add", path, "select"])?;
+        self.toast("Audio track added.");
+        Ok(())
+    }
+}

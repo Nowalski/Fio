@@ -6,6 +6,7 @@ use std::{
 };
 
 pub use crate::media::file_name_is_media as is_media;
+pub use crate::media::safe_resume;
 pub use crate::review_notes::{Note, export_notes, stamp};
 pub fn is_sub(path: &Path) -> bool {
     crate::media::extension(path, crate::media::CAPTIONS)
@@ -171,10 +172,6 @@ pub fn seek_time(x: i32, left: i32, width: i32, duration: f64) -> f64 {
     } else {
         f64::from((x - left).clamp(0, width)) / f64::from(width) * duration
     }
-}
-pub fn safe_resume(at: f64, duration: f64) -> Option<f64> {
-    (at.is_finite() && duration.is_finite() && duration >= 30. && at >= 5. && at < duration - 5.)
-        .then_some(at)
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Recent {
