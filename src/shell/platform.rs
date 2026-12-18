@@ -500,9 +500,11 @@ impl App {
             VK_HOME => self.action(GO_START),
             VK_F11 => self.action(FULL),
             VK_OEM_4 | VK_OEM_6 => {
-                if let Some(v) = crate::hold::step(self.state.speed, k == VK_OEM_6) {
-                    self.set("speed", &v.to_string());
-                }
+                // At either end, still say where speed is.
+                let v =
+                    crate::hold::step(self.state.speed, k == VK_OEM_6).unwrap_or(self.state.speed);
+                self.set("speed", &v.to_string());
+                self.notify(format!("Speed {}", crate::hold::speed_label(v)));
             }
             VK_OEM_MINUS | VK_SUBTRACT if shift && self.compare.is_some() => self.pair_frame(-1.),
             VK_OEM_PLUS | VK_ADD if shift && self.compare.is_some() => self.pair_frame(1.),

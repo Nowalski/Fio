@@ -5,6 +5,7 @@
 - Linux: dropping a subtitle file on a playing video adds it, as on Windows, instead of trying to replace the queue. An added subtitle is shown even after H hid subtitles.
 - Linux: files dragged from a network share in the file manager (smb://, sftp:// and other GVFS mounts) now open through their mounted path instead of being ignored.
 - Linux: the Windows shortcuts [ and ] (speed down and up), Page Up and Page Down (previous and next file) and / (shortcut help) now work too.
+- Linux: Shift+Left/Right seek 30 seconds, as on Windows (Page Up/Down change file). On both systems [ and ] show the new speed, also at the 0.25× and 4× ends.
 - Linux: playback speed now carries over to the next file instead of snapping back to 1×, and the speed menu offers the same 0.25× to 4× steps as Windows.
 - Linux: volume and caption size are remembered between launches, as on Windows (not in Private mode).
 - Linux: a second subtitle track and subtitles hidden with H no longer carry over to the next file, where the same track number could be a different language. Windows already reset both.

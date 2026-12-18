@@ -1423,22 +1423,23 @@ impl Desktop {
                 "captions" if self.loaded => self.ui.pop(op),
                 "shift_left" | "shift_right" => {
                     let left = op == "shift_left";
-                    // Frame Lab is Linux-only; elsewhere Shift+arrow changes file.
+                    // Shift+arrow moves the Frame Lab wipe, otherwise seeks
+                    // 30 s, as on Windows. Page Up/Down change file.
                     #[cfg(target_os = "linux")]
                     let moved = self.lab_step_divider(if left { -0.02 } else { 0.02 });
                     #[cfg(not(target_os = "linux"))]
                     let moved = false;
                     if !moved {
-                        self.handle(Action::Click(if left { "prev" } else { "next" }))?;
+                        self.seek(self.position + if left { -30. } else { 30. })?;
                     }
                 }
                 "speed_down" | "speed_up" if self.loaded && !self.live => {
                     let now = self.player.number("speed").unwrap_or(1.);
-                    if let Some(v) = crate::hold::step(now, op == "speed_up") {
-                        self.player.set("speed", &v.to_string())?;
-                        self.ui.choose("speed", crate::hold::nearest(v));
-                        self.toast(&format!("Speed {}", crate::hold::speed_label(v)));
-                    }
+                    // At either end, still say where speed is.
+                    let v = crate::hold::step(now, op == "speed_up").unwrap_or(now);
+                    self.player.set("speed", &v.to_string())?;
+                    self.ui.choose("speed", crate::hold::nearest(v));
+                    self.toast(&format!("Speed {}", crate::hold::speed_label(v)));
                 }
                 "prev" if self.current.is_some_and(|i| i > 0) => {
                     self.open_index(self.current.unwrap_or(1) - 1, false)?
