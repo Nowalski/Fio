@@ -418,6 +418,7 @@ impl Surface {
         Ok(Self(Context::new(p, cpu, false)?))
     }
     /// A second, software-only surface (Frame Lab's B) in its own area.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn software(p: &Player, area: Ptr) -> Result<Self, String> {
         p.set("hwdec", "no")?;
         Ok(Self(Context::new(p, area, false)?))
@@ -451,10 +452,12 @@ impl Surface {
             g_timeout_add(ms, due, null_mut());
         }
     }
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn set_clip(&mut self, from: Option<f64>) {
         self.0.clip_from = from;
     }
     /// Returns true when the state changed and the area needs a redraw.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn set_dark(&mut self, dark: bool) -> bool {
         std::mem::replace(&mut self.0.dark, dark) != dark
     }

@@ -848,6 +848,7 @@ impl Desktop {
         } else {
             None
         };
+        #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
         let mut skip_label = "Skip intro".to_string();
         #[cfg(target_os = "linux")]
         if self.can_seek() {
@@ -1164,7 +1165,12 @@ impl Desktop {
                 "captions" if self.loaded => self.ui.pop(op),
                 "shift_left" | "shift_right" => {
                     let left = op == "shift_left";
-                    if !self.lab_step_divider(if left { -0.02 } else { 0.02 }) {
+                    // Frame Lab is Linux-only; elsewhere Shift+arrow changes file.
+                    #[cfg(target_os = "linux")]
+                    let moved = self.lab_step_divider(if left { -0.02 } else { 0.02 });
+                    #[cfg(not(target_os = "linux"))]
+                    let moved = false;
+                    if !moved {
                         self.handle(Action::Click(if left { "prev" } else { "next" }))?;
                     }
                 }
