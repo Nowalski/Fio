@@ -151,21 +151,26 @@ jobs:
           exit $LASTEXITCODE
       - name: Build the release ZIP, MSI and corresponding source
         shell: pwsh
+        env:
+          FIO_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Checkout is not the dispatched commit.' }
           $runtime = Join-Path $env:RUNNER_TEMP 'runtime-win64'
           .\tools\build-windows-release.ps1 -RuntimeRoot $runtime -OutputRoot dist
-          .\tools\assemble-corresponding-source.ps1 -RuntimeRoot $runtime -Version '${{ needs.prepare.outputs.version }}' -OutputRoot dist
+          .\tools\assemble-corresponding-source.ps1 -RuntimeRoot $runtime -Version $env:FIO_VERSION -OutputRoot dist
       - id: nightly
         name: Build the Nightly ZIP and MSI
         shell: pwsh
+        env:
+          FIO_VERSION: ${{ needs.prepare.outputs.version }}
+          FIO_NIGHTLY: ${{ needs.prepare.outputs.nightly }}
         run: |
           $ErrorActionPreference = 'Stop'
           $runtime = Join-Path $env:RUNNER_TEMP 'runtime-win64'
-          $n = '${{ needs.prepare.outputs.nightly }}'
+          $n = $env:FIO_NIGHTLY
           .\tools\build-windows-release.ps1 -RuntimeRoot $runtime -OutputRoot dist-nightly -Nightly ([int]$n)
-          $msi = Get-Item -LiteralPath "dist-nightly\Fio-${{ needs.prepare.outputs.version }}-nightly.$n-Setup-x64.msi"
+          $msi = Get-Item -LiteralPath "dist-nightly\Fio-$($env:FIO_VERSION)-nightly.$n-Setup-x64.msi"
           "sha256=$((Get-FileHash -LiteralPath $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           "bytes=$($msi.Length)" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
