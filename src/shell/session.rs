@@ -193,7 +193,22 @@ impl App {
         }
         self.footer();
     }
+    /// Save where this file is and the preferences now, without closing.
+    /// Runs every minute of playback and when Windows ends the session, so
+    /// a crash, power cut or shutdown still resumes near the right place.
+    pub(super) fn checkpoint(&mut self) {
+        self.remember();
+        if !self.private {
+            if self.ready {
+                self.settings.volume = self.state.volume.clamp(0., 100.);
+            }
+            let _ = self.settings.write();
+        }
+    }
     pub(super) fn remember(&mut self) {
+        // Every save, including the one before switching files, restarts the
+        // minute; a new file's start (before its resume seek) is never saved.
+        self.checkpoint_at = Instant::now();
         if let Some(path) = self.queue.playing() {
             if self.loaded && !self.skip_current_history {
                 self.settings.remember_loaded(
@@ -626,6 +641,12 @@ impl App {
         {
             self.move_queue(1);
             return;
+        }
+        if self.loaded
+            && !self.state.paused
+            && self.checkpoint_at.elapsed() >= std::time::Duration::from_secs(60)
+        {
+            self.checkpoint();
         }
         self.update_scene_cue();
         self.maybe_find_intro();

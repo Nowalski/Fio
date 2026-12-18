@@ -310,6 +310,8 @@ struct App {
     engine: Engine,
     state: State,
     a_seen: Instant,
+    /// When resume and preferences were last saved during playback.
+    checkpoint_at: Instant,
     info: Info,
     ready: bool,
     loaded: bool,

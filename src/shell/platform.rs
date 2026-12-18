@@ -235,6 +235,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         engine,
         state,
         a_seen: Instant::now(),
+        checkpoint_at: Instant::now(),
         info: Info::default(),
         ready: false,
         loaded: false,
@@ -787,6 +788,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
         }
         WM_ACTIVATEAPP if w == 0 => {
             mutate(|a| {
+                // D released in another app never reaches this thread's key
+                // state, so leaving Fio ends hold-for-2x.
+                a.hold_end();
                 a.preview_cancel(false);
                 if !popup::tracking() {
                     a.hud_hide();
@@ -1239,6 +1243,13 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                     a.repaint_tool();
                 });
             }
+            return 0;
+        }
+        // Windows can end the process right after this message (shut down,
+        // restart, sign out) without WM_CLOSE: keep the resume time and
+        // preferences first.
+        WM_ENDSESSION if w != 0 => {
+            mutate(App::checkpoint);
             return 0;
         }
         WM_CLOSE => {

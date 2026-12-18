@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Windows: shutting down, restarting or signing out with Fio open now keeps the resume time and preferences (Windows can end the app without closing it). While playing, they are also saved every minute, so a crash or power cut resumes near the right place.
+- Windows: switching to another app while holding D no longer leaves playback stuck at 2×.
 - Linux: the resume time is also saved every 30 seconds while playing, so a crash, a killed session or a power cut continues near where you were, not where the file was opened.
 - Linux: messages on the start screen and the audio card are visible again. A file that couldn't play, skipped queue entries or an update check started there used to show nothing.
 - Linux: opening a folder sorts it like Windows: numbers in natural order ("Episode 2" before "Episode 10") and pictures after videos.
