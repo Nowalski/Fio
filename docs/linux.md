@@ -74,7 +74,7 @@ versions or CPUs is implied.
   are off in private playback.
 - The playback menu includes aspect, rotation, speed and save-frame controls.
   **[** and **]** step the speed; **Page Up** and **Page Down** change file.
-  **G** jumps to a typed time; **Ctrl+Shift+O** opens a folder, **Ctrl+L**
+  **G** jumps to a typed time and a click on the clock shows the time left; **Ctrl+Shift+O** opens a folder, **Ctrl+L**
   adds files to the queue and **Ctrl+S** saves the current frame.
   **F1** or **/** shows shortcut help; **Ctrl+Q** closes Fio.
 - **Ctrl+F** (or **Search subtitle lines** under **S**) searches the lines of a

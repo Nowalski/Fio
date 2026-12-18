@@ -506,13 +506,21 @@
                 <property name="visible">True</property>
                 <property name="spacing">6</property>
                 <child>
-                  <object class="GtkLabel" id="position">
+                  <object class="GtkEventBox" id="position_box">
                     <property name="visible">True</property>
-                    <property name="label">00:00</property>
-                    <property name="xalign">0</property>
-                    <style>
-                      <class name="time"/>
-                    </style>
+                    <property name="visible-window">False</property>
+                    <property name="tooltip-text">Click to switch between time played and time left</property>
+                    <child>
+                      <object class="GtkLabel" id="position">
+                        <property name="visible">True</property>
+                        <property name="label">00:00</property>
+                        <property name="xalign">1</property>
+                        <property name="width-chars">6</property>
+                        <style>
+                          <class name="time"/>
+                        </style>
+                      </object>
+                    </child>
                   </object>
                 </child>
                 <child>

@@ -262,6 +262,10 @@ unsafe extern "C" fn queue_changed(_: Ptr, _: Ptr) {
         emit(Action::Click("queue_filter"));
     }
 }
+unsafe extern "C" fn position_click(_: Ptr, _: Ptr, _: Ptr) -> i32 {
+    emit(Action::Click("time_mode"));
+    1
+}
 unsafe extern "C" fn goto_activate(_: Ptr, _: Ptr) {
     emit(Action::Click("goto_go"));
 }
@@ -744,6 +748,12 @@ impl Ui {
                 ui.w("goto_text"),
                 c"activate",
                 goto_activate as *const (),
+                0,
+            );
+            signal(
+                ui.w("position_box"),
+                c"button-press-event",
+                position_click as *const (),
                 0,
             );
             signal(
