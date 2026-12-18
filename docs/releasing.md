@@ -49,7 +49,16 @@ works for an MSI built elsewhere; then nothing is uploaded.
 
 ## 4. After publishing
 
+Publishing also runs **Deploy homepage**: it points the download links in
+`site/index.html` at the new release, checks that each link downloads without
+signing in, and pushes `site/` to the `gh-pages` branch that GitHub Pages
+serves. Nothing on Main changes, so update the links in `README.md` (and
+`site/index.html`, to match) in the next pull request, and raise the version
+for the next nightlies.
+
 Check the public downloads against the checksums and try **Check for updates**
-from the previous version. Change the download links in `README.md` and
-`site/index.html`, deploy `site/` to GitHub Pages, and raise the version for
-the next nightlies.
+from the previous version.
+
+For a site-only change, run **Deploy homepage** by hand from Main. Leave the
+version empty to deploy `site/` exactly as it is, or give a stable version to
+point the downloads at it.
