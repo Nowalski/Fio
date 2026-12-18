@@ -6,6 +6,7 @@ use std::{
 };
 
 pub use crate::media::file_name_is_media as is_media;
+pub use crate::review_notes::{Note, export_notes, stamp};
 pub fn is_sub(path: &Path) -> bool {
     crate::media::extension(path, crate::media::CAPTIONS)
 }
@@ -142,24 +143,6 @@ pub fn scan(
     }
     (queue, failed, reason)
 }
-pub fn stamp(seconds: f64, millis: bool) -> String {
-    let ticks = (seconds.max(0.) * 1000.).round() as u64;
-    let (ms, s, m, h) = (
-        ticks % 1000,
-        ticks / 1000 % 60,
-        ticks / 60000 % 60,
-        ticks / 3600000,
-    );
-    let mut text = if h != 0 {
-        format!("{h}:{m:02}:{s:02}")
-    } else {
-        format!("{m:02}:{s:02}")
-    };
-    if millis {
-        text.push_str(&format!(".{ms:03}"));
-    }
-    text
-}
 pub fn parse_time(text: &str) -> Option<f64> {
     let p: Vec<_> = text.trim().split(':').collect();
     if p.is_empty() || p.len() > 3 {
@@ -192,11 +175,6 @@ pub fn seek_time(x: i32, left: i32, width: i32, duration: f64) -> f64 {
 pub fn safe_resume(at: f64, duration: f64) -> Option<f64> {
     (at.is_finite() && duration.is_finite() && duration >= 30. && at >= 5. && at < duration - 5.)
         .then_some(at)
-}
-#[derive(Clone, Default, Serialize, Deserialize, Debug)]
-pub struct Note {
-    pub at: f64,
-    pub text: String,
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Recent {
@@ -605,20 +583,6 @@ impl Settings {
         }
     }
 }
-pub fn export_notes(notes: &[Note]) -> String {
-    let mut sorted = notes.to_vec();
-    sorted.sort_by(|a, b| a.at.total_cmp(&b.at));
-    let mut output = String::from("# Fio review notes\n\n");
-    for n in sorted {
-        output.push_str(&format!(
-            "- {}  {}\n",
-            stamp(n.at, true),
-            n.text.replace(['\n', '\r'], " ")
-        ));
-    }
-    output
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

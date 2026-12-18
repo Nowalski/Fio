@@ -13,6 +13,8 @@ mod intro;
 #[cfg(target_os = "linux")]
 mod lab;
 mod model;
+#[cfg(target_os = "linux")]
+mod notes;
 mod render;
 #[cfg(target_os = "linux")]
 mod scenes;
@@ -90,6 +92,8 @@ struct Desktop {
     whisper: crate::autosub::Tools,
     #[cfg(target_os = "linux")]
     autosub: autosub::Autosub,
+    #[cfg(target_os = "linux")]
+    notes: notes::Notes,
     /// Speed to restore when the hold-for-2x key is released.
     #[cfg(target_os = "linux")]
     hold: Option<f64>,
@@ -234,6 +238,8 @@ pub fn run() -> Result<(), String> {
         whisper: model::whisper_tools(private),
         #[cfg(target_os = "linux")]
         autosub: Default::default(),
+        #[cfg(target_os = "linux")]
+        notes: Default::default(),
         #[cfg(target_os = "linux")]
         hold: None,
         #[cfg(target_os = "linux")]
@@ -1023,6 +1029,8 @@ impl Desktop {
             #[cfg(target_os = "linux")]
             "whisper_cli" | "whisper_model" => self.autosub_chose(op, path)?,
             #[cfg(target_os = "linux")]
+            "export_notes" => self.notes_export(path)?,
+            #[cfg(target_os = "linux")]
             "scene_export" => self.scenes_export(path)?,
             "add_sub" => {
                 if !media::is_local_caption(path) {
@@ -1135,7 +1143,7 @@ impl Desktop {
                 "full" => self.fullscreen(),
                 "start_open" => self.ui.file_dialog("open"),
                 "open" | "folder" | "append" | "save" | "screenshot" | "add_sub" | "compare"
-                | "scene_import" | "scene_export" => self.ui.file_dialog(op),
+                | "scene_import" | "scene_export" | "export_notes" => self.ui.file_dialog(op),
                 "start_stream" | "stream" => {
                     self.ui.show("stream_error", false);
                     self.ui.pop("stream");
@@ -1161,7 +1169,11 @@ impl Desktop {
                     self.ui.pop(op);
                 }
                 "queue" | "help" => self.ui.pop(op),
-                "marks" if self.can_seek() => self.ui.pop(op),
+                "marks" if self.can_seek() => {
+                    #[cfg(target_os = "linux")]
+                    self.notes_ui();
+                    self.ui.pop(op);
+                }
                 "captions" if self.loaded => self.ui.pop(op),
                 "shift_left" | "shift_right" => {
                     let left = op == "shift_left";
@@ -1255,6 +1267,17 @@ impl Desktop {
                 "dialogue" => self.dialogue_toggle()?,
                 #[cfg(target_os = "linux")]
                 "autosub" => self.autosub_click()?,
+                #[cfg(target_os = "linux")]
+                "add_note" => self.note_add()?,
+                #[cfg(target_os = "linux")]
+                "jump_note" => self.note_go()?,
+                #[cfg(target_os = "linux")]
+                "del_note" => self.note_remove(),
+                #[cfg(target_os = "linux")]
+                "lab_note" if self.loaded => {
+                    self.notes_ui();
+                    self.ui.pop_note();
+                }
                 // Key repeat sends more presses; only the first one counts.
                 #[cfg(target_os = "linux")]
                 "hold_start"
