@@ -175,3 +175,13 @@ jobs:
           gh release upload "$tag" "$msi.sigstore.json" "Fio-$FIO_VERSION-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
           echo "Published $tag: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
+
+  homepage:
+    # Points the homepage downloads at the new release and deploys site/.
+    needs: [publish]
+    if: needs.publish.result == 'success'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/deploy-site.yml
+    with:
+      version: ${{ inputs.version }}
