@@ -99,6 +99,8 @@ struct Desktop {
     /// Picture zoom steps (0 = fit), pan, and the pan when a drag began.
     zoom: f64,
     pan: (f64, f64),
+    /// The clock shows time left instead of time played.
+    remaining: bool,
     pan_from: (f64, f64),
     /// Last volume and caption size written to disk.
     levels: model::Levels,
@@ -275,6 +277,7 @@ pub fn run() -> Result<(), String> {
         levels,
         zoom: 0.,
         pan: (0., 0.),
+        remaining: false,
         pan_from: (0., 0.),
         subpos: 100.,
         caption_color: model::caption_color(private),
@@ -516,6 +519,16 @@ impl Desktop {
         self.ui.icon("play", "media-playback-start", 21);
         self.availability();
         self.queue_ui();
+    }
+    /// Time played, or time left after a click on the clock, as the
+    /// Windows fullscreen clock offers.
+    fn position_label(&self) {
+        let text = if self.remaining && self.duration > 0. && !self.live {
+            format!("-{}", clock((self.duration - self.position).max(0.)))
+        } else {
+            clock(self.position)
+        };
+        self.ui.label("position", &text);
     }
     /// Ctrl+wheel zoom around the pointer, as on Windows. Frame Lab and
     /// audio-only files keep the fitted picture.
@@ -1053,7 +1066,7 @@ impl Desktop {
             self.update_marks();
         }
         self.position = new_position;
-        self.ui.label("position", &clock(self.position));
+        self.position_label();
         if self.can_seek() {
             #[cfg(target_os = "linux")]
             let (lo, hi) = self.time_view.limits(self.duration);
@@ -1453,6 +1466,10 @@ impl Desktop {
                 "open" | "folder" | "append" | "save" | "screenshot" | "add_sub" | "compare"
                 | "scene_import" | "scene_export" | "export_notes" | "add_audio" => {
                     self.ui.file_dialog(op)
+                }
+                "time_mode" => {
+                    self.remaining = !self.remaining;
+                    self.position_label();
                 }
                 // G: type a time to jump to, as on Windows.
                 "goto" if self.can_seek() => {

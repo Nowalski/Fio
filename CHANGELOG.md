@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Linux: click the clock to switch between time played and time left, like the Windows fullscreen clock. The clock keeps its width so the seek bar does not jump.
 - Linux: G opens a Go to time box (h:mm:ss, m:ss or seconds), and Ctrl+Shift+O (folder), Ctrl+L (add to queue), Ctrl+S (save frame), Ctrl+B (bookmark) and Ctrl+K (bookmarks) work as on Windows.
 
 ## 0.1.12
