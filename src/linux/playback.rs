@@ -21,7 +21,7 @@ struct Saved {
 }
 
 impl Desktop {
-    fn local(&self) -> Option<&Path> {
+    pub(super) fn local(&self) -> Option<&Path> {
         match &self.source {
             Some(Source::File(p)) => Some(p),
             _ => None,

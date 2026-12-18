@@ -329,7 +329,7 @@ impl Player {
     }
     /// Independent, audio-free, headless decoder for explicit timeline
     /// previews. Never shares a playback context, output device, or config.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub fn new_preview(api: Arc<Api>) -> Result<Self, String> {
         Self::new_headless(
             api,
@@ -340,7 +340,7 @@ impl Player {
     pub fn new_pq_probe(api: Arc<Api>) -> Result<Self, String> {
         Self::new_headless(api, crate::source_pq::FILTER)
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     fn new_headless(api: Arc<Api>, filter: &str) -> Result<Self, String> {
         let raw = unsafe { (api.mpv_create)() };
         if raw.is_null() {
@@ -375,7 +375,7 @@ impl Player {
         this.api.check(unsafe { (this.api.mpv_initialize)(raw) })?;
         Ok(this)
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub fn open_preview(&self, path: &Path, at: f64) -> Result<i64, String> {
         if !crate::media::path_in_scope(path) || !at.is_finite() || at < 0. {
             return Err("Invalid preview request.".into());
@@ -415,7 +415,7 @@ impl Player {
         let data = node.item("data")?.preview_bytes(stride.checked_mul(h)?)?;
         bounds.picture_rows_into(data, stride, out)
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub fn preview_picture(&self) -> Result<(i32, i32, Vec<u8>), String> {
         let mut result: Node = unsafe { std::mem::zeroed() };
         self.command_inner(&["screenshot-raw", "video", "bgr0"], Some(&mut result))?;
