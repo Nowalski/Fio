@@ -187,6 +187,7 @@ jobs:
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/repo,readonly" \
             --mount "type=bind,src=$RUNNER_TEMP/deb,dst=/out" \
             fio-release-debian13:local bash -euo pipefail -c "
+              mkdir -p /work
               git config --global --add safe.directory '*'
               git clone --quiet /repo /work/src && cd /work/src && git checkout --quiet $GITHUB_SHA
               python3 -B tools/build-linux-release.py --stable
