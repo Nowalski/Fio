@@ -64,6 +64,9 @@ struct Desktop {
     mark_file: Option<PathBuf>,
     marks: Vec<u64>,
     intro: Option<f64>,
+    /// The skip button opens the next file: end credits are playing.
+    #[cfg(target_os = "linux")]
+    next_up: bool,
     render_error: bool,
     repeat: bool,
     fullscreen: bool,
@@ -202,6 +205,8 @@ pub fn run() -> Result<(), String> {
         mark_file: None,
         marks: vec![],
         intro: None,
+        #[cfg(target_os = "linux")]
+        next_up: false,
         render_error: false,
         repeat: false,
         fullscreen: false,
@@ -846,13 +851,25 @@ impl Desktop {
                     Err(why) => self.toast(&why),
                 }
             }
+            self.next_up = false;
+            if self.intro.is_none()
+                && let Some((label, to)) = self.credits_cue()
+            {
+                skip_label = label;
+                self.intro = to;
+                self.next_up = to.is_none();
+            }
         }
         #[cfg(target_os = "linux")]
         self.intro_ui();
-        if self.intro.is_some() {
+        #[cfg(target_os = "linux")]
+        let shown = self.intro.is_some() || self.next_up;
+        #[cfg(not(target_os = "linux"))]
+        let shown = self.intro.is_some();
+        if shown {
             self.ui.button_label("skip", &skip_label);
         }
-        self.ui.show("skip", self.intro.is_some());
+        self.ui.show("skip", shown);
         self.cue_follow();
         let eof = self.player.flag("eof-reached") && !self.player.flag("seeking");
         // An end-of-file sleep timer consumes this end: stay on this file.
@@ -1179,6 +1196,12 @@ impl Desktop {
                 "home" => self.seek(0.)?,
                 "frame_back" if self.can_seek() => self.player.command(&["frame-back-step"])?,
                 "frame_forward" if self.can_seek() => self.player.command(&["frame-step"])?,
+                #[cfg(target_os = "linux")]
+                "skip" if self.next_up => {
+                    self.next_up = false;
+                    self.ui.show("skip", false);
+                    self.open_index(self.current.map_or(0, |i| i + 1), false)?;
+                }
                 "skip" => {
                     if let Some(end) = self.intro {
                         self.seek(end)?;
