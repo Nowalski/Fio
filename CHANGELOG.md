@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.14
+
 - macOS: the Apple Silicon download is now a self-contained app (`Fio-VERSION-macOS-arm64.zip`) that needs no Homebrew. It bundles GTK, mpv and FFmpeg, whose sources are attached as `Fio-VERSION-macOS-arm64-Runtime-Source.zip`. It is still not notarized: Control-click and choose Open the first time.
 ## 0.1.13
 
