@@ -264,6 +264,8 @@ pub fn parse_time(text: &str) -> Option<f64> {
     secs.is_finite().then_some(secs)
 }
 /// A short hint for why libmpv could not play a file (`mpv_end_file.error`).
+/// These are mpv 0.42 client.h error families. They are not granular enough
+/// to diagnose corruption or an exact codec without independent evidence.
 pub fn file_failure_hint(error: i32) -> &'static str {
     match error {
         -14 => "Audio output unavailable. Check the device and reopen the file.",

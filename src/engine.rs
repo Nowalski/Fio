@@ -1235,6 +1235,3 @@ mod decode_cost_tests {
         assert!(!changes_info(u64::MAX));
     }
 }
-
-// mpv 0.42 client.h error families. They are not granular enough to
-// diagnose corruption or an exact codec without independent evidence.
