@@ -263,6 +263,18 @@ pub fn parse_time(text: &str) -> Option<f64> {
     }
     secs.is_finite().then_some(secs)
 }
+/// A short hint for why libmpv could not play a file (`mpv_end_file.error`).
+pub fn file_failure_hint(error: i32) -> &'static str {
+    match error {
+        -14 => "Audio output unavailable. Check the device and reopen the file.",
+        -15 => "Video output unavailable. Reopen the file or try software decoding.",
+        -16 => "No playable tracks found. Try another copy or format.",
+        -17 => "Format unrecognized. Check that the file downloaded completely.",
+        -18 => "Playback is unsupported. Try a copy in another format.",
+        _ => "File could not be read. Check access or try a complete copy.",
+    }
+}
+
 #[cfg(test)]
 #[test]
 fn queue_export_shares_its_import_limits() {
@@ -601,5 +613,18 @@ fn professional_media_names_and_distinct_image_signatures() {
         b"qoif\0\0\0\0\0\0\0\x10\x03\x00",
     ] {
         assert!(!signature(candidate));
+    }
+}
+
+#[cfg(test)]
+mod file_failure_tests {
+    use super::file_failure_hint;
+    #[test]
+    fn playback_hints_distinguish_known_errors_without_polish_guesses() {
+        assert!(file_failure_hint(-17).contains("downloaded completely"));
+        assert!(file_failure_hint(-16).contains("No playable tracks"));
+        assert!(file_failure_hint(-14).contains("Check the device"));
+        assert!(file_failure_hint(-18).contains("another format"));
+        assert!(!file_failure_hint(-13).contains("codec"));
     }
 }

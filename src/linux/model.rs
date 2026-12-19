@@ -22,6 +22,18 @@ pub fn label(s: &str) -> String {
         .take(100)
         .collect()
 }
+/// How long a toast stays: 3 s, plus 1 s for every 30 characters past 50,
+/// up to 6 s.
+pub fn toast_time(message: &str) -> std::time::Duration {
+    let extra = message
+        .chars()
+        .count()
+        .saturating_sub(50)
+        .div_ceil(30)
+        .min(3);
+    std::time::Duration::from_secs(3 + extra as u64)
+}
+
 pub fn file_title(p: &Path) -> String {
     label(&p.file_name().unwrap_or_default().to_string_lossy())
 }
@@ -545,6 +557,16 @@ pub fn shuffle_after<T>(items: &mut [T], keep: Option<usize>, mut seed: u64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn long_toasts_stay_longer_up_to_six_seconds() {
+        use std::time::Duration;
+        assert_eq!(super::toast_time("Speed 2×"), Duration::from_secs(3));
+        assert_eq!(super::toast_time(&"x".repeat(50)), Duration::from_secs(3));
+        assert_eq!(super::toast_time(&"x".repeat(51)), Duration::from_secs(4));
+        assert_eq!(super::toast_time(&"x".repeat(110)), Duration::from_secs(5));
+        assert_eq!(super::toast_time(&"x".repeat(500)), Duration::from_secs(6));
+    }
+
     #[test]
     fn folders_open_in_natural_order_with_pictures_last() {
         let dir = std::env::temp_dir().join(format!("fio-order-{}", std::process::id()));
