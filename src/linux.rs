@@ -658,9 +658,14 @@ impl Desktop {
         if scan.files.is_empty() {
             return Err("No playable local media in this selection.".into());
         }
-        if scan.append && self.source.is_some() {
+        // Also after a file failed to play (no source): keep the queue.
+        if scan.append && !self.queue.is_empty() {
+            let first_new = self.queue.len();
             self.queue.extend(scan.files);
             self.queue.truncate(20_000);
+            if self.source.is_none() && first_new < self.queue.len() {
+                return self.open_index(first_new, pause);
+            }
             self.queue_ui();
             self.availability();
             self.toast("Added to queue.");
@@ -700,6 +705,9 @@ impl Desktop {
         #[cfg(target_os = "linux")]
         {
             self.next_up = false;
+            // A swap waiting for its file must not land on a different one;
+            // `lab_swap` sets it again after this.
+            self.lab_pending = None;
         }
         self.cues_forget();
         self.pending = None;
@@ -947,12 +955,13 @@ impl Desktop {
         let (lo, hi) = self.time_view.limits(self.duration);
         #[cfg(not(target_os = "linux"))]
         let (lo, hi) = (0., f64::INFINITY);
+        // Bookmarks first: the bar draws at most 100 ticks, and a file with
+        // 100+ chapters must not hide them.
         self.ui.marks(
-            self.tracks
-                .chapters
+            self.marks
                 .iter()
-                .map(|n| n.0)
-                .chain(self.marks.iter().map(|v| *v as f64 / 1000.))
+                .map(|v| *v as f64 / 1000.)
+                .chain(self.tracks.chapters.iter().map(|n| n.0))
                 .filter(|t| (lo..=hi).contains(t)),
         );
     }
@@ -1059,7 +1068,6 @@ impl Desktop {
         self.tone.sync(&self.player, !self.surface.gl());
         #[cfg(target_os = "linux")]
         {
-            self.resume_restore();
             self.resume_tick();
             self.preview_poll();
             self.look_sync();
@@ -1118,6 +1126,10 @@ impl Desktop {
         }
         self.position = new_position;
         self.position_label();
+        // Right after the duration is known, so the file doesn't play a
+        // moment from the start before jumping to the saved time.
+        #[cfg(target_os = "linux")]
+        self.resume_restore();
         if self.can_seek() {
             #[cfg(target_os = "linux")]
             let (lo, hi) = self.time_view.limits(self.duration);

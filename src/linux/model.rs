@@ -156,7 +156,10 @@ pub fn info(p: &Player) -> Info {
                 } else {
                     description
                 },
-                selected: flag("selected"),
+                // mpv marks the second subtitle (secondary-sid) as selected
+                // too; only main-selection 0 is the main track.
+                selected: flag("selected")
+                    && row.item("main-selection").and_then(|n| n.integer()) != Some(1),
                 text: kind == "sub" && crate::subtitle_cues::is_text_codec(text("codec")),
                 external: (kind == "sub" && flag("external"))
                     .then(|| text("external-filename"))

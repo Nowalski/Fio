@@ -505,6 +505,7 @@ impl App {
                 // At either end, still say where speed is.
                 let v =
                     crate::hold::step(self.state.speed, k == VK_OEM_6).unwrap_or(self.state.speed);
+                self.hold_speed = None;
                 self.set("speed", &v.to_string());
                 self.notify(format!("Speed {}", crate::hold::speed_label(v)));
             }
@@ -748,8 +749,10 @@ unsafe fn pick(hwnd: HWND, id: usize) {
     mutate(|app| match result {
         Ok(files) if files.is_empty() => {}
         Ok(_)
-            if matches!(id, ADD_CAPTION | ADD_AUDIO | COMPARE | SCENE_IMPORT)
-                && generation != app.source_generation =>
+            if matches!(
+                id,
+                ADD_CAPTION | ADD_AUDIO | COMPARE | SCENE_IMPORT | AUTOSUB_CLI | AUTOSUB_MODEL
+            ) && generation != app.source_generation =>
         {
             app.notify("The playing file changed. Choose again for the current file.");
         }
@@ -871,11 +874,17 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             return 0;
         }
         intro_scan::READY => {
-            mutate(App::intro_ready);
+            // App may be borrowed by a nested message loop; try again.
+            if mutate(App::intro_ready).is_none() {
+                PostMessageW(hwnd, intro_scan::READY, w, l);
+            }
             return 0;
         }
         autosub_ui::READY => {
-            mutate(App::autosub_ready);
+            // App may be borrowed by a nested message loop; try again.
+            if mutate(App::autosub_ready).is_none() {
+                PostMessageW(hwnd, autosub_ui::READY, w, l);
+            }
             return 0;
         }
         cue_search::READY => {
@@ -885,7 +894,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             return 0;
         }
         pq_ui::READY => {
-            mutate(App::hdr_ready);
+            // App may be borrowed by a nested message loop; try again.
+            if mutate(App::hdr_ready).is_none() {
+                PostMessageW(hwnd, pq_ui::READY, w, l);
+            }
             return 0;
         }
         MODE_SYNC => {
@@ -896,7 +908,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             return 0;
         }
         UPDATE_DONE => {
-            mutate(|a| {
+            let done = mutate(|a| {
                 let Some(result) = a.update_task.as_ref().and_then(|job| job.try_recv().ok())
                 else {
                     if let Some(status) = &a.update_progress {
@@ -1001,6 +1013,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                     a.notify("Update status is ready in More → Updates.");
                 }
             });
+            if done.is_none() {
+                PostMessageW(hwnd, UPDATE_DONE, w, l);
+            }
             return 0;
         }
         WM_GETMINMAXINFO => {
@@ -1109,7 +1124,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             return 0;
         }
         preview::READY => {
-            mutate(App::preview_reply);
+            // App may be borrowed by a nested message loop; try again.
+            if mutate(App::preview_reply).is_none() {
+                PostMessageW(hwnd, preview::READY, w, l);
+            }
             return 0;
         }
         engine::WAKE => {
@@ -1117,7 +1135,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             return 0;
         }
         SEARCH_DONE => {
-            mutate(App::finished);
+            // App may be borrowed by a nested message loop; try again.
+            if mutate(App::finished).is_none() {
+                PostMessageW(hwnd, SEARCH_DONE, w, l);
+            }
             return 0;
         }
         PICK => {

@@ -370,7 +370,14 @@ fn decode_list(data: Vec<u8>) -> io::Result<String> {
         )
         .map_err(|_| bad());
     }
-    let s = String::from_utf8(data).map_err(|_| bad())?;
+    // Older tools (Winamp, foobar2000's .m3u) write the ANSI code page; read
+    // those as Windows-1252. A name that decodes wrongly fails `is_file` later.
+    let s = String::from_utf8(data).unwrap_or_else(|e| {
+        e.into_bytes()
+            .iter()
+            .map(|&b| crate::subtitle_cues::windows_1252(b))
+            .collect()
+    });
     Ok(s.strip_prefix('\u{feff}').unwrap_or(&s).to_owned())
 }
 pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize)> {
@@ -425,11 +432,29 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
             .strip_prefix('"')
             .and_then(|s| s.strip_suffix('"'))
             .unwrap_or(entry);
-        let file = Path::new(entry);
+        // VLC writes file:// URLs, on Linux and Windows alike.
+        let from_url = (entry.len() > 5 && entry[..5].eq_ignore_ascii_case("file:")).then(|| {
+            url::Url::parse(entry)
+                .ok()
+                .filter(|u| u.host_str().is_none_or(str::is_empty))
+                .and_then(|u| u.to_file_path().ok())
+        });
+        let file = match &from_url {
+            Some(Some(p)) => p.as_path(),
+            Some(None) => {
+                bad += 1;
+                continue;
+            }
+            None => Path::new(entry),
+        };
         let p = if file.is_absolute() {
             file.to_owned()
-        } else if !entry.is_empty()
-            && !entry.contains(':')
+        } else if from_url.is_none()
+            && !entry.is_empty()
+            && !entry.contains("://")
+            // `C:name` is drive-relative on Windows; elsewhere a colon is
+            // just part of a name ("Ep 1: Pilot.mkv").
+            && (cfg!(not(windows)) || !entry.contains(':'))
             && !file.components().any(|x| {
                 matches!(
                     x,
@@ -590,6 +615,21 @@ mod tests {
             playlist(&m3u, &m3u.metadata().unwrap()).unwrap(),
             (vec![b.clone(), a.clone()], 1)
         );
+        // VLC's file:// entries, and an ANSI (Windows-1252) list.
+        let url = url::Url::from_file_path(&a).unwrap();
+        std::fs::write(&m3u, format!("#EXTM3U\n{url}\nfile://server/share/x.mkv\n")).unwrap();
+        assert_eq!(
+            playlist(&m3u, &m3u.metadata().unwrap()).unwrap(),
+            (vec![a.clone()], 1)
+        );
+        let accented = root.join("café.flac");
+        std::fs::write(&accented, b"fixture").unwrap();
+        std::fs::write(&m3u, b"caf\xe9.flac\nb.mkv\n").unwrap();
+        assert_eq!(
+            playlist(&m3u, &m3u.metadata().unwrap()).unwrap(),
+            (vec![accented.clone(), b.clone()], 0)
+        );
+        std::fs::remove_file(&accented).unwrap();
         std::fs::write(&m3u, b"#EXTM3U\n#EXT-X-VERSION:3\na.flac\n").unwrap();
         assert!(playlist(&m3u, &m3u.metadata().unwrap()).is_err());
         for p in [a, b, p, m3u] {
