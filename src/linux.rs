@@ -2,6 +2,8 @@
 //! state stay on this thread. Media discovery and image decoding are isolated.
 #[cfg(target_os = "linux")]
 mod autosub;
+#[cfg(target_os = "linux")]
+mod awake;
 mod bench;
 #[cfg(target_os = "linux")]
 mod decode;
@@ -97,6 +99,8 @@ struct Desktop {
     fullscreen: bool,
     paused: bool,
     muted: bool,
+    /// "Over 100%" was said once this session.
+    boost_warned: bool,
     volume: f64,
     /// Picture zoom steps (0 = fit), pan, and the pan when a drag began.
     zoom: f64,
@@ -135,6 +139,9 @@ struct Desktop {
     /// Speed to restore when the hold-for-2x key is released.
     #[cfg(target_os = "linux")]
     hold: Option<f64>,
+    /// Keeps the screen on while a video plays.
+    #[cfg(target_os = "linux")]
+    awake: awake::Awake,
     #[cfg(target_os = "linux")]
     scenes: scenes::Scenes,
     #[cfg(target_os = "linux")]
@@ -274,6 +281,7 @@ pub fn run() -> Result<(), String> {
         #[cfg(target_os = "linux")]
         next_up: false,
         render_error: false,
+        boost_warned: false,
         repeat: false,
         fullscreen: false,
         paused: true,
@@ -310,6 +318,8 @@ pub fn run() -> Result<(), String> {
         ab: Default::default(),
         #[cfg(target_os = "linux")]
         hold: None,
+        #[cfg(target_os = "linux")]
+        awake: awake::Awake::default(),
         #[cfg(target_os = "linux")]
         scenes: Default::default(),
         #[cfg(target_os = "linux")]
@@ -1055,6 +1065,8 @@ impl Desktop {
             self.look_sync();
             self.decode_tick();
             self.update_poll();
+            self.awake
+                .set(self.loaded && !self.paused && !self.ended && self.tracks.video);
         }
         if self.toast_until.is_some_and(|t| t < Instant::now()) {
             self.toast_until = None;
@@ -1300,6 +1312,15 @@ impl Desktop {
     }
     fn volume(&mut self, v: f64) -> Result<(), String> {
         let v = v.round().clamp(0., 150.);
+        // As on Windows: changing the volume unmutes, and going past 100%
+        // warns once.
+        if self.muted && v > 0. && v != self.volume {
+            self.player.set("mute", "no")?;
+            self.muted = false;
+        }
+        if v > 100. && !std::mem::replace(&mut self.boost_warned, true) {
+            self.toast("Over 100% can be loud or clip.");
+        }
         self.player.set("volume", &v.to_string())?;
         self.volume = v;
         self.audio_ui();

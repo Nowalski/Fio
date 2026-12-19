@@ -222,6 +222,22 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn g_file_new_for_uri(uri: *const c_char) -> Ptr;
     pub fn g_file_get_path(file: Ptr) -> *mut c_char;
+    #[cfg(target_os = "linux")]
+    pub fn g_bus_get_sync(bus: i32, cancellable: Ptr, error: *mut *mut Error) -> Ptr;
+    #[cfg(target_os = "linux")]
+    pub fn g_dbus_connection_call_sync(
+        connection: Ptr,
+        name: Str,
+        path: Str,
+        interface: Str,
+        method: Str,
+        parameters: Ptr,
+        reply_type: Ptr,
+        flags: i32,
+        timeout_ms: i32,
+        cancellable: Ptr,
+        error: *mut *mut Error,
+    ) -> Ptr;
 }
 #[link(name = "glib-2.0")]
 unsafe extern "C" {
@@ -235,6 +251,12 @@ unsafe extern "C" {
     pub fn g_main_context_wakeup(context: Ptr);
     pub fn g_timeout_add(ms: u32, callback: unsafe extern "C" fn(Ptr) -> i32, data: Ptr) -> u32;
     pub fn g_source_remove(tag: u32) -> i32;
+    #[cfg(target_os = "linux")]
+    pub fn g_variant_new(format: Str, ...) -> Ptr;
+    #[cfg(target_os = "linux")]
+    pub fn g_variant_get(value: Ptr, format: Str, ...);
+    #[cfg(target_os = "linux")]
+    pub fn g_variant_unref(value: Ptr);
 }
 #[link(name = "cairo")]
 unsafe extern "C" {

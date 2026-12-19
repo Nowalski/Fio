@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Windows: unsaved review notes and drafts are written to a recovery file (the same one **Save** in the exit prompt writes) when Windows restarts, shuts down or signs out, instead of being lost.
+- Windows: the mouse wheel changes the volume on precision touchpads and smooth-scrolling mice. Small scroll steps used to round away to nothing.
+- Windows: in-app update downloads allow time for slower connections (about 1 Mbit/s for the whole installer) instead of failing after 90 seconds, and update checks use the system proxy.
+- Windows: opening a menu no longer re-checks the playing file on disk each time for its bookmarks, which could freeze the window while a sleeping network drive woke up.
+- Linux: the screen no longer blanks or locks while a video plays. Fio asks the desktop over D-Bus and lets go when you pause or the video ends.
+- Linux: changing the volume unmutes, going past 100% warns once, and a launch never starts above 100%, as on Windows.
+- Linux: **A** opens audio and subtitles and **Ctrl+J** chapters, as on Windows; shortcut help now lists them and **R** (repeat this file). The seek and volume tracks have more contrast.
+- Windows and Linux: subtitles named like the video are also found in a `Subs`, `Subtitles` or `Sub` folder next to it.
+
 - Linux: portrait HDR phone videos (HLG or PQ with a rotation tag) are no longer squashed to landscape when Fio draws in software. The tone map now runs before the turn.
 - Linux: Detect and Apply crop works for 4K HDR files on the software path. Before, mpv ignored the crop because the tone map had already scaled the picture to 1080p, while Fio said it was applied.
 - Linux: files whose names aren't valid UTF-8 are now counted in the "skipped" message instead of vanishing from the queue without a word.

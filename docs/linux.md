@@ -57,9 +57,13 @@ versions or CPUs is implied.
 - **Space** pauses, **Left/Right** seek, **Shift+Left/Right** seek 30 seconds,
   **comma/period** step frames, **F** toggles fullscreen, **Esc** exits
   fullscreen, **Up/Down** adjust volume, **M** mutes, and holding **D** plays at 2× until you let go. The volume control
-  is per-player, starts at 75% and is remembered between launches; it can exceed 100%, which can clip.
-- **S** opens audio and subtitle selection, external captions, subtitle size and
-  position. Bitmap or authored styles may ignore these adjustments. A second
+  is per-player, starts at 75% and is remembered between launches (a launch never starts above 100%). It can exceed 100%, which can clip, and changing it unmutes.
+- While a video plays, Fio asks the desktop to keep the screen on (over D-Bus,
+  `org.freedesktop.ScreenSaver` or GNOME's session manager) and lets go when
+  you pause or it ends. Audio files don't hold the screen.
+- **S** (or **A**) opens audio and subtitle selection, external captions, subtitle size and
+  position. Subtitles named like the video are loaded on their own, also from a
+  `Subs` or `Subtitles` folder next to it. Bitmap or authored styles may ignore these adjustments. A second
   text subtitle can be shown at the top, and **H** hides or shows both.
 - **S → Generate subtitles with whisper.cpp…** makes a subtitle track with your own
   [whisper.cpp](https://github.com/ggml-org/whisper.cpp) `whisper-cli` and a
@@ -67,7 +71,7 @@ versions or CPUs is implied.
   WAV, runs the program on your computer, loads the result as **Whisper
   (local)** and deletes the temporary files. Fio ships no speech model and
   uploads nothing.
-- **C** shows chapters and bookmarks. **B** stores a bookmark for the exact
+- **C** (or **Ctrl+J**) shows chapters and bookmarks. **R** repeats the playing file. **B** stores a bookmark for the exact
   local cut. **Skip intro** appears for explicitly named opening chapters with
   a bounded end. When a chapter late in the file is named as end credits,
   **Next episode** (or **Skip credits**) appears; nothing skips by itself.

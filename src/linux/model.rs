@@ -267,7 +267,8 @@ impl Levels {
             }
         };
         Self {
-            volume: fit(self.volume, 0., 150., d.volume),
+            // Up to 150% while playing, but never start louder than 100%.
+            volume: fit(self.volume, 0., 100., d.volume),
             caption_size: fit(self.caption_size, 50., 220., d.caption_size),
         }
     }
@@ -652,7 +653,7 @@ mod tests {
         assert_eq!(
             parse(r#"{"volume":900}"#),
             Levels {
-                volume: 150.,
+                volume: 100.,
                 caption_size: 100.
             }
         );

@@ -365,6 +365,12 @@ struct App {
     resume_identity: Option<core::Identity>,
     unsaved: std::collections::HashSet<PathBuf>,
     return_from_review_exit: Option<Drawer>,
+    /// Volume steps from wheel notches not applied yet: touchpads and
+    /// smooth-scroll mice send fractions of a notch.
+    wheel_volume: f64,
+    /// File whose bookmarks `viewing.reading` holds, so opening a menu does
+    /// not touch a sleeping network drive again for the same file.
+    bookmarks_for: Option<(PathBuf, core::Identity)>,
     review_exit_error: Option<&'static str>,
     legal_tab: legal::Tab,
 }

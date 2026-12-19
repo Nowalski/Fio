@@ -241,6 +241,8 @@ impl Player {
             ("input-cursor", "no"),
             ("input-media-keys", "no"),
             ("sub-auto", "exact"),
+            // Release folders often keep subtitles in a Subs folder.
+            ("sub-file-paths", "subs:Subs:subtitles:Subtitles:sub:Sub"),
             ("audio-file-auto", "no"),
             ("audio-display", "embedded-first"),
             ("cover-art-auto", "no"),

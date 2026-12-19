@@ -580,6 +580,8 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         115 if ctrl => "screenshot",
         98 if ctrl => "add_mark",
         107 if ctrl => "marks",
+        // Ctrl+J (chapters) and A (audio) open the same popovers as on Windows.
+        106 if ctrl => "marks",
         117 if ctrl => "stream",
         113 if ctrl => "quit",
         102 if ctrl => "search_subs",
@@ -620,7 +622,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         98 => "add_mark",
         110 if cfg!(target_os = "linux") => "lab_note",
         99 => "marks",
-        115 => "captions",
+        115 | 97 => "captions",
         114 => "repeat",
         122 => "sleep_menu",
         103 => "goto",

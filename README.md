@@ -49,6 +49,12 @@ Choose a package below, or open the [latest stable release](https://github.com/N
 
 </details>
 
+## New since 0.1.9
+
+- **macOS preview:** a self-contained app for Apple Silicon. It is unsigned and untested on real Macs; see the [changelog](CHANGELOG.md).
+- **Linux:** HDR movies are tone mapped, portrait phone videos turn correctly, the screen stays on while a video plays, <kbd>Ctrl</kbd>+wheel zooms the picture and <kbd>G</kbd> jumps to a typed time.
+- **Windows and Linux:** subtitles in a `Subs` folder next to the video load on their own.
+
 ## New in 0.1.9
 
 Linux catches up with Windows, and both platforms get new viewing tools. See the [changelog](CHANGELOG.md) for everything.

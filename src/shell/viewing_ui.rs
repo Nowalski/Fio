@@ -128,10 +128,19 @@ impl App {
             self.viewing.reading = None;
             return;
         }
+        let current = self
+            .queue
+            .playing()
+            .map(Path::to_path_buf)
+            .zip(self.source_identity);
+        if current.is_some() && self.viewing.reading.is_some() && self.bookmarks_for == current {
+            return;
+        }
         self.viewing.reading = self.playing_bookfile().map(|key| {
             let items = key.read().unwrap_or_default();
             (key, items)
         });
+        self.bookmarks_for = self.viewing.reading.is_some().then_some(current).flatten();
     }
 
     pub(super) fn bookmarks(&self) -> &[Bookmark] {

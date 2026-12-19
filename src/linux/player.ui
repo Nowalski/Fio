@@ -2292,7 +2292,7 @@
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
-            <property name="label">Chapters    C or Ctrl+K     /     Bookmark here    B or Ctrl+B     /     Save frame    Ctrl+S</property>
+            <property name="label">Chapters    C, Ctrl+J or Ctrl+K     /     Bookmark here    B or Ctrl+B     /     Save frame    Ctrl+S</property>
             <property name="xalign">0</property>
             <style>
               <class name="subtle"/>
@@ -2302,7 +2302,7 @@
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
-            <property name="label">Captions    S     /     Queue    Q</property>
+            <property name="label">Captions and audio    S or A     /     Queue    Q     /     Repeat this file    R</property>
             <property name="xalign">0</property>
             <style>
               <class name="subtle"/>
