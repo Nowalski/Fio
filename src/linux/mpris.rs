@@ -235,11 +235,8 @@ pub fn update(next: State) {
                 v(c"Rate"),
                 v(c"LoopStatus"),
             );
-            let args = g_variant_new_parsed(
-                c"(%s, %@a{sv}, @as [])".as_ptr(),
-                PLAYER.as_ptr(),
-                dict,
-            );
+            let args =
+                g_variant_new_parsed(c"(%s, %@a{sv}, @as [])".as_ptr(), PLAYER.as_ptr(), dict);
             emit_signal(
                 connection,
                 c"org.freedesktop.DBus.Properties",

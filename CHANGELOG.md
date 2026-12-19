@@ -5,7 +5,8 @@
 - Linux: desktop media widgets, media keys and Bluetooth headsets control Fio even when it's in the background (MPRIS). They show the file name, or "Private playback".
 - Linux: **Repeat** in the queue starts again at the first file after the last one, and Next and Previous wrap around, as on Windows.
 - Windows: Fio opens where you left it, at the same size, maximized or not, as long as that spot is still on a monitor.
-- Windows: Fio now carries an application manifest, so sliders, tooltips and scroll bars use the current Windows control style and the dark theme Fio asks for. Paths longer than 260 characters work where Windows allows them.
+- Windows: Fio now carries an application manifest. Paths longer than 260 characters work where Windows allows them (long paths turned on), and Windows' current common-controls library is loaded. Fio's own drawn controls look the same as before.
+- Windows: the media flyout and lock-screen controls stay up while the next queued file opens, instead of closing and reopening on every track change.
 - Windows installer: an update keeps a custom install folder, doesn't bring back a desktop shortcut you deleted, and offers **Open with Fio** for 27 media types instead of 8.
 - Windows: a speed chosen while holding D stays after release, a file picked for whisper subtitles can't start on a different file after the queue moved on, and finished scans and update checks are no longer lost if they arrive while a browser or folder window is opening.
 - Linux: the second subtitle no longer shows as the main one, so it can be turned off from its menu and subtitle search reads the right file.
