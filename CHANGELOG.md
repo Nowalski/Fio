@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.13
+
 - macOS: releases and nightlies now include an untested preview for Apple Silicon Macs (`Fio-VERSION-macOS-arm64-Preview.zip`). It is not signed or notarized and needs Homebrew's GTK and mpv; see *Read me first.txt* in the zip.
 - Linux: a file that can't be played now names the file and the likely reason (for example "Format unrecognized. Check that the file downloaded completely."), using the same hints as Windows.
 - Linux: long messages wrap onto up to three lines and stay a little longer, instead of being cut off after about 56 characters.
