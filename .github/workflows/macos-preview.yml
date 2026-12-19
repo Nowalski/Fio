@@ -1,0 +1,108 @@
+name: macOS preview app
+# Builds the unsigned Apple Silicon preview of Fio: the development .app from
+# installer/macos/bundle.py, ad-hoc signed and zipped with a read-me. It links
+# the user's own Homebrew GTK and libmpv and bundles no third-party library,
+# so it is not the standalone download described in
+# docs/macos-distribution-gate.md. "Build release" calls this and attaches
+# the zips to the Nightly and the Stable draft. A manual or pull-request run
+# only uploads workflow artifacts.
+on:
+  workflow_call:
+    inputs:
+      nightly:
+        description: Nightly serial to build as well (empty for none)
+        type: string
+        default: ''
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/macos-preview.yml
+      - installer/macos/**
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: macOS arm64 preview app (unsigned, needs Homebrew)
+    if: github.repository_id == '1498950189' && github.actor_id == '21989757'
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      HOMEBREW_NO_ANALYTICS: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      RUSTUP_TOOLCHAIN: 1.91.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the native Apple Silicon host and install the libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = arm64
+          test "$(brew --prefix)" = /opt/homebrew
+          rustup toolchain install 1.91.1 --profile minimal
+          rustc -vV | grep -Fx 'host: aarch64-apple-darwin'
+          brew install --formula gtk+3 adwaita-icon-theme mpv ffmpeg
+          brew list --versions gtk+3 adwaita-icon-theme mpv ffmpeg | tee "$RUNNER_TEMP/brew-versions.txt"
+      - name: Build and smoke-test the Stable app (and the Nightly, when asked)
+        shell: bash
+        env:
+          NIGHTLY: ${{ inputs.nightly }}
+        run: |
+          set -euo pipefail
+          python3 tools/desktop-fixture.py "$RUNNER_TEMP/fio-cfr.mp4"
+          python3 installer/macos/bundle.py --fixture "$RUNNER_TEMP/fio-cfr.mp4"
+          if [[ -n "${NIGHTLY:-}" ]]; then
+            [[ "$NIGHTLY" =~ ^[1-9][0-9]{0,2}$ ]]
+            FIO_NIGHTLY_BUILD="$NIGHTLY" python3 installer/macos/bundle.py --fixture "$RUNNER_TEMP/fio-cfr.mp4"
+          fi
+      - name: Ad-hoc sign and zip each app with its read-me
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist-macos
+          brew_versions="$(cat "$RUNNER_TEMP/brew-versions.txt")"
+          for dir in artifacts/Fio-*-macOS-arm64-development; do
+            name="$(basename "$dir")"
+            version="${name#Fio-}"; version="${version%-macOS-arm64-development}"
+            app=("$dir"/*.app)
+            test "${#app[@]}" = 1
+            codesign --force --sign - "${app[0]}"
+            codesign --verify --strict --verbose=2 "${app[0]}"
+            stage="$RUNNER_TEMP/stage-$version/Fio-$version-macOS-arm64-Preview"
+            mkdir -p "$stage"
+            ditto "${app[0]}" "$stage/$(basename "${app[0]}")"
+            cat > "$stage/Read me first.txt" <<EOF
+          Fio $version for macOS: untested preview
+
+          This build is for Apple Silicon Macs. It was built and smoke-tested
+          on GitHub's macOS 15 runner, with muted, synthetic media only.
+          It is not signed by a Developer ID or notarized by Apple, and it is
+          not a standalone app: it uses GTK and mpv from Homebrew.
+
+          1. Install Homebrew from https://brew.sh, then run in Terminal:
+               brew install gtk+3 adwaita-icon-theme mpv
+          2. Move the app to Applications.
+          3. On first launch, Control-click the app and choose Open. If macOS
+             still blocks it, open System Settings > Privacy & Security and
+             choose Open Anyway.
+
+          Please report problems at https://github.com/Nowalski/Fio/issues
+          and say which Mac and macOS version you used.
+
+          Built with these Homebrew versions:
+          $brew_versions
+          EOF
+            (cd "$(dirname "$stage")" && ditto -c -k --keepParent "$(basename "$stage")" \
+              "$GITHUB_WORKSPACE/dist-macos/Fio-$version-macOS-arm64-Preview.zip")
+          done
+          ls -l dist-macos
+          shasum -a 256 dist-macos/*.zip | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos
+          path: dist-macos/Fio-*-macOS-arm64-Preview.zip
+          if-no-files-found: error
+          retention-days: 3

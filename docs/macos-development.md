@@ -1,6 +1,10 @@
 # Fio on macOS: development build
 
-This is **not a downloadable Mac release**. The Windows binary, Linux package
+Releases attach an untested **preview** of this development bundle for Apple
+Silicon (`Fio-VERSION-macOS-arm64-Preview.zip`). It is not signed by a
+Developer ID or notarized, and it needs Homebrew:
+`brew install gtk+3 adwaita-icon-theme mpv`. Its *Read me first.txt* explains
+the first launch. It is **not a standalone Mac release**. The Windows binary, Linux package
 and Mac development bundle use the same Cargo package, lockfile and version.
 The GTK desktop shell (historically named `src/linux.rs`), its player controls
 and media rules are shared with Linux. Quartz supplies a native GL context,

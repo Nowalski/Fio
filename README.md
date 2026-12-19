@@ -33,7 +33,7 @@ Choose a package below, or open the [latest stable release](https://github.com/N
 | --- | --- | --- |
 | **Windows 11 x64** | [Installer (MSI)](https://github.com/Nowalski/Fio/releases/download/v0.1.12/Fio-0.1.12-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.12/Fio-0.1.12-win64-Portable.zip) | Full Windows feature set. Playback runtime included; no codec pack needed. |
 | **Linux** | [Debian 13 amd64 (.deb)](https://github.com/Nowalski/Fio/releases/download/v0.1.12/fio-player_0.1.12_amd64.deb) | A native GTK app using your system libmpv, with Frame Lab, scopes, review notes and intro detection. The official package is tested on Debian 13 amd64; other distributions are not verified. It has the same viewing and review tools as Windows; updates are installed with apt. [Linux guide](docs/linux.md) |
-| macOS | — | No build yet. |
+| macOS (preview) | Apple Silicon zip on the [latest release](https://github.com/Nowalski/Fio/releases/latest) | Untested preview: not signed or notarized, and it needs Homebrew (`brew install gtk+3 adwaita-icon-theme mpv`). Follow *Read me first.txt* in the zip. [Mac notes](docs/macos-development.md) |
 
 [Release notes](https://github.com/Nowalski/Fio/releases/tag/v0.1.12) · [Checksums](https://github.com/Nowalski/Fio/releases/download/v0.1.12/Fio-0.1.12-SHA256SUMS.txt) · [Corresponding source](https://github.com/Nowalski/Fio/releases/download/v0.1.12/Fio-0.1.12-Corresponding-Source.zip)
 
