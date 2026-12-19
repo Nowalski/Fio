@@ -48,7 +48,8 @@ pub fn configure([major, minor, patch]: [u16; 3]) {
         Err(env::VarError::NotPresent) => {
             // A local development build deliberately uses this supported
             // package manager, never paths from user media or the shell.
-            for package in ["gtk+3", "cairo", "glib"] {
+            // ATK (screen-reader names) ships in Homebrew's at-spi2-core.
+            for package in ["gtk+3", "cairo", "glib", "at-spi2-core"] {
                 println!("cargo:rustc-link-search=native={prefix}/opt/{package}/lib");
             }
             println!("cargo:rustc-env=FIO_MAC_BREW={prefix}");
