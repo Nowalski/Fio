@@ -460,8 +460,14 @@ impl Player {
                 .map(|v| v as u32)
         };
         let geometry = crate::letterbox::Geometry {
-            source_w: size("width").ok_or("No decoded picture to measure yet.")?,
-            source_h: size("height").ok_or("No decoded picture to measure yet.")?,
+            // What the video output receives: a filter such as the HDR tone
+            // map can shrink the decoded picture, and mpv crops after filters.
+            source_w: size("video-out-params/w")
+                .or_else(|| size("width"))
+                .ok_or("No decoded picture to measure yet.")?,
+            source_h: size("video-out-params/h")
+                .or_else(|| size("height"))
+                .ok_or("No decoded picture to measure yet.")?,
             display_w: size("dwidth").ok_or("No decoded picture to measure yet.")?,
             display_h: size("dheight").ok_or("No decoded picture to measure yet.")?,
             rotation: self.number("video-params/rotate").unwrap_or_default() as i64,

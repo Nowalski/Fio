@@ -142,7 +142,7 @@ impl Desktop {
         self.look_ui();
     }
 
-    fn look_clear(&mut self) {
+    pub(super) fn look_clear(&mut self) {
         for label in [LABEL, BRIGHT] {
             let _ = self.player.command(&["vf", "remove", label]);
         }

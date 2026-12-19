@@ -91,6 +91,8 @@ unsafe extern "C" {
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn gtk_widget_hide_on_delete(w: Ptr) -> i32;
     pub fn gtk_widget_set_visible(w: Ptr, value: i32);
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    pub fn gtk_widget_get_parent(w: Ptr) -> Ptr;
     pub fn gtk_widget_set_sensitive(w: Ptr, value: i32);
     pub fn gtk_widget_destroy(w: Ptr);
     pub fn gtk_widget_get_allocated_width(w: Ptr) -> i32;

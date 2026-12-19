@@ -72,7 +72,9 @@ impl Tone {
         self.clear(p);
         self.tried = Some(want);
         if let Some((w, h)) = want {
-            self.on = p.command(&["vf", "add", &filter(&gamma, w, h)]).is_ok();
+            // First in the chain: the size it names is the decoded,
+            // unrotated picture, so it must run before `@fioturn`.
+            self.on = p.command(&["vf", "pre", &filter(&gamma, w, h)]).is_ok();
         }
     }
     /// Removes the filter, e.g. before another file opens.

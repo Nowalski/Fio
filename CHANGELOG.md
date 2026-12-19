@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Linux: portrait HDR phone videos (HLG or PQ with a rotation tag) are no longer squashed to landscape when Fio draws in software. The tone map now runs before the turn.
+- Linux: Detect and Apply crop works for 4K HDR files on the software path. Before, mpv ignored the crop because the tone map had already scaled the picture to 1080p, while Fio said it was applied.
+- Linux: files whose names aren't valid UTF-8 are now counted in the "skipped" message instead of vanishing from the queue without a word.
+- Linux: the Skip button no longer rebuilds itself every 90 ms, and the whisper button no longer keeps the main loop busy while subtitles are made.
+- Linux: the next file no longer starts with the previous file's Rotate, Cinema look or brightness for its first frames, and a "Next episode" button can't carry over to a picture or stream.
+- Linux: changing speed while holding D keeps the new speed when D is released.
+- macOS preview: tools that aren't in the Mac build yet (Frame Lab compare, notes, scene markers, A-B loop, viewing look, intro scan, second subtitle, separate audio, whisper subtitles and a few toggles) are hidden instead of shown as dead buttons. Two of them used to replace the queue with the chosen file. ⌘+wheel now zooms the picture as the help says, and the start screen says it's the Mac preview.
+
 ## 0.1.14
 
 - macOS: the Apple Silicon download is now a self-contained app (`Fio-VERSION-macOS-arm64.zip`) that needs no Homebrew. It bundles GTK, mpv and FFmpeg, whose sources are attached as `Fio-VERSION-macOS-arm64-Runtime-Source.zip`. It is still not notarized: Control-click and choose Open the first time.

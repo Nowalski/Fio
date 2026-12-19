@@ -95,7 +95,10 @@ pub fn files(paths: Vec<PathBuf>) -> (Vec<PathBuf>, usize) {
             break;
         }
     }
+    // mpv commands take UTF-8 text; count the rest so the user is told.
+    let before = out.len();
     out.retain(|p| p.to_str().is_some());
+    skipped += before - out.len();
     (out, skipped)
 }
 #[derive(Default, Debug, PartialEq)]
