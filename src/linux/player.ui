@@ -847,6 +847,16 @@
                 </style>
               </object>
             </child>
+            <child>
+              <object class="GtkButton" id="queue_repeat">
+                <property name="visible">True</property>
+                <property name="label">Repeat: off</property>
+                <property name="tooltip-text">Start again at the first file after the last one</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
           </object>
         </child>
         <child>

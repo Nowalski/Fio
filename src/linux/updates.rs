@@ -50,13 +50,17 @@ pub(super) fn judge(body: &[u8], running: &str) -> Result<Found, String> {
         return Ok(Found::Current(version));
     }
     let want = format!("fio-player_{version}_amd64.deb");
-    let deb = v["assets"].as_array().and_then(|a| {
-        a.iter()
-            .find(|x| x["name"].as_str() == Some(want.as_str()))
-            .and_then(|x| x["browser_download_url"].as_str())
-            .filter(|u| u.starts_with("https://github.com/Nowalski/Fio/releases/download/"))
-            .map(str::to_owned)
-    });
+    // Only amd64 packages are published; other builds get the release page.
+    let deb = v["assets"]
+        .as_array()
+        .filter(|_| cfg!(target_arch = "x86_64"))
+        .and_then(|a| {
+            a.iter()
+                .find(|x| x["name"].as_str() == Some(want.as_str()))
+                .and_then(|x| x["browser_download_url"].as_str())
+                .filter(|u| u.starts_with("https://github.com/Nowalski/Fio/releases/download/"))
+                .map(str::to_owned)
+        });
     Ok(Found::Newer { version, deb })
 }
 

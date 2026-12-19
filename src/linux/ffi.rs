@@ -19,6 +19,16 @@ pub struct List {
     pub data: Ptr,
     pub next: *mut List,
 }
+/// GDBusInterfaceVTable.
+#[cfg(target_os = "linux")]
+#[repr(C)]
+pub struct VTable {
+    pub method_call: unsafe extern "C" fn(Ptr, Str, Str, Str, Str, Ptr, Ptr, Ptr),
+    pub get_property: unsafe extern "C" fn(Ptr, Str, Str, Str, Str, *mut *mut Error, Ptr) -> Ptr,
+    pub set_property:
+        unsafe extern "C" fn(Ptr, Str, Str, Str, Str, Ptr, *mut *mut Error, Ptr) -> i32,
+    pub padding: [Ptr; 8],
+}
 #[repr(C)]
 pub struct Error {
     pub domain: u32,
@@ -225,6 +235,45 @@ unsafe extern "C" {
     #[cfg(target_os = "linux")]
     pub fn g_bus_get_sync(bus: i32, cancellable: Ptr, error: *mut *mut Error) -> Ptr;
     #[cfg(target_os = "linux")]
+    pub fn g_bus_own_name(
+        bus: i32,
+        name: Str,
+        flags: i32,
+        bus_acquired: Option<unsafe extern "C" fn(Ptr, Str, Ptr)>,
+        name_acquired: Option<unsafe extern "C" fn(Ptr, Str, Ptr)>,
+        name_lost: Option<unsafe extern "C" fn(Ptr, Str, Ptr)>,
+        data: Ptr,
+        free: Ptr,
+    ) -> u32;
+    #[cfg(target_os = "linux")]
+    pub fn g_dbus_node_info_new_for_xml(xml: Str, error: *mut *mut Error) -> Ptr;
+    #[cfg(target_os = "linux")]
+    pub fn g_dbus_node_info_lookup_interface(node: Ptr, name: Str) -> Ptr;
+    #[cfg(target_os = "linux")]
+    pub fn g_dbus_connection_register_object(
+        connection: Ptr,
+        path: Str,
+        interface: Ptr,
+        vtable: *const VTable,
+        data: Ptr,
+        free: Ptr,
+        error: *mut *mut Error,
+    ) -> u32;
+    #[cfg(target_os = "linux")]
+    pub fn g_dbus_connection_emit_signal(
+        connection: Ptr,
+        destination: Str,
+        path: Str,
+        interface: Str,
+        signal: Str,
+        parameters: Ptr,
+        error: *mut *mut Error,
+    ) -> i32;
+    #[cfg(target_os = "linux")]
+    pub fn g_dbus_method_invocation_return_value(invocation: Ptr, value: Ptr);
+    #[cfg(target_os = "linux")]
+    pub fn g_dbus_method_invocation_return_dbus_error(invocation: Ptr, name: Str, message: Str);
+    #[cfg(target_os = "linux")]
     pub fn g_dbus_connection_call_sync(
         connection: Ptr,
         name: Str,
@@ -257,6 +306,20 @@ unsafe extern "C" {
     pub fn g_variant_get(value: Ptr, format: Str, ...);
     #[cfg(target_os = "linux")]
     pub fn g_variant_unref(value: Ptr);
+    #[cfg(target_os = "linux")]
+    pub fn g_variant_new_parsed(format: Str, ...) -> Ptr;
+    #[cfg(target_os = "linux")]
+    pub fn g_variant_new_string(s: Str) -> Ptr;
+    #[cfg(target_os = "linux")]
+    pub fn g_variant_new_double(v: f64) -> Ptr;
+    #[cfg(target_os = "linux")]
+    pub fn g_variant_new_boolean(v: i32) -> Ptr;
+    #[cfg(target_os = "linux")]
+    pub fn g_variant_new_int64(v: i64) -> Ptr;
+    #[cfg(target_os = "linux")]
+    pub fn g_variant_get_string(v: Ptr, length: *mut usize) -> Str;
+    #[cfg(target_os = "linux")]
+    pub fn g_variant_get_double(v: Ptr) -> f64;
 }
 #[link(name = "cairo")]
 unsafe extern "C" {

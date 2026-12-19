@@ -101,7 +101,7 @@ pub fn decode(bytes: &[u8]) -> String {
     }
 }
 
-fn windows_1252(b: u8) -> char {
+pub(crate) fn windows_1252(b: u8) -> char {
     const HIGH: [u16; 32] = [
         0x20ac, 0xfffd, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160,
         0x2039, 0x0152, 0xfffd, 0x017d, 0xfffd, 0xfffd, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022,
@@ -178,6 +178,12 @@ fn entity(name: &str) -> Option<Option<char>> {
 /// Remove HTML-like tags, ASS override blocks and invisible controls. The
 /// result is plain display text only.
 pub fn clean(raw: &str) -> String {
+    // Only the first MAX_TEXT characters are kept anyway; don't scan a
+    // hostile multi-megabyte cue body for tags.
+    let raw = match raw.char_indices().nth(MAX_TEXT * 16) {
+        Some((end, _)) => &raw[..end],
+        None => raw,
+    };
     let mut out = String::with_capacity(raw.len().min(MAX_TEXT * 4));
     let mut chars = raw.chars().peekable();
     while let Some(c) = chars.next() {
@@ -206,7 +212,8 @@ pub fn clean(raw: &str) -> String {
                     out.push('<');
                 }
             }
-            '{' if chars.peek() == Some(&'\\') => {
+            // An ASS override tag; an unclosed one is text, not the rest of the cue.
+            '{' if chars.peek() == Some(&'\\') && chars.clone().take(400).any(|c| c == '}') => {
                 for next in chars.by_ref() {
                     if next == '}' {
                         break;
@@ -273,8 +280,12 @@ pub fn parse(text: &str, format: Format, cancel: &AtomicBool) -> Vec<Cue> {
         }
         let line = line.trim_start_matches('\u{feff}');
         if first && format == Format::WebVtt && line.starts_with("WEBVTT") {
-            // Skip the header block; it may carry metadata lines.
-            while lines.peek().is_some_and(|l| !l.trim().is_empty()) {
+            // Skip the header block; it may carry metadata lines, but a
+            // timing line means the first cue follows without a blank line.
+            while lines
+                .peek()
+                .is_some_and(|l| !l.trim().is_empty() && !l.contains("-->"))
+            {
                 lines.next();
             }
             first = false;
@@ -436,7 +447,8 @@ pub fn active(cues: &[Cue], at: f64) -> Option<usize> {
         return None;
     }
     let after = cues.partition_point(|c| c.start <= at);
-    (after.saturating_sub(16)..after)
+    // Look back far enough for a long cue under many short ones.
+    (after.saturating_sub(256)..after)
         .rev()
         .find(|&i| at < cues[i].end)
 }
@@ -618,5 +630,12 @@ mod tests {
         assert!(read(&file, &AtomicBool::new(true)).is_err());
         assert!(read(&root.join("a.ass"), &AtomicBool::new(false)).is_err());
         std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn webvtt_without_blank_after_header_and_unclosed_override() {
+        let cues = run("WEBVTT\n00:01.000 --> 00:02.000\nfirst\n", Format::WebVtt);
+        assert_eq!(cues.len(), 1);
+        assert_eq!(clean("{\\an8 Hello world"), "{\\an8 Hello world");
+        assert_eq!(clean("{\\an8}Hello"), "Hello");
     }
 }

@@ -23,6 +23,11 @@
     <Property Id="FIO_OWNS_DESKTOP_SHORTCUT" Secure="yes">
       <RegistrySearch Id="FindOwnedFioDesktopLink" Root="HKCU" Key="$(InstallerKey)" Name="DesktopShortcut" Type="raw" />
     </Property>
+    <!-- A folder chosen at first install is kept on upgrades. -->
+    <Property Id="FIO_PREVIOUS_FOLDER" Secure="yes">
+      <RegistrySearch Id="FindPreviousFioFolder" Root="HKCU" Key="$(InstallerKey)" Name="InstalledDirectory" Type="raw" />
+    </Property>
+    <SetDirectory Id="INSTALLFOLDER" Value="[FIO_PREVIOUS_FOLDER]" Condition="FIO_PREVIOUS_FOLDER AND WIX_UPGRADE_DETECTED AND NOT FIO_LOCAL_QA" Sequence="both" />
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">
         <Directory Id="INSTALLFOLDER" Name="$(InstallName)">
@@ -30,7 +35,7 @@
             <RegistryValue Root="HKCU" Key="Software\Classes\$(FioOpenWithId)" Value="$(InstallName)" Type="string" />
             <RegistryValue Root="HKCU" Key="Software\Classes\$(FioOpenWithId)\shell\open\command"
                            Value="&quot;[INSTALLFOLDER]FioPlayer.exe&quot; &quot;%1&quot;" Type="string" KeyPath="yes" />
-            <?foreach FioExtension in .mp4;.mkv;.mov;.webm;.avi;.mp3;.flac;.wav ?>
+            <?foreach FioExtension in .mp4;.mkv;.mov;.webm;.avi;.m4v;.ts;.m2ts;.mts;.mpg;.mpeg;.wmv;.flv;.ogv;.3gp;.mp3;.flac;.wav;.m4a;.m4b;.aac;.ogg;.opus;.wma;.mka;.aiff;.alac ?>
             <RegistryValue Root="HKCU" Key="Software\Classes\$(FioExtension)\OpenWithProgids"
                            Name="$(FioOpenWithId)" Value="" Type="string" />
             <?endforeach ?>
@@ -52,7 +57,7 @@
     </StandardDirectory>
     <StandardDirectory Id="DesktopFolder">
       <Component Id="FioDesktopShortcut" Guid="*"
-                 Condition="NOT FIO_LOCAL_QA AND (NOT FIO_EXISTING_DESKTOP_SHORTCUT OR FIO_OWNS_DESKTOP_SHORTCUT)">
+                 Condition="NOT FIO_LOCAL_QA AND (NOT FIO_EXISTING_DESKTOP_SHORTCUT OR FIO_OWNS_DESKTOP_SHORTCUT) AND (NOT WIX_UPGRADE_DETECTED OR FIO_EXISTING_DESKTOP_SHORTCUT)">
         <Shortcut Id="FioDesktopLink" Name="$(InstallName)" Description="Open Fio Player."
                   Target="[INSTALLFOLDER]FioPlayer.exe" WorkingDirectory="INSTALLFOLDER" Icon="FioAppIcon" />
         <RegistryValue Root="HKCU" Key="$(InstallerKey)" Name="DesktopShortcut"

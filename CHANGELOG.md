@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Linux: desktop media widgets, media keys and Bluetooth headsets control Fio even when it's in the background (MPRIS). They show the file name, or "Private playback".
+- Linux: **Repeat** in the queue starts again at the first file after the last one, and Next and Previous wrap around, as on Windows.
+- Windows: Fio opens where you left it, at the same size, maximized or not, as long as that spot is still on a monitor.
+- Windows: Fio now carries an application manifest. Paths longer than 260 characters work where Windows allows them (long paths turned on), and Windows' current common-controls library is loaded. Fio's own drawn controls look the same as before.
+- Windows: the media flyout and lock-screen controls stay up while the next queued file opens, instead of closing and reopening on every track change.
+- Windows installer: an update keeps a custom install folder, doesn't bring back a desktop shortcut you deleted, and offers **Open with Fio** for 27 media types instead of 8.
+- Windows: a speed chosen while holding D stays after release, a file picked for whisper subtitles can't start on a different file after the queue moved on, and finished scans and update checks are no longer lost if they arrive while a browser or folder window is opening.
+- Linux: the second subtitle no longer shows as the main one, so it can be turned off from its menu and subtitle search reads the right file.
+- Linux: Frame Lab's B no longer freezes once it reaches its end, frame steps stay on whole frames at 23.976 fps, and Swap keeps the queue position and the swap point instead of jumping to a saved resume time.
+- Linux: Add to queue after a file failed to play keeps the queue instead of replacing it, resume no longer plays a moment from the start first, and bookmarks stay visible on files with 100+ chapters.
+- Playlists: VLC's `file://` entries and older ANSI-encoded M3U files now load, and on Linux and macOS a name with a colon ("Ep 1: Pilot.mkv") is accepted.
+- Subtitles: a WebVTT file without a blank line after its header keeps its first cue, an unclosed `{\` no longer hides the rest of a line, and whisper.cpp progress keeps updating when its output has non-UTF-8 text.
+
 - Windows: unsaved review notes and drafts are written to a recovery file (the same one **Save** in the exit prompt writes) when Windows restarts, shuts down or signs out, instead of being lost.
 - Windows: the mouse wheel changes the volume on precision touchpads and smooth-scrolling mice. Small scroll steps used to round away to nothing.
 - Windows: in-app update downloads allow time for slower connections (about 1 Mbit/s for the whole installer) instead of failing after 90 seconds, and update checks use the system proxy.

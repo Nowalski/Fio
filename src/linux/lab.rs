@@ -74,6 +74,8 @@ impl Desktop {
         self.picture_reset();
         let player = Player::new(self.player.api.clone(), 0, true, true, false, 0.)?;
         player.set("aid", "no")?;
+        // Reaching its end must not leave B paused when A seeks back.
+        player.set("keep-open-pause", "no")?;
         let area = self.lab_area(false);
         let surface = Surface::software(&player, area)?;
         player.open_at(&path, None, true)?;
@@ -198,8 +200,14 @@ impl Desktop {
             .lab
             .as_ref()
             .map(|lab| frame_step(lab.player.number("container-fps")));
-        if let Some(step) = step {
-            self.lab_nudge(step * frames);
+        // Snap to whole frames, not milliseconds: rounding 41.708 ms to
+        // 42 ms each press drifts a frame after about 18 presses at 23.976.
+        if let Some(step) = step
+            && let Some(lab) = &mut self.lab
+        {
+            lab.offset = ((lab.offset + step * frames) / step).round() * step;
+            lab.held = None;
+            self.lab_label();
         }
     }
 
@@ -223,7 +231,9 @@ impl Desktop {
         let (b, offset, wipe) = (lab.path.clone(), lab.offset, lab.wipe);
         let at = self.position + offset;
         self.lab_close();
-        self.open(Source::File(b), None, true)?;
+        // Keep the queue position, so Next and Previous still work.
+        let index = self.queue.iter().position(|p| p == &b);
+        self.open(Source::File(b), index, true)?;
         self.lab_pending = Some((a, -offset, wipe, at));
         Ok(())
     }
@@ -236,6 +246,8 @@ impl Desktop {
         let Some((path, offset, wipe, at)) = self.lab_pending.take() else {
             return Ok(());
         };
+        // The swap's position wins over the file's saved resume time.
+        self.ab.resume = false;
         self.seek(at)?;
         self.lab_open(path)?;
         if let Some(lab) = &mut self.lab {

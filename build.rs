@@ -66,6 +66,13 @@ fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let icon_path = out.join("fio.ico");
     fs::write(&icon_path, icon()).unwrap();
+    // Common Controls 6 and long paths; the linker must not add its own.
+    let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap())
+        .join("installer/windows/FioPlayer.manifest");
+    println!("cargo:rerun-if-changed=installer/windows/FioPlayer.manifest");
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/MANIFEST:NO");
+    }
     let rc = out.join("fio.rc");
     let [major, minor, patch] = parsed.numeric();
     let resource_version = format!("{major},{minor},{patch},0");
@@ -73,6 +80,7 @@ fn main() {
         &rc,
         format!(
             r#"1 ICON "{}"
+1 24 "{}"
 1 VERSIONINFO
 FILEVERSION {resource_version}
 PRODUCTVERSION {resource_version}
@@ -95,7 +103,8 @@ BEGIN
 VALUE "Translation", 0x0409, 1200
 END
 END"#,
-            icon_path.display().to_string().replace('\\', "/")
+            icon_path.display().to_string().replace('\\', "/"),
+            manifest.display().to_string().replace('\\', "/")
         ),
     )
     .unwrap();

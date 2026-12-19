@@ -11,7 +11,7 @@ pub(super) struct Loop {
     start: Option<f64>,
     end: Option<f64>,
     /// Set on load; the saved time is applied once the duration is known.
-    resume: bool,
+    pub(super) resume: bool,
     /// When the resume time was last written while playing.
     saved_at: Option<std::time::Instant>,
 }

@@ -228,13 +228,18 @@ fn run(
     let status = thread::scope(|scope| {
         if let Some(err) = stderr {
             scope.spawn(move || {
-                for line in BufReader::new(err).lines().map_while(Result::ok) {
-                    if let Some(n) = progress(&line) {
+                // Read raw bytes: whisper may print paths in the ANSI code
+                // page, and stopping at a non-UTF-8 line would close the pipe.
+                let mut reader = BufReader::new(err);
+                let mut buf = Vec::new();
+                while reader.read_until(b'\n', &mut buf).is_ok_and(|n| n > 0) {
+                    if let Some(n) = progress(String::from_utf8_lossy(&buf).trim_end()) {
                         let shown = 10 + (u16::from(n) * 9 / 10) as u8;
                         if percent.swap(shown, Ordering::Relaxed) != shown {
                             wake();
                         }
                     }
+                    buf.clear();
                 }
             });
         }

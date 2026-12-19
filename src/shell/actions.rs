@@ -1562,6 +1562,8 @@ impl App {
                 }
                 GO_START => self.seek(0.),
                 _ if (RATE..RATE + SPEEDS.len()).contains(&id) => {
+                    // A speed chosen while D is held stays after release.
+                    self.hold_speed = None;
                     self.set("speed", &SPEEDS[id - RATE].to_string())
                 }
                 _ if (AUD..AUD + self.info.audio_tracks.len()).contains(&id) => {

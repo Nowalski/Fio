@@ -479,6 +479,13 @@ impl App {
             }
             return;
         }
+        // The next queued file is opening: keep the media flyout as it is
+        // instead of closing and reopening it on every track change. A
+        // failed open ends `loading` and closes it then.
+        if self.loading && self.queue.playing().is_some() && self.native_transport.session.is_some()
+        {
+            return;
+        }
         let active = self.loaded && !self.loading;
         let update = Snapshot {
             generation: self.source_generation,
