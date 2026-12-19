@@ -24,6 +24,8 @@ mod look;
 mod mini;
 mod model;
 #[cfg(target_os = "linux")]
+mod mpris;
+#[cfg(target_os = "linux")]
 mod notes;
 mod picture;
 #[cfg(target_os = "linux")]
@@ -101,6 +103,8 @@ struct Desktop {
     muted: bool,
     /// "Over 100%" was said once this session.
     boost_warned: bool,
+    /// After the last file, start again at the first (as on Windows).
+    queue_repeat: bool,
     volume: f64,
     /// Picture zoom steps (0 = fit), pan, and the pan when a drag began.
     zoom: f64,
@@ -142,6 +146,9 @@ struct Desktop {
     /// Keeps the screen on while a video plays.
     #[cfg(target_os = "linux")]
     awake: awake::Awake,
+    /// Counts opened files, so desktop media widgets see a track change.
+    #[cfg(target_os = "linux")]
+    opened: u64,
     #[cfg(target_os = "linux")]
     scenes: scenes::Scenes,
     #[cfg(target_os = "linux")]
@@ -282,6 +289,7 @@ pub fn run() -> Result<(), String> {
         next_up: false,
         render_error: false,
         boost_warned: false,
+        queue_repeat: false,
         repeat: false,
         fullscreen: false,
         paused: true,
@@ -321,6 +329,8 @@ pub fn run() -> Result<(), String> {
         #[cfg(target_os = "linux")]
         awake: awake::Awake::default(),
         #[cfg(target_os = "linux")]
+        opened: 0,
+        #[cfg(target_os = "linux")]
         scenes: Default::default(),
         #[cfg(target_os = "linux")]
         introscan: Default::default(),
@@ -347,6 +357,8 @@ pub fn run() -> Result<(), String> {
         #[cfg(target_os = "linux")]
         lab_pending: None,
     };
+    #[cfg(target_os = "linux")]
+    mpris::start();
     #[cfg(target_os = "linux")]
     app.hwdec_apply()?;
     #[cfg(target_os = "linux")]
@@ -705,6 +717,7 @@ impl Desktop {
         #[cfg(target_os = "linux")]
         {
             self.next_up = false;
+            self.opened += 1;
             // A swap waiting for its file must not land on a different one;
             // `lab_swap` sets it again after this.
             self.lab_pending = None;
@@ -1006,6 +1019,16 @@ impl Desktop {
         self.ui
             .enable("queue_shuffle", self.queue.len().saturating_sub(after) > 1);
         self.ui
+            .enable("queue_repeat", self.queue.len() > 1 || self.queue_repeat);
+        self.ui.button_label(
+            "queue_repeat",
+            if self.queue_repeat {
+                "Repeat: on"
+            } else {
+                "Repeat: off"
+            },
+        );
+        self.ui
             .enable("queue_up", self.current.is_some_and(|i| i > 0));
         self.ui.enable(
             "queue_down",
@@ -1039,17 +1062,58 @@ impl Desktop {
     fn can_seek(&self) -> bool {
         self.loaded && !self.live && self.duration > 0.
     }
+    /// The file after (or before) the playing one, wrapping around when
+    /// Repeat queue is on.
+    fn neighbor(&self, forward: bool) -> Option<usize> {
+        let n = self.queue.len();
+        let Some(i) = self.current else {
+            return (forward && n > 0).then_some(0);
+        };
+        let wrap = self.queue_repeat && n > 1;
+        match (forward, i) {
+            (true, i) if i + 1 < n => Some(i + 1),
+            (true, _) => wrap.then_some(0),
+            (false, 0) => wrap.then_some(n - 1),
+            (false, i) => Some(i - 1),
+        }
+    }
+    /// Desktop media widgets and media keys (MPRIS).
+    #[cfg(target_os = "linux")]
+    fn mpris_sync(&self) {
+        let title = if self.private {
+            "Private playback".to_owned()
+        } else {
+            self.local().map(file_title).unwrap_or_else(|| {
+                if self.loaded {
+                    "Stream".to_owned()
+                } else {
+                    String::new()
+                }
+            })
+        };
+        mpris::update(mpris::State {
+            loaded: self.loaded,
+            playing: self.loaded && !self.paused,
+            title,
+            track: self.opened,
+            length: self.duration,
+            position: self.position,
+            can_next: self.neighbor(true).is_some(),
+            can_prev: self.neighbor(false).is_some(),
+            can_seek: self.can_seek(),
+            volume: self.volume,
+            rate: self.player.number("speed").unwrap_or(1.),
+            repeat_file: self.repeat,
+            repeat_queue: self.queue_repeat,
+        });
+    }
     fn availability(&self) {
         for id in ["back", "forward", "seek", "repeat"] {
             self.ui.enable(id, self.can_seek());
         }
         self.ui.enable("play", self.loaded);
-        self.ui.enable("prev", self.current.is_some_and(|i| i > 0));
-        self.ui.enable(
-            "next",
-            self.current
-                .map_or(!self.queue.is_empty(), |i| i + 1 < self.queue.len()),
-        );
+        self.ui.enable("prev", self.neighbor(false).is_some());
+        self.ui.enable("next", self.neighbor(true).is_some());
         self.ui.enable("marks", self.can_seek());
         for key in ["chapters", "jump_chapter"] {
             self.ui
@@ -1075,6 +1139,7 @@ impl Desktop {
             self.update_poll();
             self.awake
                 .set(self.loaded && !self.paused && !self.ended && self.tracks.video);
+            self.mpris_sync();
         }
         if self.toast_until.is_some_and(|t| t < Instant::now()) {
             self.toast_until = None;
@@ -1232,8 +1297,9 @@ impl Desktop {
             && !slept
             && !self.ended
             && !self.repeat
-            && self.current.is_some_and(|i| i + 1 < self.queue.len())
-            && let Err(e) = self.open_index(self.current.unwrap_or(0) + 1, false)
+            && self.current.is_some()
+            && let Some(next) = self.neighbor(true)
+            && let Err(e) = self.open_index(next, false)
         {
             self.toast(&e);
         }
@@ -1639,10 +1705,28 @@ impl Desktop {
                     self.ui.choose("speed", crate::hold::nearest(v));
                     self.toast(&format!("Speed {}", crate::hold::speed_label(v)));
                 }
-                "prev" if self.current.is_some_and(|i| i > 0) => {
-                    self.open_index(self.current.unwrap_or(1) - 1, false)?
+                "prev" => {
+                    if let Some(i) = self.neighbor(false) {
+                        self.open_index(i, false)?
+                    }
                 }
-                "next" => self.open_index(self.current.map_or(0, |i| i + 1), false)?,
+                "next" => {
+                    if let Some(i) = self.neighbor(true) {
+                        self.open_index(i, false)?
+                    }
+                }
+                "queue_repeat" if self.queue.len() > 1 || self.queue_repeat => {
+                    self.queue_repeat = !self.queue_repeat;
+                    self.queue_ui();
+                    self.availability();
+                    self.toast(if !self.queue_repeat {
+                        "Repeat queue off."
+                    } else if self.repeat {
+                        "Repeat queue on. Repeat file still takes priority."
+                    } else {
+                        "Repeat queue on. Starts another pass after the last file."
+                    });
+                }
                 // A click on the picture; Frame Lab, stills and audio-only
                 // files keep their own click behaviour.
                 "picture_click" => {

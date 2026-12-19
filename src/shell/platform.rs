@@ -141,6 +141,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
     } else {
         Settings::load()
     };
+    let placement = settings.window;
     let hardware = settings.hardware && !args.software;
     let first = if args.owned {
         None
@@ -322,7 +323,32 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
             a.scan(args.files, false, args.paused);
         }
     });
-    ShowWindow(hwnd, SW_SHOWNORMAL);
+    // Where it was last time, if that spot is still on a monitor.
+    let restored = placement.is_some_and(|p| {
+        let r = RECT {
+            left: p.left,
+            top: p.top,
+            right: p.right,
+            bottom: p.bottom,
+        };
+        !MonitorFromRect(&r, MONITOR_DEFAULTTONULL).is_null()
+            && SetWindowPlacement(
+                hwnd,
+                &WINDOWPLACEMENT {
+                    length: size_of::<WINDOWPLACEMENT>() as _,
+                    showCmd: if p.maximized {
+                        SW_SHOWMAXIMIZED
+                    } else {
+                        SW_SHOWNORMAL
+                    } as _,
+                    rcNormalPosition: r,
+                    ..Default::default()
+                },
+            ) != 0
+    });
+    if !restored {
+        ShowWindow(hwnd, SW_SHOWNORMAL);
+    }
     UpdateWindow(hwnd);
     crate::startup::mark("shell_visible");
     let mut m = MSG::default();

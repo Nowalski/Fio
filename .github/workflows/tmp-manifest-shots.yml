@@ -42,6 +42,7 @@ jobs:
           $newexe = (Get-ChildItem $new -Recurse -Filter FioPlayer.exe | Select-Object -First 1).FullName
           Copy-Item target\release\FioPlayer.exe $newexe -Force
           $clip = Join-Path $env:RUNNER_TEMP 'clip.mp4'
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null; $env:PATH += ';C:\ProgramData\chocolatey\bin' }
           ffmpeg -loglevel error -f lavfi -i testsrc2=s=1280x720:d=60:r=24 -f lavfi -i sine=d=60 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest $clip
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $sh = New-Object -ComObject WScript.Shell

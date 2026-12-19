@@ -205,7 +205,36 @@ impl App {
             let _ = self.settings.write();
         }
     }
+    /// Keep the windowed frame for the next launch: the one saved before
+    /// fullscreen, and never the compact audio size.
+    fn remember_window(&mut self) {
+        if self.mini {
+            return;
+        }
+        let mut now = WINDOWPLACEMENT {
+            length: size_of::<WINDOWPLACEMENT>() as _,
+            ..Default::default()
+        };
+        let place = match self.full {
+            Some(saved) => saved,
+            None if unsafe { GetWindowPlacement(self.hwnd, &mut now) } != 0 => now,
+            None => return,
+        };
+        let r = place.rcNormalPosition;
+        let maximized = place.showCmd == SW_SHOWMAXIMIZED as u32
+            || (place.showCmd == SW_SHOWMINIMIZED as u32
+                && place.flags & WPF_RESTORETOMAXIMIZED != 0);
+        self.settings.window = Some(core::Placement {
+            left: r.left,
+            top: r.top,
+            right: r.right,
+            bottom: r.bottom,
+            maximized,
+        });
+    }
+
     pub(super) fn remember(&mut self) {
+        self.remember_window();
         // Every save, including the one before switching files, restarts the
         // minute; a new file's start (before its resume seek) is never saved.
         self.checkpoint_at = Instant::now();

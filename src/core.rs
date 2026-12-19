@@ -174,6 +174,27 @@ impl Captions {
     }
 }
 
+/// The windowed (restored) frame in screen pixels, and whether it was
+/// maximized, as `GetWindowPlacement` reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Placement {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+    pub maximized: bool,
+}
+impl Placement {
+    /// A frame too small or absurdly large is not restored.
+    fn sane(self) -> Option<Self> {
+        let (w, h) = (
+            i64::from(self.right) - i64::from(self.left),
+            i64::from(self.bottom) - i64::from(self.top),
+        );
+        ((320..=32_768).contains(&w) && (200..=32_768).contains(&h)).then_some(self)
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -191,6 +212,7 @@ pub struct Settings {
     pub captions: Captions,
     #[serde(deserialize_with = "crate::update::deserialize_channel")]
     pub update_channel: crate::update::Channel,
+    pub window: Option<Placement>,
     history_epoch: u64,
     #[serde(skip)]
     baseline: Option<Preferences>,
@@ -214,6 +236,7 @@ struct Preferences {
     dialogue_boost: bool,
     captions: Captions,
     update_channel: crate::update::Channel,
+    window: Option<Placement>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -231,6 +254,7 @@ impl Default for Settings {
             dialogue_boost: false,
             captions: Captions::default(),
             update_channel: crate::update::Channel::Stable,
+            window: None,
             history_epoch: 0,
             baseline: None,
             recent_changes: Vec::new(),
@@ -270,6 +294,7 @@ impl Settings {
             dialogue_boost: self.dialogue_boost,
             captions: self.captions,
             update_channel: self.update_channel,
+            window: self.window,
         }
     }
     fn from_file(p: &Path) -> std::io::Result<Self> {
@@ -288,6 +313,7 @@ impl Settings {
             .unwrap_or_default();
         s.volume = s.volume.clamp(0., 100.);
         s.captions = s.captions.bounded();
+        s.window = s.window.and_then(Placement::sane);
         if !s.history {
             s.recent.clear();
         }
@@ -372,7 +398,8 @@ impl Settings {
             timeline_previews,
             automatic_intros,
             dialogue_boost,
-            update_channel
+            update_channel,
+            window
         );
         if self.captions.size != baseline.captions.size {
             disk.captions.size = self.captions.size;

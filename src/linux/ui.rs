@@ -98,6 +98,11 @@ unsafe fn root(e: Ptr) -> Option<(f64, f64)> {
     let (mut x, mut y) = (0., 0.);
     (unsafe { gdk_event_get_root_coords(e, &mut x, &mut y) } != 0).then_some((x, y))
 }
+/// Queues an action from outside the widget callbacks (D-Bus).
+#[cfg(target_os = "linux")]
+pub fn emit_action(a: Action) {
+    emit(a)
+}
 fn emit(a: Action) {
     EVENTS.with_borrow_mut(|q| {
         if q.len() < 256 || matches!(a, Action::Close) {
@@ -130,6 +135,7 @@ unsafe fn error(e: *mut Error) -> String {
 }
 const CLICKS: &[&str] = &[
     "goto_go",
+    "queue_repeat",
     "open",
     "start_open",
     "stream",
