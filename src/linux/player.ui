@@ -338,6 +338,9 @@
                 <property name="margin">16</property>
                 <property name="valign">start</property>
                 <property name="halign">center</property>
+                <property name="wrap">True</property>
+                <property name="wrap-mode">word-char</property>
+                <property name="lines">3</property>
                 <property name="ellipsize">end</property>
                 <property name="max-width-chars">56</property>
                 <style>

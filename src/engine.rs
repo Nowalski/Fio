@@ -979,7 +979,7 @@ fn drive(
                     if Some(end.entry) == expected_entry && matches!(end.reason, 4 | 5) {
                         ui(Notice::OpenFailed(
                             open_tag,
-                            file_failure_hint(end.error).into(),
+                            crate::media::file_failure_hint(end.error).into(),
                         ));
                         playing = false;
                         loaded = false;
@@ -1233,31 +1233,5 @@ mod decode_cost_tests {
         }
         assert!(!changes_info(0));
         assert!(!changes_info(u64::MAX));
-    }
-}
-
-// mpv 0.42 client.h error families. They are not granular enough to
-// diagnose corruption or an exact codec without independent evidence.
-fn file_failure_hint(error: i32) -> &'static str {
-    match error {
-        -14 => "Audio output unavailable. Check the device and reopen the file.",
-        -15 => "Video output unavailable. Reopen the file or try software decoding.",
-        -16 => "No playable tracks found. Try another copy or format.",
-        -17 => "Format unrecognized. Check that the file downloaded completely.",
-        -18 => "Playback is unsupported. Try a copy in another format.",
-        _ => "File could not be read. Check access or try a complete copy.",
-    }
-}
-
-#[cfg(test)]
-mod file_failure_tests {
-    use super::file_failure_hint;
-    #[test]
-    fn playback_hints_distinguish_known_errors_without_polish_guesses() {
-        assert!(file_failure_hint(-17).contains("downloaded completely"));
-        assert!(file_failure_hint(-16).contains("No playable tracks"));
-        assert!(file_failure_hint(-14).contains("Check the device"));
-        assert!(file_failure_hint(-18).contains("another format"));
-        assert!(!file_failure_hint(-13).contains("codec"));
     }
 }

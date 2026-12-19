@@ -620,7 +620,8 @@ impl Desktop {
     fn toast(&mut self, message: &str) {
         self.ui.label("toast", message);
         self.ui.show("toast", true);
-        self.toast_until = Some(Instant::now() + Duration::from_secs(3));
+        // Longer messages wrap and stay a little longer to be read.
+        self.toast_until = Some(Instant::now() + model::toast_time(message));
     }
     fn scan(&mut self, paths: Vec<PathBuf>, append: bool) {
         if paths.is_empty() {
@@ -738,10 +739,21 @@ impl Desktop {
                 7 if !e.data.is_null() => {
                     let end = unsafe { &*e.data.cast::<EndFile>() };
                     if Some(end.entry) == self.target && end.reason == 4 {
+                        // Say which file failed and why, as Windows does.
+                        let message = match &self.source {
+                            Some(Source::File(p)) => format!(
+                                "Couldn't play {}. {}",
+                                file_title(p),
+                                media::file_failure_hint(end.error)
+                            ),
+                            _ => {
+                                "Could not play this source. Choose another file or stream.".into()
+                            }
+                        };
                         self.target = None;
                         self.source = None;
                         self.empty();
-                        self.toast("Could not play this source. Choose another file or stream.");
+                        self.toast(&message);
                     }
                 }
                 8 if self.target.is_some() && self.target == self.playback => {
