@@ -87,6 +87,81 @@ pub fn open_mpv() -> Result<Library, String> {
         .map_err(|e| format!("Couldn't load Fio.app's packaged media runtime: {e}"))
 }
 
+/// The standalone app carries GTK's data, GdkPixbuf's loaders and a
+/// fontconfig setup in its own bundle. Point the libraries at them before
+/// any GTK or GLib code runs, while the process is still single-threaded.
+#[cfg(fio_macos_portable)]
+pub fn prepare() {
+    let Some(contents) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.canonicalize().ok())
+        .and_then(|exe| Some(exe.parent()?.parent()?.to_path_buf()))
+        .filter(|c| c.ends_with("Contents"))
+    else {
+        return;
+    };
+    let resources = contents.join("Resources");
+    let frameworks = contents.join("Frameworks");
+    let mut vars: Vec<(&str, PathBuf)> = vec![
+        ("XDG_DATA_DIRS", resources.join("share")),
+        (
+            "GSETTINGS_SCHEMA_DIR",
+            resources.join("share/glib-2.0/schemas"),
+        ),
+        ("GTK_DATA_PREFIX", resources.clone()),
+        ("GTK_EXE_PREFIX", resources.clone()),
+        ("FONTCONFIG_PATH", resources.join("etc/fonts")),
+        ("FONTCONFIG_FILE", resources.join("etc/fonts/fonts.conf")),
+        // No GIO modules ship with the app; never load the build machine's.
+        ("GIO_MODULE_DIR", frameworks.join("gio-modules")),
+    ];
+    if let Some(cache) = pixbuf_cache(&resources, &frameworks) {
+        vars.push(("GDK_PIXBUF_MODULE_FILE", cache));
+    }
+    for (key, value) in vars {
+        // SAFETY: called first thing in main, before any thread exists.
+        unsafe { std::env::set_var(key, value) };
+    }
+}
+
+/// GdkPixbuf's loader cache must hold absolute paths, so the bundled
+/// template is filled in with this copy's location and written to the
+/// user's cache folder.
+#[cfg(fio_macos_portable)]
+fn pixbuf_cache(resources: &Path, frameworks: &Path) -> Option<PathBuf> {
+    let template =
+        fs::read_to_string(resources.join("lib/gdk-pixbuf-2.0/loaders.cache.in")).ok()?;
+    let filled = fill_pixbuf_cache(&template, frameworks)?;
+    let dir =
+        PathBuf::from(std::env::var_os("HOME")?).join("Library/Caches/io.github.nowalski.Fio");
+    fs::create_dir_all(&dir).ok()?;
+    let mut hash = std::hash::DefaultHasher::new();
+    std::hash::Hash::hash(&filled, &mut hash);
+    let path = dir.join(format!(
+        "pixbuf-loaders-{:016x}.cache",
+        std::hash::Hasher::finish(&hash)
+    ));
+    if fs::read_to_string(&path).ok().as_deref() != Some(filled.as_str()) {
+        let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
+        fs::write(&tmp, &filled).ok()?;
+        fs::rename(&tmp, &path).ok()?;
+    }
+    Some(path)
+}
+
+#[cfg(any(fio_macos_portable, test))]
+fn fill_pixbuf_cache(template: &str, frameworks: &Path) -> Option<String> {
+    // The cache quotes paths C-style.
+    let dir = frameworks
+        .to_str()?
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
+    Some(template.replace("@FIO_FRAMEWORKS@", &dir))
+}
+
+#[cfg(not(fio_macos_portable))]
+pub fn prepare() {}
+
 #[cfg(not(fio_macos_portable))]
 pub fn open_mpv() -> Result<Library, String> {
     // libmpv is loaded at runtime. Pin the major ABI and use an absolute
@@ -138,6 +213,17 @@ pub unsafe extern "C" fn get_proc(_: *mut c_void, name: *const c_char) -> *mut c
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pixbuf_cache_points_at_this_copy_and_quotes_it() {
+        let t = "\"@FIO_FRAMEWORKS@/libpixbufloader_svg.so\"\n\"svg\" 6 \"gdk-pixbuf\"\n";
+        let got =
+            fill_pixbuf_cache(t, Path::new("/Apps/My \"Fio\".app/Contents/Frameworks")).unwrap();
+        assert!(got.starts_with(
+            "\"/Apps/My \\\"Fio\\\".app/Contents/Frameworks/libpixbufloader_svg.so\"\n"
+        ));
+        assert!(got.ends_with("\"svg\" 6 \"gdk-pixbuf\"\n"));
+    }
 
     #[test]
     fn portable_lookup_fails_closed_and_never_follows_receipt_paths() {

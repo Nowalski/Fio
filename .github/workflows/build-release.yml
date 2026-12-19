@@ -16,7 +16,7 @@ on:
         type: boolean
         default: true
       macos:
-        description: Also build the unsigned macOS arm64 preview app (needs Homebrew)
+        description: Also build the standalone macOS arm64 app (ad-hoc signed, not notarized)
         type: boolean
         default: true
 permissions: {}
@@ -240,7 +240,7 @@ jobs:
           retention-days: 3
 
   macos:
-    name: macOS arm64 preview
+    name: macOS arm64 app
     needs: prepare
     if: inputs.macos
     permissions:
@@ -304,11 +304,14 @@ jobs:
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/approve-windows-release.yml" \
             --source-ref refs/heads/main --source-digest "$GITHUB_SHA"
           files=("$msi" "$msi.sigstore.json" "Fio-$FULL-win64-Portable.zip")
-          mac="Fio-$FULL-macOS-arm64-Preview.zip"
-          if [[ -f "../macos/$mac" ]]; then cp "../macos/$mac" . && files+=("$mac"); fi
+          mac="Fio-$FULL-macOS-arm64.zip"
+          mac_src="Fio-$FULL-macOS-arm64-Runtime-Source.zip"
+          if [[ -f "../macos/$mac" && -f "../macos/$mac_src" ]]; then
+            cp "../macos/$mac" "../macos/$mac_src" . && files+=("$mac" "$mac_src")
+          fi
           sha256sum "${files[@]}" > "Fio-$FULL-SHA256SUMS.txt"
           if [[ -f "$mac" ]]; then
-            where="Windows 11 x64, plus an untested, unsigned macOS preview for Apple Silicon that needs Homebrew (see Read me first.txt in the zip)."
+            where="Windows 11 x64, plus an early macOS build for Apple Silicon (not notarized; see Read me first.txt in the zip)."
           else
             where="Windows 11 x64 only."
           fi
@@ -356,16 +359,17 @@ jobs:
         run: |
           set -euo pipefail
           cd assets
-          mac="Fio-$VERSION-macOS-arm64-Preview.zip"
-          if [[ -f "../macos/$mac" ]]; then cp "../macos/$mac" .; fi
-          order=("Fio-$VERSION-Setup-x64.msi" "Fio-$VERSION-win64-Portable.zip" "fio-player_${VERSION}_amd64.deb" "$mac" "Fio-$VERSION-Corresponding-Source.zip")
+          mac="Fio-$VERSION-macOS-arm64.zip"
+          mac_src="Fio-$VERSION-macOS-arm64-Runtime-Source.zip"
+          if [[ -f "../macos/$mac" && -f "../macos/$mac_src" ]]; then cp "../macos/$mac" "../macos/$mac_src" .; fi
+          order=("Fio-$VERSION-Setup-x64.msi" "Fio-$VERSION-win64-Portable.zip" "fio-player_${VERSION}_amd64.deb" "$mac" "Fio-$VERSION-Corresponding-Source.zip" "$mac_src")
           files=()
           for f in "${order[@]}"; do [[ -f "$f" ]] && files+=("$f"); done
           test -f "Fio-$VERSION-Setup-x64.msi"
           sha256sum "${files[@]}" > "Fio-$VERSION-SHA256SUMS.txt"
           if [[ -f "fio-player_${VERSION}_amd64.deb" ]]; then where="Windows 11 x64 and Debian 13 amd64"; else where="Windows 11 x64"; fi
           if [[ -f "$mac" ]]; then
-            mac_note="There is also an untested, unsigned macOS preview for Apple Silicon Macs. It needs Homebrew; follow Read me first.txt in the zip."
+            mac_note="There is also an early macOS build for Apple Silicon Macs. It needs nothing else installed, but it is not notarized by Apple; follow Read me first.txt in the zip for the first launch."
           else
             mac_note="No macOS download is available."
           fi

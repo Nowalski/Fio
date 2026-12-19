@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- macOS: the Apple Silicon download is now a self-contained app (`Fio-VERSION-macOS-arm64.zip`) that needs no Homebrew. It bundles GTK, mpv and FFmpeg, whose sources are attached as `Fio-VERSION-macOS-arm64-Runtime-Source.zip`. It is still not notarized: Control-click and choose Open the first time.
 ## 0.1.13
 
 - macOS: releases and nightlies now include an untested preview for Apple Silicon Macs (`Fio-VERSION-macOS-arm64-Preview.zip`). It is not signed or notarized and needs Homebrew's GTK and mpv; see *Read me first.txt* in the zip.
