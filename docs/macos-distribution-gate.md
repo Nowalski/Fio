@@ -1,6 +1,13 @@
 # Fio macOS distribution gate
 
-**Do not publish a Mac download from the current development bundle.** The
+**Maintainer decision, 2026-12-19:** releases attach an *untested preview*
+zip of the development bundle (`.github/workflows/macos-preview.yml`). It is
+ad-hoc signed, not notarized, and contains only Fio's own executable, icon and
+notices; it links the user's own Homebrew GTK and libmpv. The gate below still
+applies to a **standalone** Mac download. Do not bundle Homebrew libraries into
+the preview.
+
+**Do not publish a standalone Mac download from the current development bundle.** The
 [native Apple Silicon job](https://github.com/Nowalski/Fio/actions/runs/49893534339/job/153760607191)
 at 6bcfc48 verified software-decoded pictures, CoreAudio and caption track
 selection, chapters, and offscreen frame markers 76 and 77. It was muted.

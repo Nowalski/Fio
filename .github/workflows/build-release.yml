@@ -15,6 +15,10 @@ on:
         description: Also build the Debian 13 amd64 package
         type: boolean
         default: true
+      macos:
+        description: Also build the unsigned macOS arm64 preview app (needs Homebrew)
+        type: boolean
+        default: true
 permissions: {}
 concurrency:
   group: build-release
@@ -235,6 +239,16 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  macos:
+    name: macOS arm64 preview
+    needs: prepare
+    if: inputs.macos
+    permissions:
+      contents: read
+    uses: ./.github/workflows/macos-preview.yml
+    with:
+      nightly: ${{ needs.prepare.outputs.nightly }}
+
   sign-nightly:
     name: Sign the Nightly installer
     needs: [prepare, windows]
@@ -252,7 +266,9 @@ jobs:
 
   nightly:
     name: Publish the Nightly for in-app updates
-    needs: [prepare, windows, sign-nightly]
+    needs: [prepare, windows, sign-nightly, macos]
+    # The Mac preview is optional: publish the Windows Nightly without it.
+    if: always() && needs.sign-nightly.result == 'success' && needs.macos.result != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -263,6 +279,11 @@ jobs:
         with:
           name: windows-nightly
           path: assets
+      - if: needs.macos.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos
+          path: macos
       - name: Attach the signature and replace the rolling nightly release
         shell: bash
         env:
@@ -283,10 +304,17 @@ jobs:
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/approve-windows-release.yml" \
             --source-ref refs/heads/main --source-digest "$GITHUB_SHA"
           files=("$msi" "$msi.sigstore.json" "Fio-$FULL-win64-Portable.zip")
+          mac="Fio-$FULL-macOS-arm64-Preview.zip"
+          if [[ -f "../macos/$mac" ]]; then cp "../macos/$mac" . && files+=("$mac"); fi
           sha256sum "${files[@]}" > "Fio-$FULL-SHA256SUMS.txt"
+          if [[ -f "$mac" ]]; then
+            where="Windows 11 x64, plus an untested, unsigned macOS preview for Apple Silicon that needs Homebrew (see Read me first.txt in the zip)."
+          else
+            where="Windows 11 x64 only."
+          fi
           printf '%s\n\n%s\n\n%s\n' "# Fio $FULL" \
             "Nightly test build from \`$GITHUB_SHA\`. It installs beside Fio Stable as **Fio Player Nightly**; choose **Nightly** under More → Updates to get it as an in-app update." \
-            "Windows 11 x64 only. Check downloads against the attached checksums." > ../notes.md
+            "$where Check downloads against the attached checksums." > ../notes.md
           # One rolling release: the updater reads only tags/nightly.
           gh release delete nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
           gh release create nightly "${files[@]}" "Fio-$FULL-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" \
@@ -295,8 +323,9 @@ jobs:
 
   draft:
     name: Upload the Stable draft release
-    needs: [prepare, windows, linux]
-    if: always() && needs.prepare.result == 'success' && needs.windows.result == 'success' && (needs.linux.result == 'success' || needs.linux.result == 'skipped')
+    needs: [prepare, windows, linux, macos]
+    # The Mac preview is optional; a failed one is left out of the draft.
+    if: always() && needs.prepare.result == 'success' && needs.windows.result == 'success' && (needs.linux.result == 'success' || needs.linux.result == 'skipped') && needs.macos.result != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -314,6 +343,11 @@ jobs:
         with:
           name: linux
           path: assets
+      - if: needs.macos.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos
+          path: macos
       - name: Write notes and checksums, then create the draft
         shell: bash
         env:
@@ -322,19 +356,26 @@ jobs:
         run: |
           set -euo pipefail
           cd assets
-          order=("Fio-$VERSION-Setup-x64.msi" "Fio-$VERSION-win64-Portable.zip" "fio-player_${VERSION}_amd64.deb" "Fio-$VERSION-Corresponding-Source.zip")
+          mac="Fio-$VERSION-macOS-arm64-Preview.zip"
+          if [[ -f "../macos/$mac" ]]; then cp "../macos/$mac" .; fi
+          order=("Fio-$VERSION-Setup-x64.msi" "Fio-$VERSION-win64-Portable.zip" "fio-player_${VERSION}_amd64.deb" "$mac" "Fio-$VERSION-Corresponding-Source.zip")
           files=()
           for f in "${order[@]}"; do [[ -f "$f" ]] && files+=("$f"); done
           test -f "Fio-$VERSION-Setup-x64.msi"
           sha256sum "${files[@]}" > "Fio-$VERSION-SHA256SUMS.txt"
           if [[ -f "fio-player_${VERSION}_amd64.deb" ]]; then where="Windows 11 x64 and Debian 13 amd64"; else where="Windows 11 x64"; fi
-          python3 - "$VERSION" "$where" > ../notes.md <<'PY'
+          if [[ -f "$mac" ]]; then
+            mac_note="There is also an untested, unsigned macOS preview for Apple Silicon Macs. It needs Homebrew; follow Read me first.txt in the zip."
+          else
+            mac_note="No macOS download is available."
+          fi
+          python3 - "$VERSION" "$where" "$mac_note" > ../notes.md <<'PY'
           import re, sys
-          version, where = sys.argv[1], sys.argv[2]
+          version, where, mac_note = sys.argv[1], sys.argv[2], sys.argv[3]
           text = open("../CHANGELOG.md", encoding="utf-8").read()
           m = (re.search(rf"(?ms)^## {re.escape(version)}\b[^\n]*\n(.*?)(?=^## |\Z)", text)
                or re.search(r"(?ms)^## Unreleased[^\n]*\n(.*?)(?=^## |\Z)", text))
-          print(f"# Fio {version}\n\n{where}. No macOS download is available.\n")
+          print(f"# Fio {version}\n\n{where}. {mac_note}\n")
           print(m.group(1).strip() if m else "")
           print("\nCheck downloads against the attached checksums. The corresponding source is attached.")
           PY

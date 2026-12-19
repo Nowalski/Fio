@@ -168,7 +168,8 @@ jobs:
             --source-ref refs/heads/main --source-digest "$GITHUB_SHA"
           files=()
           for f in "$msi" "$msi.sigstore.json" "Fio-$FIO_VERSION-win64-Portable.zip" \
-                   "fio-player_${FIO_VERSION}_amd64.deb" "Fio-$FIO_VERSION-Corresponding-Source.zip"; do
+                   "fio-player_${FIO_VERSION}_amd64.deb" "Fio-$FIO_VERSION-macOS-arm64-Preview.zip" \
+                   "Fio-$FIO_VERSION-Corresponding-Source.zip"; do
             [[ -f "$f" ]] && files+=("$f")
           done
           sha256sum "${files[@]}" > "Fio-$FIO_VERSION-SHA256SUMS.txt"
