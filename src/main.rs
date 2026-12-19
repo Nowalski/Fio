@@ -5,6 +5,8 @@ mod linux;
 mod macos;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn main() {
+    #[cfg(target_os = "macos")]
+    macos::prepare();
     if let Err(reason) = linux::run() {
         eprintln!("{reason}");
         std::process::exit(1);

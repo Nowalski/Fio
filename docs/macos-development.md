@@ -1,10 +1,16 @@
 # Fio on macOS: development build
 
-Releases attach an untested **preview** of this development bundle for Apple
-Silicon (`Fio-VERSION-macOS-arm64-Preview.zip`). It is not signed by a
-Developer ID or notarized, and it needs Homebrew:
-`brew install gtk+3 adwaita-icon-theme mpv`. Its *Read me first.txt* explains
-the first launch. It is **not a standalone Mac release**. The Windows binary, Linux package
+Releases attach a **standalone** Apple Silicon app
+(`Fio-VERSION-macOS-arm64.zip`) built by `installer/macos/standalone.py`:
+Homebrew's GTK, libmpv, FFmpeg and their dependencies are copied into
+`Contents/Frameworks` and rewritten to load from there, GTK's icons, schemas,
+GdkPixbuf loaders and fontconfig setup go in `Contents/Resources`, and
+`src/macos.rs` points the libraries at them at startup. CI plays it with
+`/opt/homebrew` hidden (`standalone_check.py`), and `source.py` zips the
+recipe and source archives of every bundled formula as
+`Fio-VERSION-macOS-arm64-Runtime-Source.zip`. It is ad-hoc signed only (no
+Developer ID, not notarized). The Homebrew-linked bundle below remains the
+developer build. The Windows binary, Linux package
 and Mac development bundle use the same Cargo package, lockfile and version.
 The GTK desktop shell (historically named `src/linux.rs`), its player controls
 and media rules are shared with Linux. Quartz supplies a native GL context,
