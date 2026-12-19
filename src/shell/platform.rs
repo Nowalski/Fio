@@ -300,6 +300,8 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         resume_identity: None,
         unsaved: Default::default(),
         return_from_review_exit: None,
+        wheel_volume: 0.,
+        bookmarks_for: None,
         review_exit_error: None,
         legal_tab: Default::default(),
     };
@@ -588,7 +590,16 @@ impl App {
                         self.zoom(dir * 0.25, x, y);
                     }
                 } else {
-                    self.volume_to(self.state.volume + dir * 3.);
+                    // Gather fractions of a notch; a turn back starts over.
+                    if self.wheel_volume * dir < 0. {
+                        self.wheel_volume = 0.;
+                    }
+                    self.wheel_volume += dir * 3.;
+                    let step = self.wheel_volume.trunc();
+                    if step != 0. {
+                        self.wheel_volume -= step;
+                        self.volume_to(self.state.volume + step);
+                    }
                 }
             }
             WM_LBUTTONDBLCLK if cinema => {
@@ -1245,6 +1256,13 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
         // Windows can end the process right after this message (shut down,
         // restart, sign out) without WM_CLOSE: keep the resume time and
         // preferences first.
+        // Review notes live only in memory until exported. A restart for
+        // updates or a sign-out would drop them, so write the same recovery
+        // file that "Save" in the exit prompt writes, without blocking.
+        WM_QUERYENDSESSION => {
+            mutate(App::save_review_for_session_end);
+            return 1;
+        }
         WM_ENDSESSION if w != 0 => {
             mutate(App::checkpoint);
             return 0;

@@ -384,10 +384,12 @@ fn request(
 ) -> io::Result<Transfer> {
     // No automatic redirects, OS authentication, cookies or insecure TLS.
     // An asset endpoint alone may hand off to one exact GitHub CDN hostname.
+    // The system proxy is used (networks that require one could never
+    // check); signatures and attestations are verified either way.
     unsafe {
         let session = Internet::new(WinHttpOpen(
             w!("FioUpdate/2"),
-            WINHTTP_ACCESS_TYPE_NO_PROXY,
+            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
             null(),
             null(),
             0,
@@ -508,7 +510,10 @@ fn get(
     if url.host_str() != Some(API) || url.scheme() != "https" {
         return Err(io::Error::other("Unexpected release origin."));
     }
-    let deadline = Instant::now() + Duration::from_secs(90);
+    // 90 s, or long enough for the whole limit at about 1 Mbit/s: an
+    // installer is tens of MB. A stall still ends on the per-read timeout.
+    let allowed = Duration::from_secs(90).max(Duration::from_secs(limit / (128 * 1024)));
+    let deadline = Instant::now() + allowed;
     match request(
         url,
         kind.header(),

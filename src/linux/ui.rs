@@ -213,6 +213,49 @@ const CLICKS: &[&str] = &[
     "scene_import",
     "scene_export",
 ];
+/// Controls hidden in the Mac preview: tools whose handlers are Linux-only.
+#[cfg(not(target_os = "linux"))]
+const MAC_LATER: &[&str] = &[
+    "scopes",
+    "look_state",
+    "bright",
+    "loop_text",
+    "dialogue",
+    "compact",
+    "decode",
+    "compare",
+    "hwdec",
+    "update",
+    "lab_note",
+    "intro_heading",
+    "intro_sep",
+    "notes_sep",
+    "notes_heading",
+    "notes_scope",
+    "scenes_sep",
+    "scenes_heading",
+    "scene_name",
+    "scene_note",
+    "add_audio",
+    "subs2_heading",
+    "subs2",
+    "autosub",
+];
+/// As `MAC_LATER`, but hides the row that holds each control.
+#[cfg(not(target_os = "linux"))]
+const MAC_LATER_ROWS: &[&str] = &[
+    "bright_text",
+    "look_cinema",
+    "loop_a",
+    "intro_find",
+    "note_text",
+    "notes",
+    "del_note",
+    "scene_list",
+    "scene_start",
+    "scene_warnings",
+    "scene_import",
+];
 const COMBOS: &[&str] = &[
     "items",
     "aspect",
@@ -469,7 +512,10 @@ unsafe extern "C" fn scroll(_: Ptr, e: Ptr, _: Ptr) -> i32 {
     let (mut x, mut y) = (0., 0.);
     let mut mods = 0;
     unsafe { gdk_event_get_state(e, &mut mods) };
-    if mods & 4 != 0 {
+    // ⌘ on a Mac, as the help says (the same mask as `key`).
+    let zoom = mods & 4 != 0
+        || (cfg!(target_os = "macos") && mods & ((1 << 4) | (1 << 26) | (1 << 28)) != 0);
+    if zoom {
         // Ctrl+wheel zooms the picture around the pointer, as on Windows.
         let steps = unsafe {
             if gdk_event_get_scroll_direction(e, &mut d) != 0 {
@@ -534,6 +580,8 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         115 if ctrl => "screenshot",
         98 if ctrl => "add_mark",
         107 if ctrl => "marks",
+        // Ctrl+J (chapters) and A (audio) open the same popovers as on Windows.
+        106 if ctrl => "marks",
         117 if ctrl => "stream",
         113 if ctrl => "quit",
         102 if ctrl => "search_subs",
@@ -574,7 +622,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         98 => "add_mark",
         110 if cfg!(target_os = "linux") => "lab_note",
         99 => "marks",
-        115 => "captions",
+        115 | 97 => "captions",
         114 => "repeat",
         122 => "sleep_menu",
         103 => "goto",
@@ -858,8 +906,17 @@ impl Ui {
                     0,
                 );
             }
+            // The Mac preview leaves these tools out (their handlers are
+            // Linux-only), so hide them rather than show dead buttons.
             #[cfg(not(target_os = "linux"))]
-            gtk_widget_set_visible(ui.w("scopes"), 0);
+            {
+                for id in MAC_LATER {
+                    gtk_widget_set_visible(ui.w(id), 0);
+                }
+                for id in MAC_LATER_ROWS {
+                    gtk_widget_set_visible(gtk_widget_get_parent(ui.w(id)), 0);
+                }
+            }
             signal(win, c"key-press-event", key as *const (), 0);
             #[cfg(target_os = "linux")]
             {
@@ -933,8 +990,17 @@ impl Ui {
             }
         }
     }
+    /// Only when the text changes: GTK3 rebuilds the button's label (and
+    /// relayouts the window) on every set, even with the same text.
     pub fn button_label(&self, id: &str, text: &str) {
-        unsafe { gtk_button_set_label(self.w(id), c(text).as_ptr()) }
+        unsafe {
+            let w = self.w(id);
+            let val = c(text);
+            let cur = gtk_button_get_label(w);
+            if cur.is_null() || CStr::from_ptr(cur) != val.as_c_str() {
+                gtk_button_set_label(w, val.as_ptr());
+            }
+        }
     }
     pub fn title(&self, text: &str) {
         self.label("title", text);

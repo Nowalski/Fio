@@ -27,6 +27,11 @@ pub fn filter(degrees: i64) -> Option<String> {
 }
 
 /// The clockwise turn the file's own rotation tag asks for.
+/// Drops the turn, e.g. before another file opens (its own turn is
+/// added once it has loaded).
+pub fn clear(p: &Player) {
+    let _ = p.command(&["vf", "remove", LABEL]);
+}
 pub fn tagged(p: &Player) -> i64 {
     p.number("current-tracks/video/demux-rotation")
         .map_or(0, |r| r as i64)

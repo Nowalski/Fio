@@ -12,6 +12,19 @@ impl App {
         self.journal.pending_counts(&self.unsaved, active, &text)
     }
 
+    /// Windows is ending the session: keep unsaved notes and drafts in a
+    /// recovery file (the exit prompt's "Save"), unless browsing privately.
+    pub(super) fn save_review_for_session_end(&mut self) {
+        if self.private || self.review_counts() == (0, 0) {
+            return;
+        }
+        let (active, draft) = self.active_draft();
+        let recovery = self.journal.recovery_packet(active, &draft);
+        if let Ok(data) = serde_json::to_vec_pretty(&recovery) {
+            let _ = workspace::save("Session notes", "json", &data);
+        }
+    }
+
     pub(super) fn request_close(&mut self) {
         if self.closing || !self.scene_can_replace_draft() {
             return;
