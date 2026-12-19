@@ -37,8 +37,13 @@ def main():
         for row in manifest["formulas"]:
             name = row["formula"]
             folder = f"{name}-{row['version']}"
-            z.writestr(f"{folder}/{name}.rb", run("brew", "cat", name))
-            out = run("brew", "fetch", "--build-from-source", "--retry", name)
+            # Homebrew keeps the exact recipe it installed inside the keg.
+            recipe = Path(run("brew", "--prefix").strip()) / "Cellar" / name / row["version"] / ".brew" / f"{name}.rb"
+            z.write(recipe, f"{folder}/{name}.rb")
+            try:
+                out = run("brew", "fetch", "--build-from-source", "--retry", name)
+            except subprocess.CalledProcessError as err:
+                raise SystemExit(f"Could not fetch the source of {name}:\n{err.output}")
             paths = re.findall(r"^(?:Downloaded to|Already downloaded): (.+)$", out, re.M)
             main = Path(run("brew", "--cache", "--build-from-source", name).strip())
             if main.is_file():
