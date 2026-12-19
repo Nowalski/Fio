@@ -47,7 +47,12 @@ versions or CPUs is implied.
 - Open files, a folder, a local M3U/PLS playlist, or a saved Fio queue. Drop
   local files onto the window, or start with `fio-player -- movie.mkv`.
 - The queue (**Q**) can be searched by file name. **Move up** and **Move down**
-  change where the playing file sits, and **Shuffle** mixes the files after it.
+  change where the playing file sits, **Shuffle** mixes the files after it, and
+  **Repeat** starts again at the first file after the last one.
+- Desktop media widgets, media keys and Bluetooth headsets can play, pause,
+  skip and seek while Fio is in the background (MPRIS, as
+  `org.mpris.MediaPlayer2.fio`). They see the file name, or "Private playback"
+  in private playback; no path is shared.
 - Local files resume where you stopped; **Home** starts over. Positions are
   kept per file in `$XDG_STATE_HOME/fio-player/resume-v1` and are not read or
   written in private playback.

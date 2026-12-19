@@ -283,7 +283,7 @@ unsafe fn property(iface: &CStr, name: &CStr) -> Ptr {
             (true, b"CanQuit") => b(true),
             (true, b"CanRaise" | b"HasTrackList") => b(false),
             (true, b"Identity") => s(c"Fio"),
-            (true, b"DesktopEntry") => s(c"fio-player"),
+            (true, b"DesktopEntry") => s(c"io.github.Nowalski.Fio"),
             (true, b"SupportedUriSchemes" | b"SupportedMimeTypes") => none(),
             (false, b"PlaybackStatus") => s(st.status()),
             (false, b"LoopStatus") => s(st.loop_status()),
