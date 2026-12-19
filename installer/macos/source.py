@@ -10,7 +10,6 @@ macOS download. Fio's own source is in the release's Corresponding-Source zip.
 import argparse
 import json
 from pathlib import Path
-import re
 import subprocess
 import zipfile
 
@@ -40,19 +39,26 @@ def main():
             # Homebrew keeps the exact recipe it installed inside the keg.
             recipe = Path(run("brew", "--prefix").strip()) / "Cellar" / name / row["version"] / ".brew" / f"{name}.rb"
             z.write(recipe, f"{folder}/{name}.rb")
+            cache = Path(run("brew", "--cache").strip())
+            before = set((cache / "downloads").glob("*"))
             try:
-                out = run("brew", "fetch", "--build-from-source", "--retry", name)
+                run("brew", "fetch", "--build-from-source", "--retry", name)
             except subprocess.CalledProcessError as err:
                 raise SystemExit(f"Could not fetch the source of {name}:\n{err.output}")
-            paths = re.findall(r"^(?:Downloaded to|Already downloaded): (.+)$", out, re.M)
+            # The main source (an archive, or a checkout folder for git
+            # sources) plus any resources and patches this fetch downloaded.
             main = Path(run("brew", "--cache", "--build-from-source", name).strip())
-            if main.is_file():
-                paths.append(str(main))
-            if not paths:
-                raise SystemExit(f"No source downloaded for {name}:\n{out}")
-            for p in dict.fromkeys(paths):
-                path = Path(p.strip())
-                z.write(path, f"{folder}/{path.name}")
+            found = [main] if main.exists() else []
+            found += sorted(set((cache / "downloads").glob("*")) - before - {main.resolve()})
+            if not found:
+                raise SystemExit(f"No source found for {name} in {cache}")
+            for path in dict.fromkeys(p.resolve() for p in found):
+                if path.is_dir():
+                    for f in sorted(path.rglob("*")):
+                        if f.is_file() and ".git" not in f.relative_to(path).parts:
+                            z.write(f, f"{folder}/{path.name}/{f.relative_to(path)}")
+                elif not path.name.endswith(".incomplete"):
+                    z.write(path, f"{folder}/{path.name}")
             readme.append(f"{name} {row['version']}  license: {row['license']}  {row['homepage']}")
         z.writestr("formulas.json", json.dumps(manifest["formulas"], indent=2) + "\n")
         z.writestr("README.txt", "\n".join(readme) + "\n")
