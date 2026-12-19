@@ -1,0 +1,74 @@
+# TEMPORARY: screenshots for the manifest change; removed before merge.
+name: tmp manifest shots
+on:
+  push:
+    branches: [claude/project-thread-9faf80]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0
+      AWS_LC_SYS_PREBUILT_NASM: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'nasm-win64.zip'
+          $out = Join-Path $env:RUNNER_TEMP 'nasm-tool'
+          Invoke-WebRequest -Uri 'https://www.nasm.us/pub/nasm/releasebuilds/3.02/win64/nasm-3.02-win64.zip' -OutFile $zip
+          if ((Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant() -cne '161d0bfaff53c2f9e9f3e69fd0672323ebabafd1268976a5cec11be92a19aee7') { throw 'NASM checksum mismatch.' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $out
+          $env:PATH = (Join-Path $out 'nasm-3.02') + ';' + $env:PATH
+          rustup toolchain install 1.100.0 --profile minimal
+          cargo build --release --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Screenshots before and after
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $shots = Join-Path $env:RUNNER_TEMP 'shots'; New-Item -ItemType Directory $shots | Out-Null
+          $zip = Join-Path $env:RUNNER_TEMP 'portable.zip'
+          Invoke-WebRequest -Uri 'https://github.com/Nowalski/Fio/releases/download/v0.1.14/Fio-0.1.14-win64-Portable.zip' -OutFile $zip
+          $old = Join-Path $env:RUNNER_TEMP 'old'; Expand-Archive $zip $old
+          $new = Join-Path $env:RUNNER_TEMP 'new'; Expand-Archive $zip $new
+          $oldexe = (Get-ChildItem $old -Recurse -Filter FioPlayer.exe | Select-Object -First 1).FullName
+          $newexe = (Get-ChildItem $new -Recurse -Filter FioPlayer.exe | Select-Object -First 1).FullName
+          Copy-Item target\release\FioPlayer.exe $newexe -Force
+          $clip = Join-Path $env:RUNNER_TEMP 'clip.mp4'
+          ffmpeg -loglevel error -f lavfi -i testsrc2=s=1280x720:d=60:r=24 -f lavfi -i sine=d=60 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest $clip
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $sh = New-Object -ComObject WScript.Shell
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save((Join-Path $shots "$name.png")); $g.Dispose(); $bmp.Dispose()
+          }
+          foreach ($pair in @(@('old', $oldexe), @('new', $newexe))) {
+            $tag = $pair[0]
+            $p = Start-Process -FilePath $pair[1] -ArgumentList @('--pause', '--', $clip) -PassThru
+            Start-Sleep 8
+            $null = $sh.AppActivate($p.Id); Start-Sleep 1
+            Shot "$tag-1-main"
+            $sh.SendKeys('p'); Start-Sleep 2; Shot "$tag-2-picture"
+            $sh.SendKeys('{ESC}'); Start-Sleep 1
+            $sh.SendKeys('v'); Start-Sleep 2; Shot "$tag-3-sound"
+            $sh.SendKeys('{ESC}'); Start-Sleep 1
+            $sh.SendKeys('{F1}'); Start-Sleep 2; Shot "$tag-4-help"
+            $sh.SendKeys('{ESC}'); Start-Sleep 1
+            [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 500, 300
+            Start-Sleep 1; Shot "$tag-5-hover"
+            Stop-Process -Id $p.Id -Force; Start-Sleep 2
+          }
+          "SHOTS=$shots" | Out-File -Append $env:GITHUB_ENV
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manifest-shots
+          path: ${{ env.SHOTS }}
