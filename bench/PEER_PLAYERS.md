@@ -112,3 +112,23 @@ is the same for every player. Steady playback was effectively equal.
 
 VLC, MPC-HC and FFmpeg are trademarks or projects of their respective owners
 and are named only to identify the software that was measured.
+
+## Regression check: 0.1.14 vs main on a GitHub runner (2026-12-20)
+
+The same tool, run as `--players fio baseline --pairs 22` on a GitHub-hosted
+`windows-2025` runner: 4 vCPU AMD EPYC 7763, no GPU (Microsoft Hyper-V
+Video, so software decoding), 22 shuffled rounds per clip, all 88 launches
+succeeded. `fio` is main after PR 74 (preferred languages, sound output,
+per-file track memory); `baseline` is the published 0.1.14 portable build,
+with the same runtime files.
+
+| Clip | main median (p95) | 0.1.14 median (p95) | 0.1.14 minus main, same round [95% range] |
+|---|---|---|---|
+| 1080p60 H.264 | 369 ms (379) | 365 ms (372) | −2.9 ms [−11.5, +2.5] |
+| 4K24 HEVC 10-bit | 915 ms (946) | 906 ms (939) | −5.4 ms [−14.0, +3.5] |
+
+Both ranges include zero: no measurable startup change. The runner has no
+GPU, so its absolute times are much slower than the PC above and must not be
+compared with them; steady 4K playback could not keep up there for either
+build. The 0.1.8 table above is still the published comparison with other
+players; repeating it needs the same PC.
