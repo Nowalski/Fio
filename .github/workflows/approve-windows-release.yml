@@ -89,6 +89,13 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - name: Refuse publish with a typed digest
+        # Publishing reads the draft, which a typed digest skips: say so
+        # instead of signing and quietly not publishing.
+        if: inputs.publish && inputs.sha256 != ''
+        run: |
+          echo "::error::Publishing needs the draft path: leave sha256 empty, or turn publish off."
+          exit 1
       - name: Bind the exact package and public source
         id: release
         shell: bash

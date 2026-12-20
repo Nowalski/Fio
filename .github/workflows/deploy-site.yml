@@ -56,6 +56,14 @@ jobs:
             echo "$code $u"
             [[ "$code" == 200 ]] || { echo "::error::$u answered $code"; exit 1; }
           done
+      - name: Check the homepage in a browser
+        # Uses the runner's Google Chrome; only the Python client is installed.
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/pw"
+          "$RUNNER_TEMP/pw/bin/pip" install --quiet "playwright==1.66.1"
+          "$RUNNER_TEMP/pw/bin/python" tools/check-site.py
       - name: Commit the update to Main
         if: inputs.version != ''
         shell: bash

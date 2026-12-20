@@ -58,6 +58,13 @@ def main() -> int:
         print("usage: after-release.py MAJOR.MINOR.PATCH", file=sys.stderr)
         return 2
     v = sys.argv[1]
+    # Never move the download links back to an older release.
+    linked = re.findall(rf"releases/download/v({SEMVER})/", Path("README.md").read_text(encoding="utf-8"))
+    as_tuple = lambda x: tuple(map(int, x.split(".")))
+    newest = max(linked, key=as_tuple, default=None)
+    if newest and as_tuple(v) < as_tuple(newest):
+        print(f"README already links {newest}, newer than {v}; nothing changed.", file=sys.stderr)
+        return 1
     edits = {
         "README.md": lambda t: links(t, v),
         "site/index.html": lambda t: links(t, v),

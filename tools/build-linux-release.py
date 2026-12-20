@@ -139,8 +139,10 @@ def package(stable):
         desktop = stage / "usr/share/applications" / f"{APP}.desktop"
         icon = stage / "usr/share/icons/hicolor/scalable/apps" / f"{APP}.svg"
         doc = stage / "usr/share/doc/fio-player"
+        metainfo = stage / "usr/share/metainfo" / f"{APP}.metainfo.xml"
         control = stage / "DEBIAN/control"
-        for directory in [app.parent, desktop.parent, icon.parent, doc, control.parent]:
+        for directory in [app.parent, desktop.parent, icon.parent, doc, metainfo.parent,
+                          control.parent]:
             directory.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(binary, app)
         app.chmod(0o755)
@@ -154,10 +156,38 @@ def package(stable):
         shutil.copyfile(ROOT / "docs/linux.md", doc / "README.md")
         (doc / "copyright").write_text(notices(metadata), encoding="utf-8")
         stage_rust_library_notices(doc, rust_identity, rust_notice)
+        # Software centres read the AppStream file; dates come from the
+        # commit so rebuilds match.
+        released = output("git", "log", "-1", "--format=%cs")
+        metainfo.write_text(
+            (ROOT / "installer/linux" / metainfo.name).read_text(encoding="utf-8")
+            .replace("@VERSION@", package_version).replace("@DATE@", released),
+            encoding="utf-8", newline="\n")
+        if shutil.which("appstreamcli"):
+            subprocess.run(["appstreamcli", "validate", "--no-net", "--pedantic", metainfo],
+                           check=True)
+        # Debian policy wants a changelog; a native package names it changelog.gz.
+        with open(doc / "changelog.gz", "wb") as raw, gzip.GzipFile(
+                filename="", mode="wb", fileobj=raw, compresslevel=9, mtime=0) as packed:
+            packed.write((ROOT / "CHANGELOG.md").read_bytes())
+        payload = sorted(p for p in stage.rglob("*")
+                         if p.is_file() and p.relative_to(stage).parts[0] != "DEBIAN")
+        for path in payload:
+            if path != app:
+                path.chmod(0o644)
+        # md5sums lets dpkg --verify and debsums check the installed files.
+        md5sums = stage / "DEBIAN/md5sums"
+        md5sums.write_text("".join(
+            f"{hashlib.md5(p.read_bytes()).hexdigest()}  {p.relative_to(stage).as_posix()}\n"
+            for p in payload), encoding="utf-8")
+        md5sums.chmod(0o644)
+        installed_kib = sum(-(-p.stat().st_size // 1024) for p in payload) + len(
+            {p.parent for p in payload})
         control.write_text(
             "Package: fio-player\n"
             f"Version: {package_version}\n"
             "Architecture: amd64\n"
+            f"Installed-Size: {installed_kib}\n"
             "Section: video\nPriority: optional\n"
             "Maintainer: Fio contributors <21989757+Nowalski@users.noreply.github.com>\n"
             "Homepage: https://nowalski.github.io/Fio/\n"

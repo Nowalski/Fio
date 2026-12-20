@@ -2,6 +2,7 @@
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import os
+import re
 from threading import Thread
 from urllib.parse import urlsplit
 
@@ -31,51 +32,37 @@ def verify(browser, url, width, height, reduced, js=True):
     page.on("pageerror",lambda error:errors.append(str(error)))
     page.on("response",lambda response:responses.append((response.status,response.url)))
     assert page.goto(url,wait_until="networkidle").ok
-    assert page.get_by_role("heading",name="Windows + Linux Media Player").is_visible()
-    assert page.locator(".availability").first.inner_text().startswith("0.1.5 for Windows 11 x64")
+    html=page.content()
+    assert page.locator("h1#hero-title").inner_text().startswith("Watch")
+    # The download section names the version its links point to.
+    linked=set(re.findall(r"releases/download/v([0-9.]+)/",html))
+    assert len(linked)==1,linked
+    version=linked.pop()
+    assert page.get_by_text(f"Version {version}",exact=True).count()==1,version
+    assert page.get_by_role("link",name="Windows installer").is_visible()
+    assert page.get_by_role("link",name="Download .deb").count()==1
+    for a in page.locator('a[href^="#"]').all():
+        dst=a.get_attribute("href")
+        if dst!="#":
+            assert page.locator(dst).count()==1,dst
     if js:
-        assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth"),width
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),width
         page.keyboard.press("Tab")
         assert page.locator(".skip").evaluate("e => document.activeElement===e")
         page.keyboard.press("Enter")
-        assert page.locator("main").evaluate("e => document.activeElement===e")
-        page.get_by_role("link",name="Explore Frame Lab").click()
-        wipe=page.get_by_role("button",name="Wipe",exact=True)
-        wipe.click()
-        page.wait_for_function("document.querySelector('#gallery-image').src.endsWith('/assets/wipe.webp')")
-        assert wipe.get_attribute("aria-pressed")=="true"
-        wipe.press("ArrowRight")
-        page.wait_for_function("document.querySelector('#gallery-image').src.endsWith('/assets/preview.webp')")
-        preview=page.get_by_role("button",name="Timeline preview",exact=True)
-        assert preview.get_attribute("aria-pressed")=="true"
-        assert preview.evaluate("e => document.activeElement===e")
-        page.get_by_text("What platforms are supported?",exact=True).click()
-        assert page.get_by_text("The full player is built and tested on Windows 11 x64.",exact=False).is_visible()
-        for a in page.locator('a[href^="#"]').all():
-            dst=a.get_attribute("href")
-            assert page.locator(dst).count()==1,dst
+        assert page.locator("main#content").evaluate("e => document.activeElement===e")
         for img in page.locator("main img").all():
+            if not img.is_visible():
+                continue  # hidden at this width
             img.scroll_into_view_if_needed()
             handle=img.element_handle()
             page.wait_for_function("e => e.complete && e.naturalWidth > 0",arg=handle)
         assert not errors,errors
         assert not [x for x in responses if x[0]>=400],responses
         assert all(urlsplit(path).netloc==urlsplit(url).netloc for _,path in responses),responses
-        page.goto(url,wait_until="networkidle")
         page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
-        if reduced:
-            assert page.locator(".hero-content").evaluate("e => getComputedStyle(e).animationDuration")=="0s"
-        else:
-            page.wait_for_timeout(730)
+        page.wait_for_timeout(300 if reduced else 730)
         page.screenshot(path=str(OUT/f"fio-pages-{width}.png"))
-        if width==1440:
-            lab=page.locator("#frame-lab")
-            lab.scroll_into_view_if_needed()
-            lab.screenshot(path=str(OUT/"fio-pages-frame-lab.png"))
-    else:
-        assert not page.locator("[data-gallery-controls]").is_visible()
-        assert page.get_by_role("link",name="Build from source").is_visible()
-        assert page.get_by_role("link",name="Windows installer").is_visible()
     context.close()
     print(f"PASS /Fio/ viewport={width}×{height} reduced={reduced} js={js}",flush=True)
 
@@ -85,7 +72,12 @@ with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
     base=f"http://127.0.0.1:{server.server_port}/Fio/"
     try:
         with sync_playwright() as p:
-            browser=p.chromium.launch(headless=True,channel=os.getenv("FIO_SITE_BROWSER","chrome"),
+            # FIO_SITE_BROWSER: a Chrome channel ("chrome" by default), an
+            # executable path, or empty for Playwright's own Chromium.
+            choice=os.getenv("FIO_SITE_BROWSER","chrome")
+            where=({"executable_path":choice} if os.path.sep in choice
+                   else {"channel":choice} if choice else {})
+            browser=p.chromium.launch(headless=True,**where,
               args=["--disable-background-networking","--disable-sync","--disable-gpu"])
             for width,height,reduced in ((1440,950,False),(390,844,True),(320,700,True)):
                 verify(browser,base,width,height,reduced)

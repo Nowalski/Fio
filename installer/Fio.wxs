@@ -33,11 +33,22 @@
         <Directory Id="INSTALLFOLDER" Name="$(InstallName)">
           <Component Id="FioOpenWith" Guid="*">
             <RegistryValue Root="HKCU" Key="Software\Classes\$(FioOpenWithId)" Value="$(InstallName)" Type="string" />
+            <RegistryValue Root="HKCU" Key="Software\Classes\$(FioOpenWithId)" Name="FriendlyTypeName" Value="$(InstallName) media" Type="string" />
+            <RegistryValue Root="HKCU" Key="Software\Classes\$(FioOpenWithId)\DefaultIcon" Value="&quot;[INSTALLFOLDER]FioPlayer.exe&quot;,0" Type="string" />
             <RegistryValue Root="HKCU" Key="Software\Classes\$(FioOpenWithId)\shell\open\command"
                            Value="&quot;[INSTALLFOLDER]FioPlayer.exe&quot; &quot;%1&quot;" Type="string" KeyPath="yes" />
-            <?foreach FioExtension in .mp4;.mkv;.mov;.webm;.avi;.m4v;.ts;.m2ts;.mts;.mpg;.mpeg;.wmv;.flv;.ogv;.3gp;.mp3;.flac;.wav;.m4a;.m4b;.aac;.ogg;.opus;.wma;.mka;.aiff;.alac ?>
+            <!-- Lists Fio in Settings > Apps > Default apps, so it can be made
+                 the default player. Stable and Nightly each register under
+                 their own installer key and name. -->
+            <RegistryValue Root="HKCU" Key="$(InstallerKey)\Capabilities" Name="ApplicationName" Value="$(InstallName)" Type="string" />
+            <RegistryValue Root="HKCU" Key="$(InstallerKey)\Capabilities" Name="ApplicationDescription" Value="Play videos, music and network streams." Type="string" />
+            <RegistryValue Root="HKCU" Key="$(InstallerKey)\Capabilities" Name="ApplicationIcon" Value="&quot;[INSTALLFOLDER]FioPlayer.exe&quot;,0" Type="string" />
+            <RegistryValue Root="HKCU" Key="Software\RegisteredApplications" Name="$(InstallName)" Value="$(InstallerKey)\Capabilities" Type="string" />
+            <?foreach FioExtension in .mp4;.mkv;.mov;.webm;.avi;.m4v;.ts;.m2ts;.m2t;.mts;.mpg;.mpeg;.vob;.wmv;.asf;.flv;.f4v;.ogv;.3gp;.3g2;.divx;.mxf;.rm;.rmvb;.mp3;.mp2;.flac;.wav;.m4a;.m4b;.aac;.ac3;.dts;.ogg;.oga;.opus;.wma;.mka;.aiff;.aif;.alac;.ape;.wv;.caf;.weba;.m3u;.m3u8;.pls ?>
             <RegistryValue Root="HKCU" Key="Software\Classes\$(FioExtension)\OpenWithProgids"
                            Name="$(FioOpenWithId)" Value="" Type="string" />
+            <RegistryValue Root="HKCU" Key="$(InstallerKey)\Capabilities\FileAssociations"
+                           Name="$(FioExtension)" Value="$(FioOpenWithId)" Type="string" />
             <?endforeach ?>
           </Component>
           <Component Id="FioInstalledIdentity" Guid="*">
