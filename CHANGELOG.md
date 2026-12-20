@@ -2,7 +2,6 @@
 
 ## Unreleased
 
-- Windows: fixed a crash at startup in development builds after the Sound output button was added (its control id was past the layout table). Fio now refuses to build when a control id is out of range.
 - Windows and Linux: picking an audio or subtitle track in one file no longer carries its track number into the next file, so each file starts from your preferred languages.
 - Windows: the Sound tool (**V**) shows the sound output and opens the list of outputs. A chosen output that comes back (plugged in, switched on) is used again, and switching back to the system default is saved.
 - Windows: **Esc** in the scene marker editor asks before discarding unsaved edits, Ctrl+C and Ctrl+S say what to do when no video is open, screen readers name the queue, notes, shortcut, scene and subtitle lists, and settings saved while another Fio window is saving wait for it instead of failing.
