@@ -80,6 +80,8 @@ mod startup;
 mod subtitle_cues;
 #[cfg(any(windows, unix))]
 mod time_view;
+#[cfg(any(windows, unix))]
+mod track_memory;
 #[cfg(windows)]
 mod update;
 #[cfg(any(windows, unix))]

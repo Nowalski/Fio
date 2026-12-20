@@ -763,6 +763,37 @@ impl Player {
         let owned = OwnedNode(&self.api, out);
         Some(read(&owned.1))
     }
+    /// Sound outputs mpv can use, "auto" first, as (name, description).
+    /// At most 64, with long descriptions cut.
+    pub fn audio_devices(&self) -> Vec<(String, String)> {
+        self.read_node("audio-device-list", |list| {
+            list.array()
+                .iter()
+                .take(64)
+                .filter_map(|row| {
+                    let name = row.item("name")?.as_str()?;
+                    if name.is_empty() || name.len() > 512 {
+                        return None;
+                    }
+                    let about = row
+                        .item("description")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(name);
+                    let about: String =
+                        about.chars().filter(|c| !c.is_control()).take(80).collect();
+                    Some((
+                        name.to_owned(),
+                        if about.is_empty() {
+                            name.to_owned()
+                        } else {
+                            about
+                        },
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+    }
     pub fn number(&self, k: &str) -> Option<f64> {
         let key = CString::new(k).unwrap();
         let mut val = 0.0f64;

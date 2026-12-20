@@ -63,6 +63,7 @@ fn is_branch(id: usize) -> bool {
             | AUDIO_SYNC_MENU
             | SLEEP_MENU
             | ALANG_MENU
+            | DEVICE_MENU
             | SLANG_MENU
     )
 }

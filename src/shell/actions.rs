@@ -8,6 +8,17 @@ fn separator() -> MenuItem {
     (0, String::new(), false, false)
 }
 impl App {
+    /// The sound output in use, as the menu names it.
+    fn device_name(&self) -> &str {
+        match self
+            .audio_devices
+            .iter()
+            .find(|(n, _)| *n == self.audio_device)
+        {
+            Some((name, about)) if name != "auto" => about,
+            _ => "System default",
+        }
+    }
     fn pin_menu_item(&self) -> MenuItem {
         let label = if self.full.is_some() {
             "Keep on top (windowed only)"
@@ -157,6 +168,12 @@ impl App {
                 }
                 items.extend([
                     separator(),
+                    (
+                        DEVICE_MENU,
+                        format!("Sound output: {}", self.device_name()),
+                        self.audio_devices.len() > 1,
+                        false,
+                    ),
                     normal(
                         ALANG_MENU,
                         &format!("Preferred language: {}", self.settings.audio_lang.name()),
@@ -239,6 +256,23 @@ impl App {
                 ]);
                 items
             }
+            DEVICE_MENU => self
+                .audio_devices
+                .iter()
+                .take(64)
+                .enumerate()
+                .map(|(i, (name, about))| {
+                    toggle(
+                        DEVICE + i,
+                        if name == "auto" {
+                            "System default"
+                        } else {
+                            about
+                        },
+                        *name == self.audio_device,
+                    )
+                })
+                .collect(),
             ALANG_MENU | SLANG_MENU => {
                 let (base, now) = if id == ALANG_MENU {
                     (ALANG, self.settings.audio_lang)
@@ -1267,7 +1301,7 @@ impl App {
                 SUB | SPEED | AUDIO | MORE | RECENT | CHAPTERS | DUAL_MENU | TIMELINE_MENU
                 | MEDIA_MENU | PLAYBACK_MENU | REVIEW_MENU | QUEUE_ORDER_MENU | CAPTION_TUNING
                 | AUDIO_SYNC_MENU | BOOKMARKS_MENU | SCENE_MENU | ASPECT_MENU | SLEEP_MENU
-                | ALANG_MENU | SLANG_MENU => self.popup(id),
+                | ALANG_MENU | SLANG_MENU | DEVICE_MENU => self.popup(id),
                 SLEEP_OFF | SLEEP_END | SLEEP_EXTEND | SLEEP_BADGE => self.sleep_action(id),
                 _ if (SLEEP_PRESET..SLEEP_PRESET + sleep::PRESETS.len()).contains(&id) => {
                     self.sleep_action(id)
@@ -1732,6 +1766,24 @@ impl App {
                     // A speed chosen while D is held stays after release.
                     self.hold_speed = None;
                     self.set("speed", &SPEEDS[id - RATE].to_string())
+                }
+                _ if (DEVICE..DEVICE + 64).contains(&id) => {
+                    let Some((name, about)) = self.audio_devices.get(id - DEVICE).cloned() else {
+                        return;
+                    };
+                    let name = if name == "auto" { String::new() } else { name };
+                    self.engine.send(Command::AudioDevice(Some(name.clone())));
+                    self.settings.audio_device = name.clone();
+                    let label = if name.is_empty() {
+                        "the system default"
+                    } else {
+                        &about
+                    };
+                    if !self.private && self.settings.write().is_err() {
+                        self.notify("Changed for this session. Couldn't save preferences.");
+                    } else {
+                        self.notify(format!("Sound plays through {label}"));
+                    }
                 }
                 _ if (ALANG..ALANG + crate::languages::Lang::COUNT).contains(&id)
                     || (SLANG..SLANG + crate::languages::Lang::COUNT).contains(&id) =>

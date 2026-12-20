@@ -122,6 +122,9 @@ pub struct Recent {
     pub length: f64,
     #[serde(default)]
     pub identity: Option<Identity>,
+    /// Audio and subtitle choices and timing the viewer made in this file.
+    #[serde(default, skip_serializing_if = "crate::track_memory::Tracks::is_empty")]
+    pub tracks: crate::track_memory::Tracks,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Identity {
@@ -228,6 +231,8 @@ pub struct Settings {
     pub dialogue_boost: bool,
     pub audio_lang: crate::languages::Lang,
     pub sub_lang: crate::languages::Lang,
+    /// mpv's name for the chosen sound output; empty follows the system.
+    pub audio_device: String,
     pub captions: Captions,
     #[serde(deserialize_with = "crate::update::deserialize_channel")]
     pub update_channel: crate::update::Channel,
@@ -235,6 +240,8 @@ pub struct Settings {
     history_epoch: u64,
     #[serde(skip)]
     baseline: Option<Preferences>,
+    #[serde(skip)]
+    device_baseline: String,
     #[serde(skip)]
     recent_changes: Vec<Recent>,
     #[serde(skip)]
@@ -275,11 +282,13 @@ impl Default for Settings {
             dialogue_boost: false,
             audio_lang: Default::default(),
             sub_lang: Default::default(),
+            audio_device: String::new(),
             captions: Captions::default(),
             update_channel: crate::update::Channel::Stable,
             window: None,
             history_epoch: 0,
             baseline: None,
+            device_baseline: String::new(),
             recent_changes: Vec::new(),
             clear_on_save: false,
         }
@@ -343,9 +352,16 @@ impl Settings {
             s.recent.clear();
         }
         s.recent.retain(|r| crate::media::path_in_scope(&r.path));
+        for r in &mut s.recent {
+            r.tracks = std::mem::take(&mut r.tracks).bounded();
+        }
         // Keep resume points past the shown 50, as `remember` does.
         trim_recent(&mut s.recent);
+        if s.audio_device.len() > 512 || s.audio_device.chars().any(char::is_control) {
+            s.audio_device.clear();
+        }
         s.baseline = Some(s.saved_preferences());
+        s.device_baseline = s.audio_device.clone();
         s
     }
     pub fn clear_recent(&mut self) {
@@ -440,6 +456,9 @@ impl Settings {
         }
         if self.captions.color != baseline.captions.color {
             disk.captions.color = self.captions.color;
+        }
+        if self.audio_device != self.device_baseline {
+            disk.audio_device = self.audio_device.clone();
         }
         if self.clear_on_save {
             disk.history_epoch = disk
@@ -562,11 +581,25 @@ impl Settings {
             } else {
                 0.
             };
+            // Track choices belong to these exact bytes, like the resume point.
+            let tracks = self
+                .recent
+                .iter()
+                .find(|old| {
+                    same_path(&old.path, path)
+                        && old
+                            .identity
+                            .zip(identity)
+                            .is_some_and(|(old, now)| now.resumes(&old))
+                })
+                .map(|old| old.tracks.clone())
+                .unwrap_or_default();
             let item = Recent {
                 path: path.to_path_buf(),
                 pos: safe_resume(pos, length).unwrap_or_default(),
                 length,
                 identity,
+                tracks,
             };
             self.recent.retain(|r| !same_path(&r.path, path));
             self.recent.insert(0, item.clone());
@@ -574,6 +607,33 @@ impl Settings {
             self.recent_changes.retain(|r| !same_path(&r.path, path));
             self.recent_changes.insert(0, item);
             trim_recent(&mut self.recent_changes);
+        }
+    }
+}
+impl Settings {
+    /// Track choices saved for this file, if its bytes are unchanged.
+    pub fn tracks_for(
+        &self,
+        path: &Path,
+        identity: Option<Identity>,
+    ) -> Option<crate::track_memory::Tracks> {
+        let now = identity?;
+        self.recent
+            .iter()
+            .find(|r| same_path(&r.path, path))
+            .filter(|r| r.identity.is_some_and(|saved| now.resumes(&saved)))
+            .map(|r| r.tracks.clone())
+            .filter(|t| !t.is_empty())
+    }
+    /// Keep track choices on the Recent row `remember_loaded` just wrote.
+    pub fn remember_tracks(&mut self, path: &Path, tracks: crate::track_memory::Tracks) {
+        if !self.history {
+            return;
+        }
+        for list in [&mut self.recent, &mut self.recent_changes] {
+            if let Some(row) = list.first_mut().filter(|r| same_path(&r.path, path)) {
+                row.tracks = tracks.clone();
+            }
         }
     }
 }
@@ -603,6 +663,7 @@ mod tests {
             pos,
             length: 3600.,
             identity: None,
+            tracks: Default::default(),
         };
         let mut list: Vec<_> = (0..60).map(|n| item(n, 0.)).collect();
         list.push(item(99, 600.));

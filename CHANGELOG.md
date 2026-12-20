@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Linux and macOS preview: **Recent files** at the top of the menu (with Clear), and a **Continue** button on the start screen that reopens the last file where you stopped, like Recent on Windows. Private windows keep no list.
+- Windows and Linux: Fio remembers the audio track, subtitle track (or subtitles off) and audio and subtitle timing you chose for each file, and puts them back the next time that file opens. Files you never changed keep following your preferred languages.
+- Windows and Linux: choose the **sound output** (speakers, headphones, HDMI) Fio plays through, in the Audio menu on Windows and the Audio and subtitles panel on Linux. If that output isn't connected at the next start, Fio says so and uses the system default.
 - Windows and Linux: choose a **preferred audio language** and **preferred subtitle language** (Windows: Audio and Subtitles menus; Linux: Audio and subtitles panel). Fio picks those tracks first from the next file on, and remembers the choice.
 - Windows: pressing ← or → several times quickly now adds up (three presses move 15 seconds), and arrow-key seeks while paused no longer decode the picture twice.
 - Windows: the taskbar button shows playback progress (yellow while paused), and the Windows media flyout has a seek bar plus fast-forward and rewind (5 seconds), as Linux media widgets already did.

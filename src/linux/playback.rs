@@ -14,6 +14,11 @@ pub(super) struct Loop {
     pub(super) resume: bool,
     /// When the resume time was last written while playing.
     saved_at: Option<std::time::Instant>,
+    /// Track memory: waiting for the first track list, the choices as the
+    /// file opened, and whether this file had saved ones.
+    pub(super) tracks_pending: bool,
+    tracks_base: Option<crate::track_memory::Tracks>,
+    tracks_kept: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -37,6 +42,7 @@ impl Desktop {
         if !self.loaded || self.live {
             return;
         }
+        self.tracks_save();
         // Keyed from the identity read once at load: no file check here,
         // which could hang on a stalled network share.
         let Some(path) = self.mark_file.as_deref().and_then(model::resume_for) else {
@@ -79,6 +85,96 @@ impl Desktop {
     /// Ask for a resume check once this file reports its duration.
     pub(super) fn resume_arm(&mut self) {
         self.ab.resume = true;
+        self.ab.tracks_pending = true;
+        self.ab.tracks_base = None;
+        self.ab.tracks_kept = false;
+    }
+
+    // ----- Per-file tracks and timing ---------------------------------
+
+    /// The audio and subtitle choice and timing in use now.
+    fn tracks_now(&self) -> crate::track_memory::Tracks {
+        use crate::track_memory::Pick;
+        let pick = |list: &[model::Track]| {
+            let rows: Vec<(i64, &str)> = list.iter().map(|t| (t.id, t.label.as_str())).collect();
+            if rows.is_empty() {
+                None
+            } else {
+                Pick::of(&rows, list.iter().find(|t| t.selected).map(|t| t.id))
+            }
+        };
+        crate::track_memory::Tracks {
+            audio: pick(&self.tracks.audio).filter(|p| !p.off),
+            subtitles: pick(&self.tracks.subs),
+            audio_delay: self.player.number("audio-delay").unwrap_or_default(),
+            sub_delay: self.player.number("sub-delay").unwrap_or_default(),
+        }
+        .bounded()
+    }
+
+    /// Keep this file's choices once the viewer changed something, or
+    /// once it had saved ones (so going back to the default sticks too).
+    fn tracks_save(&self) {
+        let Some(base) = &self.ab.tracks_base else {
+            return;
+        };
+        let Some(path) = self.mark_file.as_deref().and_then(model::tracks_for) else {
+            return;
+        };
+        let now = self.tracks_now();
+        if !self.ab.tracks_kept && now == *base {
+            return;
+        }
+        if now.is_empty() {
+            let _ = std::fs::remove_file(path);
+        } else if let Ok(bytes) = serde_json::to_vec(&now) {
+            let _ = model::write_private(&path, &bytes);
+        }
+    }
+
+    /// Put back this file's saved tracks and timing, once per open.
+    pub(super) fn tracks_restore(&mut self) {
+        self.ab.tracks_pending = false;
+        let saved = self
+            .mark_file
+            .as_deref()
+            .and_then(model::tracks_for)
+            .and_then(|path| std::fs::read(path).ok())
+            .filter(|b| b.len() < 4096)
+            .and_then(|b| serde_json::from_slice::<crate::track_memory::Tracks>(&b).ok())
+            .map(crate::track_memory::Tracks::bounded)
+            .filter(|t| !t.is_empty());
+        let Some(saved) = saved else {
+            self.ab.tracks_base = Some(self.tracks_now());
+            return;
+        };
+        let find = |pick: &Option<crate::track_memory::Pick>, list: &[model::Track]| {
+            let rows: Vec<(i64, &str)> = list.iter().map(|t| (t.id, t.label.as_str())).collect();
+            pick.as_ref().and_then(|p| p.find(&rows))
+        };
+        if let Some(Some(id)) = find(&saved.audio, &self.tracks.audio) {
+            let _ = self.player.set("aid", &id.to_string());
+        }
+        match find(&saved.subtitles, &self.tracks.subs) {
+            Some(Some(id)) => {
+                let _ = self.player.set("sid", &id.to_string());
+            }
+            Some(None) => {
+                let _ = self.player.set("sid", "no");
+            }
+            None => {}
+        }
+        for (name, value) in [
+            ("audio-delay", saved.audio_delay),
+            ("sub-delay", saved.sub_delay),
+        ] {
+            if value != 0. {
+                let _ = self.player.set(name, &format!("{value:.3}"));
+            }
+        }
+        self.ab.tracks_kept = true;
+        self.ab.tracks_base = Some(saved);
+        self.offsets_ui();
     }
 
     /// Continue from the saved time when it still fits this exact file.

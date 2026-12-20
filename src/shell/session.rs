@@ -212,6 +212,62 @@ impl App {
     /// Runs every minute of playback and when Windows ends the session, so
     /// a crash, power cut or shutdown still resumes near the right place.
     /// Preferred languages pick tracks when a file opens (mpv alang/slang).
+    /// The audio and subtitle choice and timing on screen now.
+    fn track_snapshot(&self) -> crate::track_memory::Tracks {
+        use crate::track_memory::Pick;
+        let rows = |list: &[crate::engine::Track]| -> (Vec<(i64, String)>, Option<i64>) {
+            (
+                list.iter().map(|t| (t.id, t.label.clone())).collect(),
+                list.iter().find(|t| t.selected).map(|t| t.id),
+            )
+        };
+        let pick = |(rows, id): (Vec<(i64, String)>, Option<i64>)| {
+            let rows: Vec<(i64, &str)> = rows.iter().map(|(i, l)| (*i, l.as_str())).collect();
+            if rows.is_empty() {
+                None
+            } else {
+                Pick::of(&rows, id)
+            }
+        };
+        crate::track_memory::Tracks {
+            audio: pick(rows(&self.info.audio_tracks)).filter(|p| !p.off),
+            subtitles: pick(rows(&self.info.subs)),
+            audio_delay: self.state.audio_delay,
+            sub_delay: self.state.delay,
+        }
+    }
+    /// Put back this file's saved tracks and timing, once per open.
+    fn restore_tracks(&mut self) {
+        let saved = self
+            .queue
+            .playing()
+            .filter(|_| !self.skip_current_history)
+            .and_then(|path| self.settings.tracks_for(path, self.source_identity));
+        let Some(saved) = saved else {
+            self.tracks_base = Some(self.track_snapshot());
+            return;
+        };
+        let find = |pick: &Option<crate::track_memory::Pick>, list: &[crate::engine::Track]| {
+            let rows: Vec<(i64, &str)> = list.iter().map(|t| (t.id, t.label.as_str())).collect();
+            pick.as_ref().and_then(|p| p.find(&rows))
+        };
+        if let Some(Some(id)) = find(&saved.audio, &self.info.audio_tracks) {
+            self.set("aid", &id.to_string());
+        }
+        match find(&saved.subtitles, &self.info.subs) {
+            Some(Some(id)) => self.set("sid", &id.to_string()),
+            Some(None) => self.set("sid", "no"),
+            None => {}
+        }
+        if saved.audio_delay != 0. {
+            self.set("audio-delay", &saved.audio_delay.to_string());
+        }
+        if saved.sub_delay != 0. {
+            self.set("sub-delay", &saved.sub_delay.to_string());
+        }
+        self.tracks_kept = true;
+        self.tracks_base = Some(saved);
+    }
     pub(super) fn apply_languages(&self) {
         self.set("alang", self.settings.audio_lang.mpv());
         self.set("slang", self.settings.sub_lang.mpv());
@@ -266,6 +322,13 @@ impl App {
                     self.state.duration,
                     self.source_identity,
                 );
+                if let Some(base) = &self.tracks_base {
+                    let now = self.track_snapshot();
+                    if self.tracks_kept || now != *base {
+                        let path = path.to_owned();
+                        self.settings.remember_tracks(&path, now);
+                    }
+                }
             }
             let edit = self.ctrl(ENTRY);
             if !edit.is_null() {
@@ -631,6 +694,7 @@ impl App {
                 }
                 Notice::Shot(_)
                 | Notice::Frame(_)
+                | Notice::AudioDevices(..)
                 | Notice::PictureRejected(_)
                 | Notice::LiveDecode(..)
                 | Notice::DecodeMode(..)
@@ -740,6 +804,10 @@ impl App {
                 Notice::Ready(_) => {
                     self.ready = true;
                     self.apply_languages();
+                    self.engine.send(Command::AudioDevice(
+                        (!self.settings.audio_device.is_empty())
+                            .then(|| self.settings.audio_device.clone()),
+                    ));
                     if self.settings.captions != core::Captions::default() {
                         self.send_captions();
                     }
@@ -765,6 +833,9 @@ impl App {
                         _ => continue,
                     }
                     self.source_identity = identity;
+                    self.tracks_pending = self.stream.is_none();
+                    self.tracks_base = None;
+                    self.tracks_kept = false;
                     // The worker skipped a saved time recorded for other bytes.
                     if let Some(saved) = self.resume_identity.take()
                         && !identity.is_some_and(|now| now.resumes(&saved))
@@ -789,7 +860,14 @@ impl App {
                             || self.info.music_title != info.music_title;
                         self.loading = false;
                         self.rejoin_pause = None;
+                        if !info.audio_devices.is_empty() {
+                            self.audio_devices.clone_from(&info.audio_devices);
+                            self.audio_device.clone_from(&info.audio_device);
+                        }
                         self.info = *info;
+                        if std::mem::take(&mut self.tracks_pending) {
+                            self.restore_tracks();
+                        }
                         self.sync_picture();
                         self.crop_sync();
                         if matches!(self.drawer, Drawer::Picture | Drawer::Sound | Drawer::Crop) {
@@ -875,6 +953,15 @@ impl App {
                 }
                 Notice::Shot(dest) => {
                     self.notify(format!("Saved to Fio Exports  ·  {}", title(&dest)))
+                }
+                Notice::AudioDevices(list, now, missing) => {
+                    self.audio_devices = list;
+                    self.audio_device = now;
+                    if missing {
+                        self.notify(
+                            "Your chosen sound output isn't connected. Playing through the system default.",
+                        );
+                    }
                 }
                 Notice::Frame(frame) => self.notify(
                     match frame.and_then(|(w, h, px)| unsafe { copy_frame(self.hwnd, w, h, px) }) {

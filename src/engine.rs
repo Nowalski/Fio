@@ -156,6 +156,9 @@ pub struct Info {
     pub audio_channels: i64,
     pub audio_layout: String,
     pub output_audio: AudioFormat,
+    /// Sound outputs as (mpv name, description), and the one in use.
+    pub audio_devices: Vec<(String, String)>,
+    pub audio_device: String,
 }
 impl Info {
     pub fn motion_video(&self) -> bool {
@@ -263,6 +266,8 @@ fn inspect(p: &Player) -> Info {
         audio_channels: audio.channels,
         audio_layout: audio.layout,
         output_audio: AudioFormat::read(p, "audio-out-params"),
+        audio_devices: p.audio_devices(),
+        audio_device: p.get("audio-device"),
         ..Default::default()
     };
     let second = p.get("secondary-sid").parse::<i64>().ok();
@@ -396,6 +401,9 @@ pub enum Command {
     Letterbox(u64),
     Shot(PathBuf, bool),
     CopyFrame,
+    /// Use this sound output (empty: the system default) if it is
+    /// connected, then report the outputs.
+    AudioDevice(Option<String>),
     Quit,
     Wake,
     Render(Feedback),
@@ -411,6 +419,8 @@ pub enum Notice {
     Shot(PathBuf),
     /// The current frame as BGR0 rows, for the clipboard.
     Frame(Result<(usize, usize, Vec<u8>), String>),
+    /// Sound outputs, the one in use, and whether the asked one was missing.
+    AudioDevices(Vec<(String, String)>, String, bool),
     PictureRejected(&'static str),
     LiveDecode(u64, crate::playback_stats::Sample),
     DecodeMode(u64, bool, bool),
@@ -551,6 +561,8 @@ const OBSERVERS: &[(&str, bool)] = &[
     ("video-rotate", false),
     ("deinterlace", false),
     ("track-list", true),
+    ("audio-device-list", true),
+    ("audio-device", true),
 ];
 fn changes_info(userdata: u64) -> bool {
     usize::try_from(userdata)
@@ -956,6 +968,21 @@ fn drive(
                 }
                 Command::CopyFrame => {
                     ui(Notice::Frame(p.frame_bgr0("video")));
+                    Ok(())
+                }
+                Command::AudioDevice(want) => {
+                    let list = p.audio_devices();
+                    let mut missing = false;
+                    if let Some(name) = want {
+                        let name = if name.is_empty() {
+                            "auto".to_owned()
+                        } else {
+                            name
+                        };
+                        missing = !list.iter().any(|(n, _)| *n == name)
+                            || p.set("audio-device", &name).is_err();
+                    }
+                    ui(Notice::AudioDevices(list, p.get("audio-device"), missing));
                     Ok(())
                 }
                 Command::Render(Feedback::Grabbed(p)) => {
