@@ -1200,6 +1200,15 @@ impl App {
                 DECODE_GPU | DECODE_CPU => self.choose_decode(id == DECODE_GPU),
                 DECODE_OVERLAY => self.toggle_decode_overlay(),
                 CAPTIONS_WINDOW => self.open_tool(Drawer::Captions),
+                TAB_PICTURE | TAB_SOUND | TAB_CAPTIONS => {
+                    self.open_tool(match id {
+                        TAB_PICTURE => Drawer::Picture,
+                        TAB_SOUND => Drawer::Sound,
+                        _ => Drawer::Captions,
+                    });
+                    // Stay on the tab, as a tab strip does.
+                    self.focus_quiet(id);
+                }
                 CAPTIONS_RESET => self.apply_captions(core::Captions::default()),
                 CAPTION_COLOR_CHOICE if self.drawer == Drawer::Captions => self.popup(id),
                 _ if self.drawer == Drawer::Captions

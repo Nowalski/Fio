@@ -156,6 +156,9 @@ impl App {
         match id {
             SCOPE_QUAD..=SCOPE_HIST => self.scopes.mode == id,
             PREF_COMPACT => self.settings.compact_audio,
+            TAB_PICTURE => self.drawer == Drawer::Picture,
+            TAB_SOUND => self.drawer == Drawer::Sound,
+            TAB_CAPTIONS => self.drawer == Drawer::Captions,
             PREF_DARK => self.settings.dark_menus,
             PREF_NEXT => self.settings.auto_next,
             QUEUE_REPEAT => self.queue_repeat,

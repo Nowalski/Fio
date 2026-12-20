@@ -12,6 +12,7 @@ const ROW_BASE: u32 = 0x161d28;
 const ROW_ALT: u32 = 0x18212d;
 const MARGIN: i32 = 18;
 const HEADER_H: i32 = 68;
+const PANEL_W: i32 = 540;
 const SCENE_NAME_Y: i32 = 283;
 const SCENE_RANGE_Y: i32 = 347;
 const SCENE_TARGET_Y: i32 = 393;
@@ -34,8 +35,9 @@ fn scene_shift(window_height: i32) -> i32 {
 const STYLE: u32 = WS_POPUP | WS_THICKFRAME | WS_CLIPCHILDREN;
 const EX: u32 = WS_EX_TOOLWINDOW | WS_EX_CONTROLPARENT;
 const LISTS: [usize; 5] = [LIST, NOTES, SHORTCUT_LIST, SCENE_ROWS, CUE_ROWS];
-const EDITS: [usize; 9] = [
+const EDITS: [usize; 10] = [
     SEARCH,
+    PREF_SEARCH,
     TIME,
     ENTRY,
     URL_FIELD,
@@ -151,29 +153,31 @@ impl Drawer {
         }
     }
 
+    /// One width for every page, so moving between pages doesn't jump;
+    /// Picture, Sound and Captions also share a height, as tabs.
     fn size(self) -> (i32, i32) {
         match self {
-            Self::Queue => (456, 556),
-            Self::Lab => (510, 602),
-            Self::Doctor => (474, 524),
-            Self::Preferences => (522, 573),
-            Self::Help => (490, 344),
-            Self::About => (455, 436),
-            Self::Licenses => (685, 600),
-            Self::ReviewExit => (496, 270),
-            Self::Network => (460, 344),
-            Self::Updates => (462, 411),
-            Self::Shortcuts => (510, 540),
-            Self::Picture => (450, 415),
-            Self::Sound => (452, 461),
-            Self::Framing => (442, 381),
-            Self::Captions => (456, 474),
-            Self::Scenes => (594, 583),
-            Self::Scopes => (528, 710),
-            Self::Decode => (546, 488),
-            Self::Transcript => (520, 600),
-            Self::Crop => (456, 392),
-            Self::None => (436, 420),
+            Self::Queue => (PANEL_W, 556),
+            Self::Lab => (PANEL_W, 602),
+            Self::Doctor => (PANEL_W, 524),
+            Self::Preferences => (PANEL_W, 573),
+            Self::Help => (PANEL_W, 344),
+            Self::About => (PANEL_W, 436),
+            Self::Licenses => (PANEL_W, 600),
+            Self::ReviewExit => (PANEL_W, 270),
+            Self::Network => (PANEL_W, 344),
+            Self::Updates => (PANEL_W, 411),
+            Self::Shortcuts => (PANEL_W, 540),
+            Self::Picture => (PANEL_W, 480),
+            Self::Sound => (PANEL_W, 480),
+            Self::Framing => (PANEL_W, 381),
+            Self::Captions => (PANEL_W, 480),
+            Self::Scenes => (PANEL_W, 583),
+            Self::Scopes => (PANEL_W, 710),
+            Self::Decode => (PANEL_W, 488),
+            Self::Transcript => (PANEL_W, 600),
+            Self::Crop => (PANEL_W, 392),
+            Self::None => (PANEL_W, 420),
         }
     }
 
@@ -198,6 +202,7 @@ impl Drawer {
             ],
             Self::Doctor => &[COPY],
             Self::Preferences => &[
+                PREF_SEARCH,
                 PREF_COMPACT,
                 PREF_DARK,
                 PREF_NEXT,
@@ -222,6 +227,9 @@ impl Drawer {
             ],
             Self::Shortcuts => &[SHORTCUT_LIST],
             Self::Picture => &[
+                TAB_PICTURE,
+                TAB_SOUND,
+                TAB_CAPTIONS,
                 PICTURE_ORIGINAL,
                 PICTURE_CINEMA,
                 BRIGHTNESS,
@@ -229,6 +237,9 @@ impl Drawer {
                 FRAME_FROM_PICTURE,
             ],
             Self::Sound => &[
+                TAB_PICTURE,
+                TAB_SOUND,
+                TAB_CAPTIONS,
                 VOLUME_SLIDER,
                 SOUND_RESET,
                 SOUND_MUTE,
@@ -267,6 +278,9 @@ impl Drawer {
                 SCENE_SAVE_MARKER,
             ],
             Self::Captions => &[
+                TAB_PICTURE,
+                TAB_SOUND,
+                TAB_CAPTIONS,
                 CAPTION_SIZE,
                 CAPTION_POSITION,
                 CAPTION_SECOND_POSITION,
@@ -611,6 +625,7 @@ impl App {
                 (SCENE_UNTIL, "Ending at (mm:ss.fff)"),
                 (SCENE_TARGET, "Jump to (mm:ss.fff)"),
                 (CUE_QUERY, "Search words in subtitle lines"),
+                (PREF_SEARCH, "Search preferences"),
             ] {
                 let h = CreateWindowExW(
                     0,
@@ -634,7 +649,7 @@ impl App {
                     match id {
                         TIME | SCENE_FROM | SCENE_UNTIL | SCENE_TARGET => 24,
                         SCENE_LABEL => 80,
-                        CUE_QUERY => 120,
+                        CUE_QUERY | PREF_SEARCH => 120,
                         URL_FIELD => 4096,
                         _ => 512,
                     },
@@ -737,6 +752,9 @@ impl App {
             }
             if changed && next == Drawer::Scopes {
                 self.scopes.mode = SCOPE_QUAD;
+            }
+            if changed && next == Drawer::Preferences {
+                SetWindowTextW(self.ctrl(PREF_SEARCH), wide("").as_ptr());
             }
             self.layout_tool();
             if changed && next == Drawer::Transcript {
@@ -999,6 +1017,25 @@ impl App {
         }
     }
 
+    /// Focus a panel control without painting the keyboard ring.
+    pub(super) fn focus_quiet(&self, id: usize) {
+        unsafe {
+            let h = self.ctrl(id);
+            if !h.is_null() && IsWindowVisible(h) != 0 && IsWindowEnabled(h) != 0 {
+                SetPropW(h, w!("FioPointer"), 1 as _);
+                SetFocus(h);
+                InvalidateRect(h, null(), 0);
+            }
+        }
+    }
+
+    fn pref_query(&self) -> String {
+        if self.tool.hwnd.is_null() {
+            return String::new();
+        }
+        text(self.ctrl(PREF_SEARCH)).trim().to_string()
+    }
+
     /// The panel's place over the player's top-right corner, under the top
     /// bar, or None when the player window is too small to hold it.
     fn dock_frame(&self, dpi: i32, width: i32, height: i32) -> Option<RECT> {
@@ -1150,7 +1187,19 @@ impl App {
             return false;
         }
         if key == VK_ESCAPE {
+            if id == PREF_SEARCH && !self.pref_query().is_empty() {
+                SetWindowTextW(from, wide("").as_ptr());
+                return true;
+            }
             self.close_tool(true);
+            return true;
+        }
+        if ctrl && key == u16::from(b'F') && self.drawer == Drawer::Preferences {
+            let search = self.ctrl(PREF_SEARCH);
+            if IsWindowVisible(search) != 0 {
+                SetFocus(search);
+                SendMessageW(search, EM_SETSEL, 0, -1);
+            }
             return true;
         }
         if key == VK_F6 {
@@ -1244,6 +1293,9 @@ impl App {
             (Drawer::Queue, SEARCH) => Some((MARGIN, 236, width)),
             (Drawer::Network, URL_FIELD) => Some((MARGIN, 110, width)),
             (Drawer::Transcript, CUE_QUERY) => Some((MARGIN, 104, width)),
+            (Drawer::Preferences, PREF_SEARCH) if self.tool.height >= 520 => {
+                Some((MARGIN, 74, width))
+            }
             (Drawer::Lab, TIME) => Some((MARGIN, 200, width - 75)),
             (Drawer::Lab, ENTRY) => Some((MARGIN, 261, width - 75)),
             (Drawer::Scenes, SCENE_LABEL) => Some((MARGIN, SCENE_NAME_Y + shift, width - 154)),
@@ -1346,6 +1398,17 @@ impl App {
             let y = h - 61;
             if self.drawer != Drawer::ReviewExit {
                 put(CLOSE, w - MARGIN - 82, 16, 82, 35, true);
+            }
+            if matches!(
+                self.drawer,
+                Drawer::Picture | Drawer::Sound | Drawer::Captions
+            ) {
+                for (i, id) in [TAB_PICTURE, TAB_SOUND, TAB_CAPTIONS]
+                    .into_iter()
+                    .enumerate()
+                {
+                    put(id, x + i as i32 * 100, 26, 96, 34, true);
+                }
             }
             if let Some(back) = self.tool_back_target() {
                 self.name(LEGAL_BACK, &format!("Back to {}  (Alt+Left)", back.title()));
@@ -1490,7 +1553,15 @@ impl App {
                 Drawer::Doctor => put(COPY, x, y, a, 34, self.loaded),
                 Drawer::Preferences => {
                     let prefs = prefs_geometry(h);
+                    let query = self.pref_query();
+                    if h >= 520 {
+                        put(PREF_SEARCH, x, 74, a, 32, true);
+                    }
+                    let mut found = 0;
                     for (i, (id, label)) in mini::PREF_ROWS.iter().enumerate() {
+                        if i < 7 && !query.is_empty() && !pref_matches(*id, label, &query) {
+                            continue;
+                        }
                         self.name(
                             *id,
                             &if *id == PREF_CLEAR {
@@ -1506,6 +1577,11 @@ impl App {
                             *id,
                             x,
                             match i {
+                                // Searching: the matches in one list, no groups.
+                                0..=6 if !query.is_empty() => {
+                                    found += 1;
+                                    prefs.groups[0] + 19 + (found - 1) * (prefs.row + 3)
+                                }
                                 0..=1 => prefs.groups[0] + 19 + i as i32 * (prefs.row + 3),
                                 2..=4 => prefs.groups[1] + 19 + (i as i32 - 2) * (prefs.row + 3),
                                 5..=6 => prefs.groups[2] + 19 + (i as i32 - 5) * (prefs.row + 3),
@@ -2047,11 +2123,17 @@ impl App {
             self.drawer.eyebrow()
         };
         p.mono([x, 8, a - 38, 23], eyebrow, 11, ACCENT, LEFT);
+        let tabs = matches!(
+            self.drawer,
+            Drawer::Picture | Drawer::Sound | Drawer::Captions
+        );
         p.label(
             [
                 x,
                 28,
-                if self.drawer == Drawer::ReviewExit {
+                if tabs {
+                    0
+                } else if self.drawer == Drawer::ReviewExit {
                     a
                 } else if self.tool_back_target().is_some() {
                     a - 184
@@ -2223,26 +2305,56 @@ impl App {
             }
             Drawer::Preferences => {
                 let prefs = prefs_geometry(h);
-                for (i, label) in ["PLAYER WINDOW", "PLAYBACK", "HISTORY & PRIVACY"]
-                    .into_iter()
-                    .enumerate()
-                {
-                    let top = prefs.groups[i];
-                    p.mono([x, top, a, 16], label, 11, ACCENT, LEFT);
+                let query = self.pref_query();
+                if query.is_empty() {
+                    for (i, label) in ["PLAYER WINDOW", "PLAYBACK", "HISTORY & PRIVACY"]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let top = prefs.groups[i];
+                        p.mono([x, top, a, 16], label, 11, ACCENT, LEFT);
+                        p.fill(x, top + 17, a, 1, LINE);
+                    }
+                } else {
+                    let top = prefs.groups[0];
+                    let n = mini::PREF_ROWS[..7]
+                        .iter()
+                        .filter(|(id, label)| pref_matches(*id, label, &query))
+                        .count();
+                    p.mono([x, top, a, 16], "MATCHES", 11, ACCENT, LEFT);
                     p.fill(x, top + 17, a, 1, LINE);
+                    if n == 0 {
+                        p.label(
+                            [x, top + 26, a, 24],
+                            "No preference matches. Clear the search to see all.",
+                            13,
+                            450,
+                            MUTED,
+                            LEFT,
+                        );
+                    }
                 }
-                if h >= 520 {
+                if h >= 495 && self.toast.is_none() {
                     let (message, badge) = if self.private {
                         ("Changes last only for this session.", "PRIVATE")
                     } else {
-                        ("Preferences stay on this PC.", "LOCAL")
+                        ("Preferences stay on this PC.  ·  Esc closes.", "LOCAL")
                     };
-                    p.fill(x, 76, a, 28, ROW_ALT);
-                    p.label([x + 9, 76, a - 97, 28], message, 13, 450, TEXT, LEFT);
-                    p.mono([x + a - 86, 76, 77, 28], badge, 11, ACCENT, RIGHT);
-                }
-                if h >= 495 && self.toast.is_none() {
-                    text(prefs.footer + 34, "Esc closes Preferences.");
+                    p.label(
+                        [x, prefs.footer + 34, a - 80, 21],
+                        message,
+                        13,
+                        400,
+                        MUTED,
+                        LEFT,
+                    );
+                    p.mono(
+                        [x + a - 80, prefs.footer + 34, 80, 21],
+                        badge,
+                        11,
+                        ACCENT,
+                        RIGHT,
+                    );
                 }
             }
             Drawer::Help => {
@@ -3073,6 +3185,11 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 }
                 return 0;
             }
+            if id == PREF_SEARCH && note == EN_CHANGE {
+                mutate(App::layout_tool);
+                InvalidateRect(hwnd, null(), 0);
+                return 0;
+            }
             if matches!(id, SCENE_LABEL | SCENE_FROM | SCENE_UNTIL | SCENE_TARGET)
                 && note == EN_CHANGE
             {
@@ -3112,6 +3229,24 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
     DefWindowProcW(hwnd, msg, w, l)
 }
 
+/// Words people may search Preferences with, beyond each row's title.
+fn pref_matches(id: usize, label: &str, query: &str) -> bool {
+    let extra = match id {
+        PREF_COMPACT => "mini player music audio small",
+        PREF_DARK => "theme dark menus light colours colors",
+        PREF_NEXT => "queue auto advance continue playlist",
+        PREF_HW => "gpu hardware decoding performance speed battery",
+        PREF_AUTO_INTRO => "intro skip opening episodes",
+        PREF_HISTORY => "history recent privacy",
+        PREF_RESUME => "resume continue position history",
+        _ => "",
+    };
+    let hay = format!("{label} {extra}").to_lowercase();
+    query
+        .split_whitespace()
+        .all(|word| hay.contains(&word.to_lowercase()))
+}
+
 /// Edges resize, the header drags, everything else is client.
 fn hit(x: i32, y: i32, w: i32, h: i32, dpi: i32) -> u32 {
     let edge = px(6, dpi);
@@ -3133,6 +3268,15 @@ fn hit(x: i32, y: i32, w: i32, h: i32, dpi: i32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preference_search_matches_titles_and_plain_words() {
+        assert!(pref_matches(PREF_HW, "Hardware decoding", "gpu"));
+        assert!(pref_matches(PREF_HW, "Hardware decoding", "Hardware DEC"));
+        assert!(pref_matches(PREF_RESUME, "Resume from saved time", "saved time"));
+        assert!(!pref_matches(PREF_DARK, "Dark menus", "gpu"));
+        assert!(!pref_matches(PREF_NEXT, "Play next automatically", "next gpu"));
+    }
 
     #[test]
     fn header_drags_and_edges_resize() {

@@ -17,7 +17,7 @@ impl Button<'_> {
     fn base(&self) -> u32 {
         match self.id {
             START | FOLDER | DEMO | CONTINUE | RECENT_HOME | SKIP_FILE | RETRY_MEDIA => BLACK,
-            CLOSE => 0x181f2b,
+            CLOSE | TAB_PICTURE | TAB_SOUND | TAB_CAPTIONS => 0x181f2b,
             ADD..=DETAILS
             | COPY
             | PREF_COMPACT..=PREF_CLEAR
@@ -54,6 +54,9 @@ impl Button<'_> {
             DETAILS if width >= 100 => "Playback Doctor",
             CLOSE if width >= 73 => "Close",
             LEGAL_BACK => "‹  Back",
+            TAB_PICTURE => "Picture",
+            TAB_SOUND => "Sound",
+            TAB_CAPTIONS => "Captions",
             SAVE_SAVED => "Save queue",
             CONTINUE => self
                 .text
