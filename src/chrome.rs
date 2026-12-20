@@ -150,11 +150,11 @@ pub const CROP_DETECT: usize = 235;
 pub const CROP_APPLY: usize = 236;
 pub const CROP_RESET: usize = 237;
 pub const SOUND_DIALOGUE: usize = 238;
-pub const LAST_TOOL_CONTROL: usize = SOUND_DIALOGUE;
+pub const SOUND_OUTPUT: usize = 239;
+pub const LAST_TOOL_CONTROL: usize = SOUND_OUTPUT;
 /// A player-window control outside the tool range. Shown only while a sleep
 /// timer is armed; activating it cancels the timer.
-pub const SLEEP_BADGE: usize = 239;
-pub const SOUND_OUTPUT: usize = 240;
+pub const SLEEP_BADGE: usize = 240;
 pub const LAST_CONTROL: usize = SLEEP_BADGE;
 pub const BUTTONS: &[(usize, &str)] = &[
     (OPEN, "Open media  (Ctrl+O)"),
@@ -851,6 +851,19 @@ pub unsafe fn draw_button(item: &DRAWITEMSTRUCT) {
         button.draw(p, item.rcItem.right, item.rcItem.bottom)
     });
 }
+
+// Layout keeps a seen-flag per control id up to these limits; an id past
+// them would panic on the first layout, so refuse to build instead.
+const _: () = {
+    let mut i = 0;
+    while i < BUTTONS.len() {
+        assert!(BUTTONS[i].0 <= LAST_CONTROL);
+        if BUTTONS[i].0 >= SEARCH && BUTTONS[i].0 != SLEEP_BADGE {
+            assert!(BUTTONS[i].0 <= LAST_TOOL_CONTROL);
+        }
+        i += 1;
+    }
+};
 
 #[cfg(test)]
 mod region_tests {
