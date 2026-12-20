@@ -249,6 +249,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         mini_size: None,
         expand_on_restore: false,
         moving: false,
+        paused_for_minimize: false,
         engine,
         state,
         a_seen: Instant::now(),
@@ -672,7 +673,12 @@ impl App {
                 self.move_seam(self.seam() + if k == VK_LEFT { -8 } else { 8 })
             }
             VK_LEFT | VK_RIGHT => {
-                self.seek_by((if shift { 30. } else { 5. }) * if k == VK_RIGHT { 1. } else { -1. })
+                let step = match (shift, self.settings.long_seek) {
+                    (true, _) => 30.,
+                    (false, true) => 10.,
+                    (false, false) => 5.,
+                };
+                self.seek_by(step * if k == VK_RIGHT { 1. } else { -1. })
             }
             VK_UP => self.volume_to(self.state.volume + 5.),
             VK_DOWN => self.volume_to(self.state.volume - 5.),
@@ -1231,6 +1237,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             return 0;
         }
         WM_SIZE if w == SIZE_MINIMIZED as usize => {
+            mutate(App::pause_for_minimize);
             mutate(App::suspend_scopes);
             mutate(App::hdr_cancel);
             mutate(App::scope_tick);
@@ -1238,6 +1245,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             mutate(App::preview_forget_window);
         }
         WM_SIZE => {
+            mutate(App::resume_after_minimize);
             if mutate(|a| {
                 a.preview_cancel(false);
                 a.layout();

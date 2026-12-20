@@ -1485,6 +1485,26 @@
           </object>
         </child>
         <child>
+          <object class="GtkButton" id="pref_skip_intros">
+            <property name="visible">True</property>
+            <property name="label">Skip intros automatically: off</property>
+            <property name="tooltip-text">Jump past an intro once per file when it starts</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="pref_long_seek">
+            <property name="visible">True</property>
+            <property name="label">Longer arrow-key seeks (10 s): off</property>
+            <property name="tooltip-text">Left and Right move 10 seconds instead of 5</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
           <object class="GtkButton" id="decode">
             <property name="visible">True</property>
             <property name="label">Live decode readout: off</property>

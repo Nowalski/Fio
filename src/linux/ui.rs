@@ -183,6 +183,8 @@ const CLICKS: &[&str] = &[
     "pref_next",
     "pref_history",
     "pref_resume",
+    "pref_skip_intros",
+    "pref_long_seek",
     "update",
     "look_reset",
     "autosub",

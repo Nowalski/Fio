@@ -149,6 +149,8 @@ struct Desktop {
     mini: mini::Mini,
     compact_audio: bool,
     prefs: model::Prefs,
+    /// The intro end already skipped automatically in this file.
+    intro_auto_skipped: Option<f64>,
     updates: updates::Updates,
     time_view: crate::time_view::Timeline,
     zoom_outside: bool,
@@ -314,6 +316,7 @@ pub fn run() -> Result<(), String> {
         mini: Default::default(),
         compact_audio: model::compact_audio(private),
         prefs: model::prefs(private),
+        intro_auto_skipped: None,
         updates: Default::default(),
         time_view: Default::default(),
         zoom_outside: false,
@@ -1324,6 +1327,20 @@ impl Desktop {
                 }
             }
             self.next_up = false;
+            // Preferences: run past an intro once per file.
+            if self.prefs.skip_intros
+                && !self.paused
+                && skip_label == "Skip intro"
+                && let Some(to) = self.intro
+                && self.intro_auto_skipped != Some(to)
+            {
+                self.intro_auto_skipped = Some(to);
+                match self.seek(to) {
+                    Ok(()) => self.toast("Skipped the intro."),
+                    Err(e) => self.toast(&e),
+                }
+                self.intro = None;
+            }
             if self.intro.is_none()
                 && let Some((label, to)) = self.credits_cue()
             {
@@ -1990,8 +2007,8 @@ impl Desktop {
                     self.muted = !self.muted;
                     self.audio_ui();
                 }
-                "back" => self.seek(self.position - 5.)?,
-                "forward" => self.seek(self.position + 5.)?,
+                "back" => self.seek(self.position - self.seek_step())?,
+                "forward" => self.seek(self.position + self.seek_step())?,
                 "home" => self.seek(0.)?,
                 "chapter_prev" | "chapter_next" if self.can_seek() => {
                     let forward = op == "chapter_next";
@@ -2083,7 +2100,8 @@ impl Desktop {
                 "hdr_measure" => self.hdr_click(),
                 "decode" => self.decode_toggle(),
                 "compact" => self.compact_toggle(),
-                "pref_next" | "pref_history" | "pref_resume" => self.prefs_toggle(op),
+                "pref_next" | "pref_history" | "pref_resume" | "pref_skip_intros"
+                | "pref_long_seek" => self.prefs_toggle(op),
                 "update" => self.update_click(),
                 "look_cinema" => self.look_cinema(),
                 "look_reset" => self.look_reset(),

@@ -229,6 +229,10 @@ pub struct Settings {
     pub timeline_previews: bool,
     pub automatic_intros: bool,
     pub dialogue_boost: bool,
+    /// Preferences › Advanced.
+    pub skip_intros: bool,
+    pub pause_minimized: bool,
+    pub long_seek: bool,
     pub audio_lang: crate::languages::Lang,
     pub sub_lang: crate::languages::Lang,
     /// mpv's name for the chosen sound output; empty follows the system.
@@ -260,6 +264,9 @@ struct Preferences {
     timeline_previews: bool,
     automatic_intros: bool,
     dialogue_boost: bool,
+    skip_intros: bool,
+    pause_minimized: bool,
+    long_seek: bool,
     audio_lang: crate::languages::Lang,
     sub_lang: crate::languages::Lang,
     captions: Captions,
@@ -280,6 +287,9 @@ impl Default for Settings {
             timeline_previews: true,
             automatic_intros: true,
             dialogue_boost: false,
+            skip_intros: false,
+            pause_minimized: false,
+            long_seek: false,
             audio_lang: Default::default(),
             sub_lang: Default::default(),
             audio_device: String::new(),
@@ -324,6 +334,9 @@ impl Settings {
             timeline_previews: self.timeline_previews,
             automatic_intros: self.automatic_intros,
             dialogue_boost: self.dialogue_boost,
+            skip_intros: self.skip_intros,
+            pause_minimized: self.pause_minimized,
+            long_seek: self.long_seek,
             audio_lang: self.audio_lang,
             sub_lang: self.sub_lang,
             captions: self.captions,
@@ -442,6 +455,9 @@ impl Settings {
             timeline_previews,
             automatic_intros,
             dialogue_boost,
+            skip_intros,
+            pause_minimized,
+            long_seek,
             audio_lang,
             sub_lang,
             update_channel,
@@ -831,6 +847,20 @@ mod tests {
         assert!(s.resume && s.compact_audio && s.dark_menus && !s.history && !s.auto_next);
         assert_eq!(s.volume, 42.);
         assert!(s.automatic_intros);
+    }
+    #[test]
+    fn advanced_preferences_survive_saves_and_default_off() {
+        let root = std::env::temp_dir().join(format!("fio-advanced-{}", std::process::id()));
+        let path = root.join("settings.json");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut s = Settings::load_from(Some(&path));
+        assert!(!s.skip_intros && !s.pause_minimized && !s.long_seek);
+        s.skip_intros = true;
+        s.long_seek = true;
+        s.write_to(&path).unwrap();
+        let again = Settings::load_from(Some(&path));
+        assert!(again.skip_intros && again.long_seek && !again.pause_minimized);
+        std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn sound_output_and_track_memory_survive_saves() {

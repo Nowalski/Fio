@@ -20,6 +20,19 @@ const SCENE_PREVIEW_Y: i32 = 432;
 const SCENE_STATUS_Y: i32 = 470;
 const SCENE_SAVE_Y: i32 = 505;
 const HELP_LINKS_Y: i32 = 112;
+const ADVANCED_TOP: i32 = 102;
+const ADVANCED_GROUP: i32 = 34;
+const ADVANCED_STEP: i32 = 48;
+const ADVANCED_ROWS: [usize; 8] = [
+    PREF_SKIP_INTROS,
+    PREF_PREVIEWS,
+    PREF_PAUSE_MIN,
+    PREF_SEEK_STEP,
+    PREF_ALANG,
+    PREF_SLANG,
+    SOUND_OUTPUT,
+    ABOUT_UPDATES,
+];
 const ABOUT_LINKS_Y: i32 = 236;
 
 fn scene_list_height(window_height: i32) -> i32 {
@@ -63,7 +76,7 @@ pub(super) struct Tool {
     pub(super) height: i32,
     returning: HWND,
     doctor_painted: std::cell::Cell<Option<std::time::Instant>>,
-    positions: [Option<Position>; 20],
+    positions: [Option<Position>; 21],
     /// Pages this one was reached from, for the header's Back button.
     trail: Vec<Drawer>,
     /// Sits over the player's top-right corner and follows it, until the
@@ -97,6 +110,7 @@ impl Drawer {
             Self::Decode => 17,
             Self::Transcript => 18,
             Self::Crop => 19,
+            Self::Advanced => 20,
             Self::None => return None,
         })
     }
@@ -123,6 +137,7 @@ impl Drawer {
             Self::Decode => "Live decode and bitrate",
             Self::Transcript => "Subtitle search",
             Self::Crop => "Crop black bars",
+            Self::Advanced => "Advanced",
             Self::None => "",
         }
     }
@@ -149,6 +164,7 @@ impl Drawer {
             Self::Decode => "PLAYBACK   /   LIVE SIGNAL",
             Self::Transcript => "PLAYBACK   /   SUBTITLE TEXT",
             Self::Crop => "PLAYBACK   /   PRESENTATION",
+            Self::Advanced => "SETTINGS   /   ADVANCED",
             Self::None => "",
         }
     }
@@ -177,6 +193,7 @@ impl Drawer {
             Self::Decode => (PANEL_W, 488),
             Self::Transcript => (PANEL_W, 600),
             Self::Crop => (PANEL_W, 392),
+            Self::Advanced => (PANEL_W, 540),
             Self::None => (PANEL_W, 420),
         }
     }
@@ -211,6 +228,7 @@ impl Drawer {
                 PREF_HISTORY,
                 PREF_RESUME,
                 PREF_CLEAR,
+                PREF_ADVANCED,
                 HELP_CENTER_BUTTON,
             ],
             Self::Help => &[HELP_SHORTCUTS, HELP_DOCTOR, HELP_ABOUT],
@@ -258,6 +276,7 @@ impl Drawer {
             Self::Decode => &[DECODE_GPU, DECODE_CPU, DECODE_OVERLAY],
             Self::Transcript => &[CUE_QUERY, CUE_ROWS, CUE_LOAD, CUE_GO],
             Self::Crop => &[CROP_DETECT, CROP_APPLY, CROP_RESET],
+            Self::Advanced => &ADVANCED_ROWS,
             Self::Scenes => &[
                 SCENE_ROWS,
                 SCENE_NEW,
@@ -320,6 +339,7 @@ impl Drawer {
             Self::Decode => DECODE_OVERLAY,
             Self::Transcript => CUE_QUERY,
             Self::Crop => CROP_DETECT,
+            Self::Advanced => PREF_SKIP_INTROS,
             Self::None => 0,
         }
     }
@@ -923,6 +943,8 @@ impl App {
                 (Drawer::About, Drawer::Updates) => ABOUT_UPDATES,
                 (Drawer::Picture, Drawer::Framing) => FRAME_FROM_PICTURE,
                 (Drawer::Preferences | Drawer::About, Drawer::Help) => HELP_CENTER_BUTTON,
+                (Drawer::Preferences, Drawer::Advanced) => PREF_ADVANCED,
+                (Drawer::Advanced, Drawer::Updates) => ABOUT_UPDATES,
                 _ => 0,
             };
             if link != 0 && self.drawer == target {
@@ -1587,7 +1609,7 @@ impl App {
                                 5..=6 => prefs.groups[2] + 19 + (i as i32 - 5) * (prefs.row + 3),
                                 _ => prefs.footer,
                             },
-                            if i == 7 { (a - 8) / 2 } else { a },
+                            if i == 7 { (a - 16) / 3 } else { a },
                             if i == 7 { 30 } else { prefs.row },
                             (!self.private
                                 || !matches!(
@@ -1598,12 +1620,14 @@ impl App {
                                 && (*id != PREF_CLEAR || !self.settings.recent.is_empty()),
                         );
                     }
-                    let col = (a - 8) / 2;
+                    // Clear recent files | Advanced › | Help and guides ›
+                    let col = (a - 16) / 3;
+                    put(PREF_ADVANCED, x + col + 8, prefs.footer, col, 30, true);
                     put(
                         HELP_CENTER_BUTTON,
-                        x + col + 8,
+                        x + 2 * (col + 8),
                         prefs.footer,
-                        a - col - 8,
+                        a - 2 * (col + 8),
                         30,
                         true,
                     );
@@ -2095,6 +2119,47 @@ impl App {
                 }
                 Drawer::Transcript => self.layout_cue_tool(&mut put),
                 Drawer::Crop => self.layout_crop_tool(&mut put),
+                Drawer::Advanced => {
+                    for (i, &id) in ADVANCED_ROWS.iter().enumerate() {
+                        let switch = (PREF_SKIP_INTROS..=PREF_SEEK_STEP).contains(&id);
+                        if switch {
+                            let label = BUTTONS
+                                .iter()
+                                .find(|(b, _)| *b == id)
+                                .and_then(|(_, l)| l.split("    ").next())
+                                .unwrap_or_default();
+                            self.name(
+                                id,
+                                &format!(
+                                    "{label}    {}",
+                                    if self.pref_value(id) { "On" } else { "Off" }
+                                ),
+                            );
+                        }
+                        match id {
+                            PREF_ALANG => self.name(
+                                id,
+                                &format!("Audio language: {}  ›", self.settings.audio_lang.name()),
+                            ),
+                            PREF_SLANG => self.name(
+                                id,
+                                &format!("Subtitle language: {}  ›", self.settings.sub_lang.name()),
+                            ),
+                            SOUND_OUTPUT => {
+                                self.name(id, &format!("Sound output: {}  ›", self.device_name()))
+                            }
+                            _ => {}
+                        }
+                        let y = ADVANCED_TOP
+                            + i as i32 * ADVANCED_STEP
+                            + if i >= 4 { ADVANCED_GROUP } else { 0 };
+                        let active = match id {
+                            SOUND_OUTPUT => self.audio_devices.len() > 1,
+                            _ => true,
+                        };
+                        put(id, x, y, a, ADVANCED_STEP - 4, active);
+                    }
+                }
                 Drawer::None => {}
             }
             for id in (OPEN..=LAST_BUTTON)
@@ -2597,6 +2662,18 @@ impl App {
             Drawer::Decode => self.paint_decode_tool(p, x, a),
             Drawer::Transcript => self.paint_cue_tool(p, x, a),
             Drawer::Crop => self.paint_crop_tool(p, x, a),
+            Drawer::Advanced => {
+                for (y, label) in [
+                    (ADVANCED_TOP - 22, "PLAYBACK"),
+                    (
+                        ADVANCED_TOP + 4 * ADVANCED_STEP + ADVANCED_GROUP - 22,
+                        "LANGUAGE, SOUND AND UPDATES",
+                    ),
+                ] {
+                    p.mono([x, y, a, 16], label, 11, ACCENT, LEFT);
+                    p.fill(x, y + 17, a, 1, LINE);
+                }
+            }
             Drawer::Scenes => {
                 let shift = scene_shift(h);
                 let half = (a - 14) / 2;
@@ -2760,6 +2837,7 @@ impl App {
                 | Drawer::Captions
                 | Drawer::Scopes
                 | Drawer::Crop
+                | Drawer::Advanced
                 | Drawer::None => "",
                 Drawer::Shortcuts => unreachable!(),
             });
@@ -3026,6 +3104,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 Drawer::Decode => (455, 472),
                 Drawer::Transcript => (420, 430),
                 Drawer::Crop => (380, 380),
+                Drawer::Advanced => (380, 530),
                 _ => (343, 363),
             };
             let r = rect(dpi, 0, 0, client_min.0, client_min.1);

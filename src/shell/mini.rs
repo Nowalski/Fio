@@ -94,6 +94,26 @@ impl App {
             self.layout();
         }
     }
+    /// Video waits while Fio is minimized (audio-only files play on).
+    pub(super) fn pause_for_minimize(&mut self) {
+        if self.settings.pause_minimized
+            && self.loaded
+            && !self.state.paused
+            && self.info.has_video
+            && !self.info.still
+            && self.compare.is_none()
+        {
+            self.set("pause", "yes");
+            self.paused_for_minimize = true;
+        }
+    }
+
+    pub(super) fn resume_after_minimize(&mut self) {
+        if std::mem::take(&mut self.paused_for_minimize) && self.loaded {
+            self.set("pause", "no");
+        }
+    }
+
     pub(super) fn preference(&mut self, id: usize) {
         match id {
             PREF_COMPACT => self.settings.compact_audio = !self.settings.compact_audio,
@@ -105,6 +125,13 @@ impl App {
                 self.notify("Hardware decoding changes apply the next time Fio starts. Live decode switches now.");
             }
             PREF_AUTO_INTRO if !self.private => self.toggle_automatic_intro(),
+            PREF_SKIP_INTROS => self.settings.skip_intros = !self.settings.skip_intros,
+            PREF_PREVIEWS => {
+                self.settings.timeline_previews = !self.settings.timeline_previews;
+                self.preview_cancel(true);
+            }
+            PREF_PAUSE_MIN => self.settings.pause_minimized = !self.settings.pause_minimized,
+            PREF_SEEK_STEP => self.settings.long_seek = !self.settings.long_seek,
             PREF_HISTORY if !self.private => {
                 self.settings.history = !self.settings.history;
                 if !self.settings.history {
@@ -157,6 +184,10 @@ impl App {
             SCOPE_QUAD..=SCOPE_HIST => self.scopes.mode == id,
             PREF_COMPACT => self.settings.compact_audio,
             TAB_PICTURE => self.drawer == Drawer::Picture,
+            PREF_SKIP_INTROS => self.settings.skip_intros,
+            PREF_PREVIEWS => self.settings.timeline_previews,
+            PREF_PAUSE_MIN => self.settings.pause_minimized,
+            PREF_SEEK_STEP => self.settings.long_seek,
             TAB_SOUND => self.drawer == Drawer::Sound,
             TAB_CAPTIONS => self.drawer == Drawer::Captions,
             PREF_DARK => self.settings.dark_menus,

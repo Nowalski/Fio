@@ -85,6 +85,7 @@ enum Drawer {
     Decode,
     Transcript,
     Crop,
+    Advanced,
 }
 #[derive(Copy, Clone)]
 enum Drag {
@@ -329,6 +330,8 @@ struct App {
     mini_size: Option<(i32, i32)>,
     expand_on_restore: bool,
     moving: bool,
+    /// Preferences › Advanced paused this video when Fio was minimized.
+    paused_for_minimize: bool,
     engine: Engine,
     state: State,
     a_seen: Instant,

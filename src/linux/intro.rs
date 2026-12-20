@@ -92,6 +92,7 @@ impl Desktop {
         }
         self.introscan.draft = None;
         self.introscan.accepted = None;
+        self.intro_auto_skipped = None;
         self.introscan.note.clear();
         self.intro_ui();
         self.scenes_forget();
