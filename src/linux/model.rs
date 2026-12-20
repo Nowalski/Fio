@@ -487,16 +487,23 @@ pub struct Prefs {
     pub auto_next: bool,
     pub history: bool,
     pub resume: bool,
+    /// Off unless turned on, as on Windows.
+    pub skip_intros: bool,
+    pub long_seek: bool,
 }
 pub fn prefs(private: bool) -> Prefs {
     Prefs {
         auto_next: !state_flag(private, "auto-next-off"),
         history: !private && !state_flag(private, "history-off"),
         resume: !private && !state_flag(private, "resume-off"),
+        skip_intros: state_flag(private, "skip-intros"),
+        long_seek: state_flag(private, "long-seek"),
     }
 }
 pub fn save_prefs(private: bool, p: Prefs) -> io::Result<()> {
     save_state_flag(private, "auto-next-off", !p.auto_next)?;
+    save_state_flag(private, "skip-intros", p.skip_intros)?;
+    save_state_flag(private, "long-seek", p.long_seek)?;
     if !private {
         save_state_flag(private, "history-off", !p.history)?;
         save_state_flag(private, "resume-off", !p.resume)?;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Windows: **Preferences › Advanced** collects the less common settings: skip intros automatically, timeline previews, pause video when Fio is minimized, longer arrow-key seeks (10 s), preferred audio and subtitle languages, the sound output and updates. Skipping intros and longer seeks are off until you turn them on. Back returns to Preferences.
+- Linux and macOS preview: **Skip intros automatically** (once per file) and **Longer arrow-key seeks (10 s)** in the menu's preferences.
 - Windows: panels (Preferences, Queue, Help, Picture and the rest) open inside the player's top-right corner instead of as a separate window with its own title bar. They stay above the play bar, move with the player, and can still be dragged aside (double-click the header to put one back). Every page has the same width.
 - Windows: pages reached from another page (Preferences › Help › About › Licenses, About › Updates, Picture › Matte framing) have a **‹ Back** button in the header; the mouse back button, **Alt+←** and **Backspace** work too. Help and About entries are clear links, and About links to Updates.
 - Windows: no button is highlighted when a panel opens; the keyboard focus ring appears once you press Tab or another key.

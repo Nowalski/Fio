@@ -863,6 +863,22 @@ impl App {
             }
         }
         if cue != self.viewing.cue {
+            // Preferences › Advanced: run past an intro that playback just
+            // reached, but not one the viewer sought into on purpose.
+            if self.settings.skip_intros
+                && !self.state.paused
+                && let Some(c) = cue.as_ref()
+                && !c.credits
+                && c.range.kind == Kind::Intro
+                && at < c.range.start + 2.0
+                && self.viewing.dismissal.as_ref() != Some(&c.range)
+            {
+                let range = c.range.clone();
+                let from_chapter = c.from_chapter;
+                self.viewing.dismissal = Some(range.clone());
+                self.skip_scene_range(range, from_chapter);
+                return;
+            }
             self.viewing.cue = cue;
             self.layout_scene_cue();
         }

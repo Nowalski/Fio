@@ -81,6 +81,14 @@ impl Desktop {
             "pref_resume",
             &format!("Resume from saved time: {}", on(p.resume)),
         );
+        self.ui.button_label(
+            "pref_skip_intros",
+            &format!("Skip intros automatically: {}", on(p.skip_intros)),
+        );
+        self.ui.button_label(
+            "pref_long_seek",
+            &format!("Longer arrow-key seeks (10 s): {}", on(p.long_seek)),
+        );
         // Private windows keep no history, and resume needs history.
         self.ui.enable("pref_history", !self.private);
         self.ui.enable("pref_resume", !self.private && p.history);
@@ -90,6 +98,8 @@ impl Desktop {
         let mut p = self.prefs;
         match which {
             "pref_next" => p.auto_next = !p.auto_next,
+            "pref_skip_intros" => p.skip_intros = !p.skip_intros,
+            "pref_long_seek" => p.long_seek = !p.long_seek,
             "pref_history" if !self.private => {
                 p.history = !p.history;
                 if !p.history {
@@ -108,6 +118,10 @@ impl Desktop {
         if model::save_prefs(self.private, p).is_err() {
             self.toast("Changed for this session. Could not save the preference.");
         }
+    }
+
+    pub(super) fn seek_step(&self) -> f64 {
+        if self.prefs.long_seek { 10. } else { 5. }
     }
 
     pub(super) fn compact_toggle(&mut self) {

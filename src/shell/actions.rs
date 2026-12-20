@@ -1166,6 +1166,7 @@ impl App {
                     | OPEN_LICENSES
                     | ABOUT_UPDATES
                     | FRAME_FROM_PICTURE
+                    | PREF_ADVANCED
             ) && self.drawer != Drawer::None;
             match id {
                 HELP | HELP_SHORTCUTS => self.open_tool(Drawer::Shortcuts),
@@ -1224,6 +1225,9 @@ impl App {
                 SOUND_DIALOGUE => self.toggle_dialogue(),
                 SOUND_MUTE => self.action(VOL),
                 SOUND_OUTPUT => self.popup(DEVICE_MENU),
+                PREF_ALANG => self.popup(ALANG_MENU),
+                PREF_SLANG => self.popup(SLANG_MENU),
+                PREF_ADVANCED => self.open_tool(Drawer::Advanced),
                 SOUND_RECONNECT if self.can_reconnect_audio() => {
                     let tag = self.source_generation;
                     self.audio_reconnect = Some(tag);
@@ -1399,8 +1403,15 @@ impl App {
                 }
                 PIN_WINDOW => self.toggle_window_pin(),
                 PREFERENCES => self.toggle(Drawer::Preferences),
-                PREF_COMPACT | PREF_DARK | PREF_NEXT | PREF_HW | PREF_HISTORY | PREF_CLEAR
-                | PREF_AUTO_INTRO | PREF_RESUME => self.preference(id),
+                PREF_COMPACT
+                | PREF_DARK
+                | PREF_NEXT
+                | PREF_HW
+                | PREF_HISTORY
+                | PREF_CLEAR
+                | PREF_AUTO_INTRO
+                | PREF_RESUME
+                | PREF_SKIP_INTROS..=PREF_SEEK_STEP => self.preference(id),
                 VOL => self.cmd(&["cycle", "mute"]),
                 PREV | NEXT => self.move_queue(if id == PREV { -1 } else { 1 }),
                 QUEUE_SHUFFLE if self.queue.files.len() > 1 => {
@@ -1810,6 +1821,7 @@ impl App {
                     } else {
                         self.notify(format!("Sound plays through {label}"));
                     }
+                    self.layout_tool();
                 }
                 _ if (ALANG..ALANG + crate::languages::Lang::COUNT).contains(&id)
                     || (SLANG..SLANG + crate::languages::Lang::COUNT).contains(&id) =>
@@ -1831,6 +1843,7 @@ impl App {
                     } else {
                         self.notify(lang.chosen_message(audio));
                     }
+                    self.layout_tool();
                 }
                 _ if (AUD..AUD + self.info.audio_tracks.len()).contains(&id) => {
                     self.set("aid", &self.info.audio_tracks[id - AUD].id.to_string())

@@ -23,6 +23,7 @@ impl Button<'_> {
             | PREF_COMPACT..=PREF_CLEAR
             | PREF_RESUME
             | PREF_AUTO_INTRO
+            | PREF_SKIP_INTROS..=PREF_SEEK_STEP
             | SOUND_DIALOGUE
             | OPEN_SAVED
             | SAVE_SAVED
@@ -132,7 +133,7 @@ impl Button<'_> {
                 | WIPE
                 | PREF_COMPACT
                 ..=PREF_CLEAR
-                    | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE
+                    | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE | PREF_SKIP_INTROS..=PREF_SEEK_STEP
                     | CONTINUE
                     | RECENT_HOME
                     | SKIP_FILE
@@ -157,6 +158,7 @@ impl Button<'_> {
                     | HELP_SHORTCUTS | HELP_DOCTOR | HELP_ABOUT | HELP_CENTER_BUTTON
                     | OPEN_LICENSES | ABOUT_UPDATES | LEGAL_BACK
                     | TAB_PICTURE | TAB_SOUND | TAB_CAPTIONS
+                    | PREF_ADVANCED | PREF_ALANG | PREF_SLANG | SOUND_OUTPUT
         );
         let (bg, fg) = if disabled {
             (if secondary || primary { 0x1a222e } else { base }, 0x69798f)
@@ -176,7 +178,7 @@ impl Button<'_> {
         } else if self.active
             && !matches!(
                 id,
-                PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE
+                PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE | PREF_SKIP_INTROS..=PREF_SEEK_STEP
             )
         {
             (if self.hover { 0x215049 } else { 0x173a38 }, ACCENT)
@@ -292,7 +294,7 @@ impl Button<'_> {
         }
         if matches!(
             id,
-            PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE
+            PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE | PREF_SKIP_INTROS..=PREF_SEEK_STEP
         ) {
             let x = w - 47. * s;
             let y = (h - 18. * s) / 2.;
@@ -633,7 +635,7 @@ impl Button<'_> {
         }
         if matches!(
             self.id,
-            PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE
+            PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE | PREF_SKIP_INTROS..=PREF_SEEK_STEP
         ) && let Some((title, status)) = caption.rsplit_once("    ")
         {
             let detail = match self.id {
@@ -645,6 +647,10 @@ impl Button<'_> {
                 PREF_RESUME => "Continue from your last position.",
                 PREF_AUTO_INTRO => "Compare nearby episodes on this PC.",
                 SOUND_DIALOGUE => "Lift voices and even out loud scenes.",
+                PREF_SKIP_INTROS => "Jump past a found or marked intro as it starts.",
+                PREF_PREVIEWS => "Show a frame while hovering the timeline.",
+                PREF_PAUSE_MIN => "Video waits while Fio is minimized; audio plays on.",
+                PREF_SEEK_STEP => "← and → move 10 seconds instead of 5.",
                 _ => "",
             };
             let disabled = self.state & ODS_DISABLED != 0;
@@ -684,6 +690,7 @@ impl Button<'_> {
             } else {
                 MUTED
             };
+            let caption = caption.trim_end_matches('›').trim_end();
             if h >= 44 {
                 p.label([14, 6, w - 50, 21], caption, 14, 600, fg, LEFT);
                 p.label([14, 27, w - 50, h - 31], detail, 11, 400, muted, LEFT);
@@ -719,6 +726,10 @@ pub(super) fn link_detail(id: usize) -> Option<&'static str> {
         HELP_CENTER_BUTTON => "Shortcuts, Playback Doctor and About",
         OPEN_LICENSES => "GPL-3.0-or-later and third-party notices",
         ABOUT_UPDATES => "Check for a new version or switch release track",
+        PREF_ADVANCED => "Intros, previews, seeking, languages",
+        PREF_ALANG => "Fio picks this audio track first in each file",
+        PREF_SLANG => "Fio picks these subtitles first in each file",
+        SOUND_OUTPUT => "Speakers, headphones or HDMI Fio plays through",
         _ => return None,
     })
 }
