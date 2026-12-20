@@ -632,6 +632,7 @@ impl Desktop {
     fn toast(&mut self, message: &str) {
         self.ui.label("toast", message);
         self.ui.show("toast", true);
+        self.ui.announce("toast", message);
         // Longer messages wrap and stay a little longer to be read.
         self.toast_until = Some(Instant::now() + model::toast_time(message));
     }

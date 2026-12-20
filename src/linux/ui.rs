@@ -995,6 +995,21 @@ impl Ui {
             }
         }
     }
+    /// Screen readers present an alert when it shows, as Windows' live
+    /// region announces Fio's notices.
+    pub fn announce(&self, id: &str, text: &str) {
+        unsafe {
+            let acc = gtk_widget_get_accessible(self.w(id));
+            if acc.is_null() {
+                return;
+            }
+            const ATK_ROLE_ALERT: i32 = 2;
+            const ATK_STATE_SHOWING: u64 = 23;
+            atk_object_set_role(acc, ATK_ROLE_ALERT);
+            atk_object_set_name(acc, c(text).as_ptr());
+            atk_object_notify_state_change(acc, ATK_STATE_SHOWING, 1);
+        }
+    }
     /// Only when the text changes: GTK3 rebuilds the button's label (and
     /// relayouts the window) on every set, even with the same text.
     pub fn button_label(&self, id: &str, text: &str) {
