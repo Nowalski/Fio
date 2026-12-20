@@ -3,13 +3,22 @@
 //! (device, inode, size, modification time) checked again before reading.
 use std::{
     fs::{self, File, Metadata, OpenOptions},
-    io::{BufRead, BufReader},
+    io::BufRead,
     os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Component, Path, PathBuf},
 };
 
 /// `O_NOFOLLOW`: refuse to open a symbolic link as the final component.
-const O_NOFOLLOW: i32 = 0o400000;
+/// The value differs between kernels and Linux architectures.
+#[cfg(target_os = "macos")]
+pub(crate) const O_NOFOLLOW: i32 = 0x100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+pub(crate) const O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+pub(crate) const O_NOFOLLOW: i32 = 0o400000;
 
 /// File systems whose reads may block on a server or a user-space daemon.
 /// Unknown FUSE file systems (sshfs, rclone, gvfs) count as remote.
@@ -28,6 +37,10 @@ pub(crate) fn remote_type(kind: &str) -> bool {
                 | "glusterfs"
                 | "davfs"
                 | "ncpfs"
+                | "afpfs"
+                | "webdav"
+                | "macfuse"
+                | "osxfuse"
                 | "coda"
                 | "lustre"
                 | "orangefs"
@@ -56,6 +69,7 @@ fn unescape(field: &str) -> String {
 
 /// File-system type of the mount that contains `path`, from one mountinfo
 /// listing. The longest mount point that is a path prefix wins.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn mount_type_in(mountinfo: impl BufRead, path: &Path) -> Option<String> {
     let mut best: Option<(usize, String)> = None;
     for line in mountinfo.lines().map_while(Result::ok) {
@@ -79,9 +93,50 @@ pub(crate) fn mount_type_in(mountinfo: impl BufRead, path: &Path) -> Option<Stri
 
 /// `Some(true)` for a network/FUSE mount, `Some(false)` for a local one,
 /// `None` when the mount table can't be read (treated as not allowed).
+#[cfg(target_os = "linux")]
 pub(crate) fn on_remote_mount(path: &Path) -> Option<bool> {
     let file = File::open("/proc/self/mountinfo").ok()?;
-    mount_type_in(BufReader::new(file), path).map(|kind| remote_type(&kind))
+    mount_type_in(std::io::BufReader::new(file), path).map(|kind| remote_type(&kind))
+}
+
+/// macOS has no mount table file: ask `statfs` about the path itself.
+#[cfg(target_os = "macos")]
+pub(crate) fn on_remote_mount(path: &Path) -> Option<bool> {
+    use std::os::unix::ffi::OsStrExt;
+    /// Darwin's 64-bit-inode `struct statfs` (the only one on arm64).
+    #[repr(C)]
+    struct StatFs {
+        f_bsize: u32,
+        f_iosize: i32,
+        f_blocks: u64,
+        f_bfree: u64,
+        f_bavail: u64,
+        f_files: u64,
+        f_ffree: u64,
+        f_fsid: [i32; 2],
+        f_owner: u32,
+        f_type: u32,
+        f_flags: u32,
+        f_fssubtype: u32,
+        f_fstypename: [u8; 16],
+        f_mntonname: [u8; 1024],
+        f_mntfromname: [u8; 1024],
+        f_flags_ext: u32,
+        f_reserved: [u32; 7],
+    }
+    unsafe extern "C" {
+        fn statfs(path: *const std::ffi::c_char, buf: *mut StatFs) -> i32;
+    }
+    const _: () = assert!(size_of::<StatFs>() == 2168);
+    const MNT_LOCAL: u32 = 0x1000;
+    let name = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut info: StatFs = unsafe { std::mem::zeroed() };
+    if unsafe { statfs(name.as_ptr(), &mut info) } != 0 {
+        return None;
+    }
+    let kind = &info.f_fstypename;
+    let kind = String::from_utf8_lossy(&kind[..kind.iter().position(|b| *b == 0).unwrap_or(16)]);
+    Some(info.f_flags & MNT_LOCAL == 0 || remote_type(&kind))
 }
 
 pub(super) fn skipped(_meta: &Metadata) -> bool {

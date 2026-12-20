@@ -22,6 +22,8 @@ mod unix;
 #[cfg(unix)]
 pub(crate) use unix::EpisodeFile;
 #[cfg(unix)]
+pub(crate) use unix::O_NOFOLLOW;
+#[cfg(unix)]
 pub(crate) use unix::on_remote_mount;
 #[cfg(unix)]
 use unix::*;

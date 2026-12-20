@@ -692,7 +692,7 @@ impl Player {
         let identity = crate::core::Identity::from_metadata(&metadata);
         // A saved time applies only to the exact bytes it was recorded for.
         let resume = resume
-            .filter(|(_, saved)| identity == Some(*saved))
+            .filter(|(_, saved)| identity.is_some_and(|now| now.resumes(saved)))
             .map(|(at, _)| at);
         Ok((self.open_checked(p, resume, pause)?, identity))
     }

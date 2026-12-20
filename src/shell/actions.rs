@@ -122,7 +122,7 @@ impl App {
                 normal(OPEN, "Open media…\tCtrl+O"),
                 normal(OPEN_STREAM, "Open network stream…\tCtrl+U"),
                 normal(PREFERENCES, "Preferences\tCtrl+,"),
-                normal(MORE, "All commands\tAlt+M"),
+                normal(MORE, "More commands\tAlt+M"),
             ],
             SPEED => SPEEDS
                 .iter()
@@ -397,7 +397,7 @@ impl App {
                 let ok = self.local_viewing() && !self.private;
                 let mut items = Vec::new();
                 if !remove {
-                    items.push((BOOKMARK_ADD, "Save current time\tCtrl+B".into(), ok, false));
+                    items.push((BOOKMARK_ADD, "Bookmark here\tCtrl+B".into(), ok, false));
                     if ok && !self.bookmarks().is_empty() {
                         items.push(separator());
                     }
@@ -517,7 +517,7 @@ impl App {
                         (FILES + i, label, true, false)
                     })
                     .collect::<Vec<_>>();
-                items.extend([separator(), normal(CLEAR, "Clear history")]);
+                items.extend([separator(), normal(CLEAR, "Clear recent files")]);
                 items
             }
             MEDIA_MENU => vec![
@@ -621,10 +621,15 @@ impl App {
                     self.timeline_enabled(),
                     false,
                 ),
-                (MARK_B, "Loop to here".into(), self.mark.0.is_some(), false),
+                (
+                    MARK_B,
+                    "Set loop end here".into(),
+                    self.mark.0.is_some(),
+                    false,
+                ),
                 (
                     REMOVE_LOOP,
-                    "Clear range".into(),
+                    "Clear loop".into(),
                     self.mark.0.is_some(),
                     false,
                 ),
@@ -720,13 +725,15 @@ impl App {
                     (
                         CHECK_UPDATES,
                         "Check for updates…".into(),
-                        self.update_task.is_none(),
+                        // Also while downloading: the panel shows progress
+                        // and Cancel.
+                        true,
                         false,
                     ),
                     normal(PICTURE_WINDOW, "Picture and viewing look\tP"),
                     normal(SOUND_WINDOW, "Sound and volume\tV"),
                     normal(HELP_CENTER, "Help and about"),
-                    normal(QUIT, "Exit\tAlt+F4"),
+                    normal(QUIT, "Close Fio\tCtrl+Q"),
                 ];
                 if self.live_timeline() || self.rejoining_live() {
                     items.insert(
@@ -1603,7 +1610,7 @@ impl App {
                         self.notify("Couldn't clear history on disk.");
                     } else {
                         self.notify(if id == CLEAR {
-                            "History cleared."
+                            "Recent files cleared."
                         } else if self.settings.history {
                             "History enabled."
                         } else {

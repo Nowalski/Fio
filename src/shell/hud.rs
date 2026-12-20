@@ -226,8 +226,9 @@ impl App {
                 self.loaded,
             );
         }
-        place(PREV, mid - 114, y - 19, 38, 38, prior);
-        place(BACK, mid - 70, y - 19, 38, 38, motion);
+        // One 6 DIP gap between transport buttons, and in the right group.
+        place(PREV, mid - 111, y - 19, 38, 38, prior);
+        place(BACK, mid - 67, y - 19, 38, 38, motion);
         place(
             PLAY,
             mid - 23,
@@ -236,18 +237,18 @@ impl App {
             46,
             self.loaded && (!still || next),
         );
-        place(FORWARD, mid + 32, y - 19, 38, 38, motion);
-        place(NEXT, mid + 76, y - 19, 38, 38, next);
-        place(REPEAT, mid + 118, y - 19, 34, 38, self.loaded && !still);
+        place(FORWARD, mid + 29, y - 19, 38, 38, motion);
+        place(NEXT, mid + 73, y - 19, 38, 38, next);
+        place(REPEAT, mid + 117, y - 19, 38, 38, self.loaded && !still);
         place(FULL, right - 47, y - 19, 38, 38, true);
         if width >= 590 {
-            place(SPEED, right - 112, y - 17, 58, 34, self.loaded && !still);
+            place(SPEED, right - 111, y - 17, 58, 34, self.loaded && !still);
         }
         if width >= 675 {
-            place(SUB, right - 153, y - 19, 38, 38, motion);
+            place(SUB, right - 155, y - 19, 38, 38, motion);
         }
         if width >= 750 {
-            place(AUDIO, right - 194, y - 19, 38, 38, self.loaded && !still);
+            place(AUDIO, right - 199, y - 19, 38, 38, self.loaded && !still);
         }
     }
     pub(super) fn layout_hud_plate(&self) {

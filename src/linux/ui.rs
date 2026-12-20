@@ -470,6 +470,21 @@ unsafe extern "C" fn seek_leave(_: Ptr, _: Ptr, _: Ptr) -> i32 {
     emit(Action::Hover(None));
     0
 }
+/// Whole wheel notches from smooth scrolling. Touchpads send many small
+/// deltas per swipe; a notch of a mouse wheel is 1.0.
+fn smooth_notches(y: f64) -> i32 {
+    thread_local! {
+        static ACC: Cell<f64> = const { Cell::new(0.) };
+    }
+    ACC.with(|acc| {
+        // A turn the other way starts over.
+        let mut total = if acc.get() * y < 0. { y } else { acc.get() + y };
+        let whole = total.trunc();
+        total -= whole;
+        acc.set(total);
+        -(whole as i32)
+    })
+}
 unsafe extern "C" fn scroll(_: Ptr, e: Ptr, _: Ptr) -> i32 {
     let mut d = 0;
     let (mut x, mut y) = (0., 0.);
@@ -487,8 +502,8 @@ unsafe extern "C" fn scroll(_: Ptr, e: Ptr, _: Ptr) -> i32 {
                     1 => -0.25,
                     _ => 0.,
                 }
-            } else if gdk_event_get_scroll_deltas(e, &mut x, &mut y) != 0 && y.abs() > 0.05 {
-                if y > 0. { -0.25 } else { 0.25 }
+            } else if gdk_event_get_scroll_deltas(e, &mut x, &mut y) != 0 {
+                f64::from(smooth_notches(y)) * 0.25
             } else {
                 0.
             }
@@ -507,8 +522,8 @@ unsafe extern "C" fn scroll(_: Ptr, e: Ptr, _: Ptr) -> i32 {
                 1 => -5,
                 _ => 0,
             }
-        } else if gdk_event_get_scroll_deltas(e, &mut x, &mut y) != 0 && y.abs() > 0.05 {
-            if y > 0. { -2 } else { 2 }
+        } else if gdk_event_get_scroll_deltas(e, &mut x, &mut y) != 0 {
+            smooth_notches(y) * 5
         } else {
             0
         }
@@ -537,6 +552,14 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         || (cfg!(target_os = "macos") && mods & ((1 << 4) | (1 << 26) | (1 << 28)) != 0);
     let lower = if (65..=90).contains(&k) { k + 32 } else { k };
     let op = match lower {
+        // ⌘W closes the window and ⌃⌘F is the Mac fullscreen shortcut.
+        119 if ctrl && cfg!(target_os = "macos") => "quit",
+        102 if cfg!(target_os = "macos")
+            && mods & 4 != 0
+            && mods & ((1 << 4) | (1 << 26) | (1 << 28)) != 0 =>
+        {
+            "full"
+        }
         111 if ctrl && shift => "folder",
         111 if ctrl => "open",
         108 if ctrl => "append",
@@ -550,8 +573,8 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         113 if ctrl => "quit",
         102 if ctrl => "search_subs",
         105 if ctrl => "scopes",
-        108 if !ctrl => "compare",
-        119 if !ctrl => "lab_mode",
+        108 if !ctrl && mods & 8 == 0 => "compare",
+        119 if !ctrl && mods & 8 == 0 => "lab_mode",
         0xff1b => "escape",
         0xffbe | 47 | 63 => "help",
         0xffc8 => "full",
@@ -564,6 +587,8 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         // Windows build's Preferences, More and context menus do.
         44 if ctrl => "more",
         109 if mods & 8 != 0 && !ctrl => "more",
+        // ⌥M types µ on a Mac keyboard.
+        0xb5 if cfg!(target_os = "macos") && mods & 8 != 0 => "more",
         0xffc7 if shift && !ctrl => "more",
         0xff67 => "more",
         _ if ctrl || mods & 8 != 0 => return 0,
@@ -768,7 +793,9 @@ impl Ui {
             let builder = gtk_builder_new();
             let layout = include_str!("player.ui");
             #[cfg(target_os = "macos")]
-            let layout = layout.replace("Ctrl+", "⌘");
+            let layout = layout
+                .replace("Alt+M or Shift+F10", "⌘, or ⌥M")
+                .replace("Ctrl+", "⌘");
             if gtk_builder_add_from_string(
                 builder,
                 layout.as_ptr().cast(),
@@ -1263,5 +1290,17 @@ mod tests {
         );
         let remote = unsafe { super::gvfs_path(c"https://example.invalid/clip.mkv".as_ptr()) };
         assert_eq!(remote, None);
+    }
+}
+#[cfg(test)]
+mod scroll_tests {
+    #[test]
+    fn touchpad_deltas_add_up_to_whole_notches() {
+        let steps: i32 = (0..10).map(|_| super::smooth_notches(0.25)).sum();
+        assert_eq!(steps, -2);
+        // Turning back drops what was left over.
+        assert_eq!(super::smooth_notches(-0.75), 0);
+        assert_eq!(super::smooth_notches(-0.5), 1);
+        assert_eq!(super::smooth_notches(3.0), -3);
     }
 }

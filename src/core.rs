@@ -144,6 +144,23 @@ impl Identity {
             changed_ns: u64::try_from(changed_ns).ok()?,
         })
     }
+    /// The same bytes for a saved resume point. FAT drives store local
+    /// time, so Windows shifts their times by an hour when daylight saving
+    /// starts or ends; accept exactly that shift.
+    pub fn resumes(&self, saved: &Self) -> bool {
+        self.bytes == saved.bytes
+            && matches!(
+                self.changed_ns.abs_diff(saved.changed_ns),
+                0 | 3_600_000_000_000
+            )
+    }
+}
+/// Paths name the same file; Windows file names ignore case.
+pub fn same_path(a: &Path, b: &Path) -> bool {
+    a == b
+        || (cfg!(windows)
+            && a.as_os_str().len() == b.as_os_str().len()
+            && a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase())
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -318,7 +335,8 @@ impl Settings {
             s.recent.clear();
         }
         s.recent.retain(|r| crate::media::path_in_scope(&r.path));
-        s.recent.truncate(50);
+        // Keep resume points past the shown 50, as `remember` does.
+        trim_recent(&mut s.recent);
         s.baseline = Some(s.saved_preferences());
         s
     }
@@ -423,7 +441,7 @@ impl Settings {
             // Apply only history recorded in this window, never its startup
             // copy. Sessions opened before a clear won't restore old items.
             for item in self.recent_changes.iter().rev() {
-                disk.recent.retain(|old| old.path != item.path);
+                disk.recent.retain(|old| !same_path(&old.path, &item.path));
                 disk.recent.insert(0, item.clone());
             }
         }
@@ -468,7 +486,7 @@ impl Settings {
         if !self.history || !self.resume || !crate::media::path_in_scope(path) {
             return None;
         }
-        let r = self.recent.iter().find(|r| r.path == path)?;
+        let r = self.recent.iter().find(|r| same_path(&r.path, path))?;
         Some((safe_resume(r.pos, r.length)?, r.identity?))
     }
     #[cfg(test)]
@@ -522,7 +540,7 @@ impl Settings {
             if (!length.is_finite() || length <= 0. || !pos.is_finite() || pos < 0.)
                 && identity.is_some()
                 && self.recent.iter().any(|old| {
-                    old.path == path
+                    same_path(&old.path, path)
                         && old.identity == identity
                         && safe_resume(old.pos, old.length).is_some()
                 })
@@ -540,12 +558,12 @@ impl Settings {
                 length,
                 identity,
             };
-            self.recent.retain(|r| r.path != path);
+            self.recent.retain(|r| !same_path(&r.path, path));
             self.recent.insert(0, item.clone());
             trim_recent(&mut self.recent);
-            self.recent_changes.retain(|r| r.path != path);
+            self.recent_changes.retain(|r| !same_path(&r.path, path));
             self.recent_changes.insert(0, item);
-            self.recent_changes.truncate(50);
+            trim_recent(&mut self.recent_changes);
         }
     }
 }
@@ -656,6 +674,34 @@ mod tests {
         s.remember_snapshot(file, 51., 60., id);
         s.remember_snapshot(file, 0., 60., id);
         assert_eq!(s.recent[0].pos, 0.);
+    }
+    #[test]
+    fn resume_survives_fat_daylight_saving_and_path_case() {
+        let saved = Identity {
+            bytes: 9,
+            changed_ns: 10_000_000_000_000,
+        };
+        let shifted = Identity {
+            changed_ns: saved.changed_ns + 3_600_000_000_000,
+            ..saved
+        };
+        assert!(shifted.resumes(&saved) && saved.resumes(&shifted));
+        assert!(!Identity { bytes: 8, ..saved }.resumes(&saved));
+        assert!(
+            !Identity {
+                changed_ns: saved.changed_ns + 1,
+                ..saved
+            }
+            .resumes(&saved)
+        );
+        assert!(same_path(
+            Path::new(r"D:\Films\Movie.mkv"),
+            Path::new(r"d:\films\movie.MKV")
+        ));
+        let mut s = Settings::default();
+        s.remember_snapshot(Path::new(r"D:\Films\Movie.mkv"), 600., 3600., Some(saved));
+        s.remember_snapshot(Path::new(r"d:\films\movie.mkv"), 700., 3600., Some(saved));
+        assert_eq!(s.recent.len(), 1);
     }
     #[test]
     fn recent_bounded() {

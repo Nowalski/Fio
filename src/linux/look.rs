@@ -52,6 +52,11 @@ pub(super) fn filters(look: Look, lut: &str) -> Vec<String> {
 }
 
 fn lut_file() -> Result<PathBuf, String> {
+    #[cfg(target_os = "macos")]
+    let dir = std::env::var_os("HOME")
+        .map(|h| PathBuf::from(h).join("Library/Caches/io.github.nowalski.Fio"))
+        .ok_or("No private folder for the Cinema look.")?;
+    #[cfg(not(target_os = "macos"))]
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .filter(|d| d.is_dir())

@@ -166,7 +166,7 @@ impl Drawer {
         }
     }
 
-    fn tab(self) -> &'static [usize] {
+    pub(super) fn tab(self) -> &'static [usize] {
         match self {
             Self::Queue => &[
                 OPEN_SAVED,
@@ -362,7 +362,8 @@ pub(super) unsafe fn create_lists(parent: HWND, module: HINSTANCE) {
         let rows = LBS_OWNERDRAWFIXED
             | LBS_NOTIFY
             | LBS_NOINTEGRALHEIGHT
-            | if matches!(id, SHORTCUT_LIST | SCENE_ROWS | CUE_ROWS) {
+            // Rows carry their text, so screen readers can read them.
+            | if matches!(id, SHORTCUT_LIST | SCENE_ROWS | CUE_ROWS | LIST | NOTES) {
                 LBS_HASSTRINGS
             } else {
                 LBS_NODATA
@@ -964,6 +965,13 @@ impl App {
         }
         if key == VK_ESCAPE {
             self.close_tool(true);
+            return true;
+        }
+        if key == VK_F6 {
+            // Back to the player, so Space, arrows and the other player
+            // keys work while the tool stays open.
+            SetForegroundWindow(self.hwnd);
+            SetFocus(self.hwnd);
             return true;
         }
         if key == VK_TAB {
@@ -2587,6 +2595,8 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+B", "Bookmark the current local video time"),
     ("Ctrl+K", "Open bookmarks for the current video"),
     ("Alt+M", "More commands"),
+    ("Shift+F10", "Context menu"),
+    ("F6", "Switch between the player and an open tool"),
     ("F1  /  ?", "Keyboard shortcuts"),
     ("Ctrl+Q", "Close Fio"),
     ("", "PLAYBACK"),
@@ -2614,8 +2624,8 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Hold D", "Play at 2× while held"),
     ("G  /  N", "Go to a time / add a timed note"),
     ("B", "Compare with another video"),
-    ("−  /  +", "Shift comparison B by 10 ms"),
-    ("Shift + −  /  +", "Shift comparison B by one frame"),
+    ("−  /  =", "Shift comparison B by 10 ms"),
+    ("Shift+−  /  Shift+=", "Shift comparison B by one frame"),
     ("W  /  Shift+←  /  →", "Toggle or move the wipe"),
     ("H", "Temporarily hide or restore subtitles"),
     ("Ctrl+Scroll  /  0", "Zoom the picture / reset"),

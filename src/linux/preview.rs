@@ -198,7 +198,17 @@ impl Desktop {
         }
         let since = match self.preview.hover {
             Some((m, _, t)) if m == ms => t,
-            _ => Instant::now(),
+            _ => {
+                // Wake the loop when the dwell ends, not on the next tick.
+                unsafe {
+                    super::ffi::g_timeout_add(
+                        DWELL.as_millis() as u32 + 1,
+                        dwell_over,
+                        std::ptr::null_mut(),
+                    );
+                }
+                Instant::now()
+            }
         };
         self.preview.hover = Some((ms, x, since));
         if let Some(frame) = self.preview_cached(ms) {
@@ -328,4 +338,9 @@ impl Desktop {
         self.preview.missed = None;
         self.preview_hover(None);
     }
+}
+
+/// A one-shot timer: returning 0 removes it; the main loop then polls.
+unsafe extern "C" fn dwell_over(_: super::ffi::Ptr) -> i32 {
+    0
 }

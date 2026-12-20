@@ -68,7 +68,7 @@ pub(super) fn offset_label(offset: f64) -> String {
 
 impl Desktop {
     pub(super) fn lab_open(&mut self, path: PathBuf) -> Result<(), String> {
-        if !self.loaded || !self.tracks.video || self.live {
+        if !self.lab_source_ok() {
             return Err("Open a local video as A first, then compare it with B.".into());
         }
         if !crate::media::explicit_file(&path)
@@ -110,7 +110,17 @@ impl Desktop {
 
     /// Frame Lab compares a local video (A) with another file (B).
     pub(super) fn lab_ready(&self) -> bool {
-        self.lab.is_some() || (self.loaded && self.tracks.video && !self.live)
+        self.lab.is_some() || self.lab_source_ok()
+    }
+
+    /// A is a moving local video: not a stream, still image or cover art.
+    fn lab_source_ok(&self) -> bool {
+        self.loaded
+            && self.tracks.video
+            && !self.tracks.still
+            && !self.tracks.cover
+            && !self.live
+            && self.local().is_some()
     }
 
     pub(super) fn lab_close(&mut self) {
@@ -304,7 +314,7 @@ impl Desktop {
                 }
             }
             if lab.loaded {
-                lab.tone.sync(&lab.player, true);
+                let _ = lab.tone.sync(&lab.player, true);
             }
             if lab.loaded && !failed && !a_seeking {
                 let (target, outside) = b_target(a_pos, lab.offset, lab.player.number("duration"));

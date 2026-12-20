@@ -59,6 +59,8 @@ struct Desktop {
     // Declaration order matters: unhook the render callbacks and release the
     // context before the player and GTK widgets that provide its GL context.
     surface: Surface,
+    /// Frame Lab's B owns a context on a GTK widget too: drop it as early.
+    lab: Option<lab::Lab>,
     player: Player,
     ui: Ui,
     private: bool,
@@ -127,10 +129,11 @@ struct Desktop {
     awake: awake::Awake,
     /// Counts opened files, so desktop media widgets see a track change.
     opened: u64,
+    /// `opened` when the last file dialog appeared.
+    dialog_for: u64,
     scenes: scenes::Scenes,
     introscan: intro::IntroState,
     scopes: scopes::ScopeState,
-    lab: Option<lab::Lab>,
     look: look::LookState,
     hdr: hdr::HdrState,
     decode: decode::DecodeView,
@@ -286,6 +289,7 @@ pub fn run() -> Result<(), String> {
         hold: None,
         awake: awake::Awake::default(),
         opened: 0,
+        dialog_for: 0,
         scenes: Default::default(),
         introscan: Default::default(),
         scopes: Default::default(),
@@ -383,6 +387,8 @@ pub fn run() -> Result<(), String> {
             }
         }
         app.cue_poll();
+        // Hover previews arrive between ticks.
+        app.preview_poll();
         app.intro_poll();
         app.autosub_poll();
         app.scopes_poll();
@@ -747,6 +753,12 @@ impl Desktop {
                                 "Could not play this source. Choose another file or stream.".into()
                             }
                         };
+                        // A file lost mid-playback (drive unplugged) keeps
+                        // its last position, and B stops with it.
+                        if self.loaded {
+                            self.resume_save();
+                        }
+                        self.lab_close();
                         self.target = None;
                         self.source = None;
                         self.empty();
@@ -1082,7 +1094,9 @@ impl Desktop {
     }
     fn tick(&mut self) {
         self.sleep_tick();
-        self.tone.sync(&self.player, !self.surface.gl());
+        if self.tone.sync(&self.player, !self.surface.gl()) {
+            self.toast("Couldn't tone map this HDR video, so colours may look washed out.");
+        }
         {
             self.resume_tick();
             self.preview_poll();
@@ -1388,6 +1402,22 @@ impl Desktop {
         let Some(path) = paths.first() else {
             return Ok(());
         };
+        // A dialog stays open while playback moves on: never attach its
+        // answer to the next file.
+        if self.dialog_for != self.opened
+            && matches!(
+                op,
+                "screenshot"
+                    | "add_sub"
+                    | "add_audio"
+                    | "compare"
+                    | "scene_import"
+                    | "scene_export"
+                    | "export_notes"
+            )
+        {
+            return Err("A different file started while the dialog was open. Try again.".into());
+        }
         // As on Windows: one subtitle file dropped or opened on a playing
         // video is added to it instead of replacing the queue.
         let op = if op == "open" && paths.len() == 1 && media::is_local_caption(path) {
@@ -1457,6 +1487,8 @@ impl Desktop {
                     self.resume_save();
                     self.notes_recover();
                 }
+                // B's picture must go while the window still exists.
+                self.lab_close();
                 self.levels_save();
                 return Ok(true);
             }
@@ -1558,6 +1590,7 @@ impl Desktop {
                 }
                 "open" | "folder" | "append" | "save" | "screenshot" | "add_sub" | "compare"
                 | "scene_import" | "scene_export" | "export_notes" | "add_audio" => {
+                    self.dialog_for = self.opened;
                     self.ui.file_dialog(op)
                 }
                 "time_mode" => {

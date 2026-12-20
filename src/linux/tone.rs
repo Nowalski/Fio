@@ -60,14 +60,23 @@ impl Tone {
     /// Brings `p`'s filter in step with its decoded picture. Call it on each
     /// tick; it only touches mpv's filter chain when the picture changed,
     /// so an FFmpeg without `zscale` is asked once, not on every tick.
-    pub fn sync(&mut self, p: &Player, software: bool) {
-        let gamma = p.get("video-dec-params/gamma");
-        let want = (software && hdr(&gamma)).then(|| {
+    /// Returns true when an HDR picture could not be tone mapped just now.
+    pub fn sync(&mut self, p: &Player, software: bool) -> bool {
+        // OpenGL tone maps in mpv itself; skip the per-tick property read.
+        if !software && self.tried == Some(None) {
+            return false;
+        }
+        let gamma = if software {
+            p.get("video-dec-params/gamma")
+        } else {
+            String::new()
+        };
+        let want = hdr(&gamma).then(|| {
             let n = |k| p.number(k).map_or(0, |v| v as i64);
             (n("video-dec-params/w"), n("video-dec-params/h"))
         });
         if self.tried == Some(want) {
-            return;
+            return false;
         }
         self.clear(p);
         self.tried = Some(want);
@@ -75,7 +84,9 @@ impl Tone {
             // First in the chain: the size it names is the decoded,
             // unrotated picture, so it must run before `@fioturn`.
             self.on = p.command(&["vf", "pre", &filter(&gamma, w, h)]).is_ok();
+            return !self.on;
         }
+        false
     }
     /// Removes the filter, e.g. before another file opens.
     pub fn clear(&mut self, p: &Player) {

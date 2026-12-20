@@ -2,11 +2,16 @@
 //! viewer exports them as Markdown.
 use super::Desktop;
 use crate::review_notes::{Note, export_notes, stamp};
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 
 #[derive(Default)]
 pub(super) struct Notes {
     by_file: HashMap<PathBuf, Vec<Note>>,
+    /// Files whose notes are unchanged since their last export.
+    exported: HashSet<PathBuf>,
 }
 
 impl Notes {
@@ -17,6 +22,7 @@ impl Notes {
             return false;
         }
         let at = (at * 1000.).round() / 1000.;
+        self.exported.remove(&file);
         let notes = self.by_file.entry(file).or_default();
         if notes.iter().any(|n| n.at == at && n.text == text) {
             return false;
@@ -107,6 +113,7 @@ impl Desktop {
             && i < notes.len()
         {
             notes.remove(i);
+            self.notes.exported.remove(&file);
             self.notes_ui();
         }
     }
@@ -117,7 +124,7 @@ impl Desktop {
             .notes
             .by_file
             .iter()
-            .filter(|(_, n)| !n.is_empty())
+            .filter(|(f, n)| !n.is_empty() && !self.notes.exported.contains(*f))
             .collect();
         if files.is_empty() || self.private {
             return;
@@ -143,6 +150,9 @@ impl Desktop {
             dest.to_path_buf()
         };
         std::fs::write(&dest, export_notes(notes)).map_err(|_| "Could not save the notes.")?;
+        if let Some(file) = self.file_path().map(PathBuf::from) {
+            self.notes.exported.insert(file);
+        }
         self.toast("Notes exported.");
         Ok(())
     }

@@ -20,6 +20,12 @@ on:
       - .github/workflows/macos-preview.yml
       - installer/macos/**
       - src/macos.rs
+      - src/main.rs
+      - src/mpv.rs
+      - src/linux.rs
+      - src/linux/**
+      - Cargo.toml
+      - Cargo.lock
 permissions:
   contents: read
 

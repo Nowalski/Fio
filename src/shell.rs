@@ -26,6 +26,7 @@ use windows_sys::{
     core::w,
 };
 mod actions;
+mod announce;
 mod autosub_ui;
 mod crop_ui;
 mod cue_search;
@@ -514,7 +515,7 @@ impl App {
                     wide(if self.live_timeline() {
                         "Elapsed playback time. This live stream cannot be scrubbed."
                     } else {
-                        "Windowed: jump to time. Fullscreen: toggle remaining."
+                        "Go to a time (G). In fullscreen, switch between time played and time left."
                     })
                 } else {
                     value
@@ -550,7 +551,9 @@ impl App {
         }
     }
     fn notify(&mut self, s: impl Into<String>) {
-        self.toast = Some(s.into());
+        let text = s.into();
+        announce::say(self.hwnd, &text);
+        self.toast = Some(text);
         unsafe {
             SetTimer(self.hwnd, ETIP, 3600, None);
         }

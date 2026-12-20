@@ -57,6 +57,16 @@ impl Tools {
             .clone()
             .filter(|p| p.is_file())
             .or_else(|| on_path(CLI))
+            .or_else(|| {
+                // Apps opened from Finder don't get Homebrew on PATH.
+                if !cfg!(target_os = "macos") {
+                    return None;
+                }
+                ["/opt/homebrew/bin", "/usr/local/bin"]
+                    .iter()
+                    .map(|d| Path::new(d).join(CLI))
+                    .find(|p| p.is_file())
+            })
     }
     pub fn model(&self) -> Option<PathBuf> {
         self.model.clone().filter(|p| p.is_file())

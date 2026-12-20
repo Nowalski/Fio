@@ -22,17 +22,9 @@ use std::{
 // The flag values differ between kernels (and Linux architectures).
 #[cfg(target_os = "macos")]
 const O_NONBLOCK: i32 = 0x4;
-#[cfg(target_os = "macos")]
-const O_NOFOLLOW: i32 = 0x100;
 #[cfg(target_os = "linux")]
 const O_NONBLOCK: i32 = 0o4000;
-#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-const O_NOFOLLOW: i32 = 0o100000;
-#[cfg(all(
-    target_os = "linux",
-    not(any(target_arch = "aarch64", target_arch = "arm"))
-))]
-const O_NOFOLLOW: i32 = 0o400000;
+use crate::episode_folder::O_NOFOLLOW;
 
 unsafe extern "C" {
     fn mkfifo(path: *const c_char, mode: u32) -> i32;

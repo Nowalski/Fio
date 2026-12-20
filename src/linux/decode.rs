@@ -74,6 +74,14 @@ impl Desktop {
             },
         );
         self.decode_tick();
+        if !(self.loaded && self.tracks.video) {
+            // Nothing shows it yet; say what changed.
+            self.toast(if self.decode.on {
+                "Live decode readout on. It shows while a video plays."
+            } else {
+                "Live decode readout off."
+            });
+        }
     }
 
     /// A new file starts a new history.
