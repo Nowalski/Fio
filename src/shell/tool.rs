@@ -1045,7 +1045,12 @@ impl App {
         }
         let dpi = unsafe { GetDpiForWindow(self.hwnd).max(96) as i32 };
         let (width, height) = self.drawer.size();
-        if let Some(frame) = self.dock_frame(dpi, width, height) {
+        let Some(frame) = self.dock_frame(dpi, width, height) else {
+            // The player shrank (compact audio window): sit beside it.
+            self.fit_tool(false);
+            return;
+        };
+        {
             let work = screen_work(self.hwnd, Some(&frame));
             let frame = work.map_or(frame, |work| fit_suggested(frame, work));
             unsafe {
@@ -2814,7 +2819,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("", "ACCESSIBILITY"),
     ("Tab  /  Shift+Tab", "Next or previous control"),
     ("Enter", "Activate a control or current row"),
-    ("Esc", "Close a tool or leave fullscreen"),
+    ("Esc", "Close a panel or leave fullscreen"),
 ];
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isize {
@@ -2923,6 +2928,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 .map_or(suggested, |work| fit_suggested(suggested, work));
             place(hwnd, frame);
             PostMessageW(hwnd, RELAYOUT, 0, 0);
+            mutate(App::follow_player);
             return 0;
         }
         WM_SIZE => {
