@@ -843,6 +843,10 @@ impl App {
         }
         self.drawer = Drawer::None;
         self.tool.trail.clear();
+        // A panel dragged aside stays there while it is open; the next one
+        // opens attached to the player again.
+        self.tool.positions = Default::default();
+        self.tool.docked = true;
         unsafe {
             ShowWindow(self.tool.hwnd, SW_HIDE);
             if restore_focus && active {
