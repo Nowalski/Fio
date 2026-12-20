@@ -1,7 +1,7 @@
 //! "Show file in folder": asks the file manager over D-Bus
 //! (`org.freedesktop.FileManager1`, which Nautilus, Dolphin, Nemo, Caja,
 //! Thunar and others provide) to open the folder with the file selected.
-//! Without one, opens the folder itself.
+//! Without one, opens the folder itself. On a Mac, Finder does it.
 use super::ffi::*;
 use std::ffi::{CStr, CString};
 use std::os::unix::ffi::OsStrExt;
@@ -28,6 +28,15 @@ fn uri(path: &Path) -> Option<CString> {
 
 /// Returns false when neither the file manager nor the folder opened.
 pub fn show(file: &Path, window: Ptr) -> bool {
+    #[cfg(target_os = "macos")]
+    if std::process::Command::new("/usr/bin/open")
+        .arg("-R")
+        .arg(file)
+        .spawn()
+        .is_ok()
+    {
+        return true;
+    }
     let Some(file_uri) = uri(file) else {
         return false;
     };

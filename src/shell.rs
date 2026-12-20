@@ -160,6 +160,7 @@ const NOTES_DEL: usize = 328;
 const AUTOFOCUS: usize = 329;
 const GO_START: usize = 330;
 const SHOW_IN_FOLDER: usize = 331;
+const COPY_FRAME: usize = 335;
 
 const SAVE_QUEUE: usize = 332;
 const LOAD_QUEUE: usize = 333;

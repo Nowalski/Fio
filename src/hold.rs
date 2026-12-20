@@ -3,7 +3,7 @@
 
 /// The held rate, or `None` when the viewer already plays this fast or
 /// the current speed is unusable.
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+#[cfg_attr(not(any(windows, unix)), allow(dead_code))]
 pub fn faster(current: f64, fast: f64) -> Option<f64> {
     (current.is_finite() && current > 0. && current < fast - 0.01).then_some(fast)
 }

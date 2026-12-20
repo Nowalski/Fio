@@ -681,6 +681,12 @@ impl App {
                     false,
                 ),
                 (
+                    COPY_FRAME,
+                    "Copy video frame\tCtrl+C".into(),
+                    self.loaded && self.info.width > 0,
+                    false,
+                ),
+                (
                     SHOW_IN_FOLDER,
                     "Show file in folder".into(),
                     self.playing_file().is_some(),
@@ -1563,6 +1569,9 @@ impl App {
                         Ok(path) => self.engine.send(Command::Shot(path, false)),
                         Err(e) => self.notify(e.to_string()),
                     }
+                }
+                COPY_FRAME if self.loaded && self.info.width > 0 => {
+                    self.engine.send(Command::CopyFrame)
                 }
                 SHOW_IN_FOLDER => {
                     if let Some(file) = self.playing_file() {

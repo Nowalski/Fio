@@ -19,7 +19,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 #[path = "intro_pcm/fifo.rs"]
 mod pipe;
 #[cfg(windows)]

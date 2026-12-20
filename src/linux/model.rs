@@ -334,13 +334,11 @@ fn save_state(private: bool, name: &str, data: &[u8]) -> io::Result<()> {
 }
 /// Review notes still in memory at quit, as Markdown (Windows writes a
 /// recovery file too).
-#[cfg(target_os = "linux")]
 pub fn save_notes_recovery(private: bool, text: &str) -> io::Result<()> {
     save_state(private, "notes-recovery.md", text.as_bytes())
 }
 /// Moves last session's recovered notes aside so they are mentioned once,
 /// and returns where they are now.
-#[cfg(target_os = "linux")]
 pub fn take_notes_recovery(private: bool) -> Option<PathBuf> {
     let dir = state_root(private)?;
     let kept = dir.join("notes-recovered.md");
@@ -348,7 +346,6 @@ pub fn take_notes_recovery(private: bool) -> Option<PathBuf> {
     Some(kept)
 }
 /// An opt-in switch stored as "on" or "off"; off when missing.
-#[cfg(target_os = "linux")]
 fn state_flag(private: bool, name: &str) -> bool {
     let Some(path) = state_root(private).map(|d| d.join(name)) else {
         return false;
@@ -359,21 +356,17 @@ fn state_flag(private: bool, name: &str) -> bool {
         .is_ok()
         && data == b"on"
 }
-#[cfg(target_os = "linux")]
 fn save_state_flag(private: bool, name: &str, on: bool) -> io::Result<()> {
     save_state(private, name, if on { b"on" } else { b"off" })
 }
 /// Opt-in GPU decoding; off unless the viewer turned it on.
-#[cfg(target_os = "linux")]
 pub fn hardware_decoding(private: bool) -> bool {
     state_flag(private, "hardware-decoding")
 }
-#[cfg(target_os = "linux")]
 pub fn save_hardware_decoding(private: bool, on: bool) -> io::Result<()> {
     save_state_flag(private, "hardware-decoding", on)
 }
 /// The whisper.cpp program and model the viewer chose.
-#[cfg(target_os = "linux")]
 pub fn whisper_tools(private: bool) -> crate::autosub::Tools {
     let Some(path) = state_root(private).map(|d| d.join("whisper.json")) else {
         return Default::default();
@@ -389,25 +382,20 @@ pub fn whisper_tools(private: bool) -> crate::autosub::Tools {
         Default::default()
     }
 }
-#[cfg(target_os = "linux")]
 pub fn save_whisper_tools(private: bool, tools: &crate::autosub::Tools) -> io::Result<()> {
     save_state(private, "whisper.json", &serde_json::to_vec(tools)?)
 }
 /// The compact audio window is on unless the viewer turned it off.
-#[cfg(target_os = "linux")]
 pub fn compact_audio(private: bool) -> bool {
     !state_flag(private, "compact-audio-off")
 }
-#[cfg(target_os = "linux")]
 pub fn save_compact_audio(private: bool, on: bool) -> io::Result<()> {
     save_state_flag(private, "compact-audio-off", !on)
 }
 /// Dialogue boost; off unless the viewer turned it on.
-#[cfg(target_os = "linux")]
 pub fn dialogue_boost(private: bool) -> bool {
     state_flag(private, "dialogue-boost")
 }
-#[cfg(target_os = "linux")]
 pub fn save_dialogue_boost(private: bool, on: bool) -> io::Result<()> {
     save_state_flag(private, "dialogue-boost", on)
 }
@@ -431,7 +419,6 @@ fn identity_name(ino: u64, size: u64, mtime: i64, nsec: i64) -> String {
     format!("{ino:x}-{size:x}-{mtime:x}-{nsec:x}.json")
 }
 /// Scene markers live beside bookmarks, keyed by the same file identity.
-#[cfg(target_os = "linux")]
 pub fn scenes_path(p: &Path, private: bool) -> Option<PathBuf> {
     let marks = marks_path(p, private)?;
     Some(
@@ -442,7 +429,6 @@ pub fn scenes_path(p: &Path, private: bool) -> Option<PathBuf> {
     )
 }
 /// The last position in a file, keyed like bookmarks.
-#[cfg(target_os = "linux")]
 pub fn resume_for(marks: &Path) -> Option<PathBuf> {
     Some(
         marks
@@ -452,7 +438,6 @@ pub fn resume_for(marks: &Path) -> Option<PathBuf> {
     )
 }
 /// Atomic replace with a private directory and file, like bookmarks.
-#[cfg(target_os = "linux")]
 pub fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {
     let dir = path
         .parent()
@@ -479,7 +464,6 @@ pub fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {
     }
     result
 }
-#[cfg(target_os = "linux")]
 pub fn scene_warnings(private: bool) -> u8 {
     let Some(path) = state_root(private).map(|d| d.join("scene-warnings")) else {
         return 0;
@@ -492,7 +476,6 @@ pub fn scene_warnings(private: bool) -> u8 {
         _ => 0,
     }
 }
-#[cfg(target_os = "linux")]
 pub fn save_scene_warnings(private: bool, mode: u8) -> io::Result<()> {
     let value: &[u8] = match mode {
         1 => b"ask",

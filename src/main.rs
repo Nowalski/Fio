@@ -12,7 +12,7 @@ fn main() {
         std::process::exit(1);
     }
 }
-#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(windows, unix)))]
 fn main() {
     eprintln!("Fio is not available on this platform yet.");
     std::process::exit(1);
@@ -21,11 +21,11 @@ fn main() {
 mod art;
 #[cfg(windows)]
 mod audio_output;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, unix))]
 mod autosub;
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[cfg(any(windows, unix))]
 mod caption_style;
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[cfg(any(windows, unix))]
 mod chapter_meta;
 #[cfg(windows)]
 mod chrome;
@@ -33,54 +33,54 @@ mod chrome;
 mod core;
 #[cfg(windows)]
 mod dialog;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, unix))]
 mod dialogue;
 #[cfg(windows)]
 mod engine;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, unix))]
 mod episode_folder;
 mod hold;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, unix))]
 mod intro_match;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, unix))]
 mod intro_pcm;
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[cfg(any(windows, unix))]
 mod letterbox;
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[cfg(any(windows, unix))]
 mod media;
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[cfg(any(windows, unix))]
 mod mpv;
 #[cfg(windows)]
 mod picture;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, unix))]
 mod playback_stats;
 #[cfg(windows)]
 mod proof;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, unix))]
 mod release_version;
 #[cfg(windows)]
 mod render;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, unix))]
 mod review_notes;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, unix))]
 mod scopes;
 #[cfg(windows)]
 mod seek_index;
 #[cfg(windows)]
 mod shell;
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[cfg(any(windows, unix))]
 mod sleep_clock;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, unix))]
 mod source_pq;
 #[cfg(windows)]
 mod startup;
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+#[cfg(any(windows, unix))]
 mod subtitle_cues;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, unix))]
 mod time_view;
 #[cfg(windows)]
 mod update;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, unix))]
 mod viewing;
 #[cfg(windows)]
 mod workspace;

@@ -325,7 +325,7 @@ fn charts() -> [Vec<u32>; 4] {
 }
 
 impl Frame {
-    #[cfg(all(test, target_os = "linux"))]
+    #[cfg(all(test, unix))]
     pub fn for_test(plots: [Vec<u32>; 4]) -> Self {
         Self {
             started: Instant::now(),
