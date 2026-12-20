@@ -151,10 +151,11 @@ pub const CROP_APPLY: usize = 236;
 pub const CROP_RESET: usize = 237;
 pub const SOUND_DIALOGUE: usize = 238;
 pub const SOUND_OUTPUT: usize = 239;
-pub const LAST_TOOL_CONTROL: usize = SOUND_OUTPUT;
+pub const ABOUT_UPDATES: usize = 240;
+pub const LAST_TOOL_CONTROL: usize = ABOUT_UPDATES;
 /// A player-window control outside the tool range. Shown only while a sleep
 /// timer is armed; activating it cancels the timer.
-pub const SLEEP_BADGE: usize = 240;
+pub const SLEEP_BADGE: usize = 241;
 pub const LAST_CONTROL: usize = SLEEP_BADGE;
 pub const BUTTONS: &[(usize, &str)] = &[
     (OPEN, "Open media  (Ctrl+O)"),
@@ -236,7 +237,8 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (ABOUT_NOTICES, "Third-party notices"),
     (HELP_CENTER_BUTTON, "Help and guides"),
     (OPEN_LICENSES, "Licenses and notices"),
-    (LEGAL_BACK, "Back to About"),
+    (ABOUT_UPDATES, "Updates and release track"),
+    (LEGAL_BACK, "Back  (Alt+Left)"),
     (REVIEW_KEEP, "Keep editing"),
     (REVIEW_DISCARD, "Discard"),
     (REVIEW_SAVE, "Save all"),

@@ -53,6 +53,7 @@ impl Button<'_> {
             LAB if width >= 96 => "Frame Lab",
             DETAILS if width >= 100 => "Playback Doctor",
             CLOSE if width >= 73 => "Close",
+            LEGAL_BACK => "‹  Back",
             SAVE_SAVED => "Save queue",
             CONTINUE => self
                 .text
@@ -150,6 +151,8 @@ impl Button<'_> {
                     | DECODE_GPU | DECODE_CPU | DECODE_OVERLAY | HDR_MEASURE
                     | SCENE_REVERT_DRAFT | SCENE_PREVIEW_START | SCENE_TARGET_NOW | SCENE_PREVIEW_TARGET
                     | CUE_LOAD | CROP_DETECT | CROP_RESET | SLEEP_BADGE
+                    | HELP_SHORTCUTS | HELP_DOCTOR | HELP_ABOUT | HELP_CENTER_BUTTON
+                    | OPEN_LICENSES | ABOUT_UPDATES | LEGAL_BACK
         );
         let (bg, fg) = if disabled {
             (if secondary || primary { 0x1a222e } else { base }, 0x69798f)
@@ -669,6 +672,23 @@ impl Button<'_> {
             );
             return;
         }
+        if let Some(detail) = link_detail(self.id) {
+            // A page link: what it opens on the left, a chevron on the right,
+            // so it reads as "go to" rather than as a command.
+            let muted = if self.state & ODS_DISABLED != 0 {
+                0x7d8da2
+            } else {
+                MUTED
+            };
+            if h >= 44 {
+                p.label([14, 6, w - 50, 21], caption, 14, 600, fg, LEFT);
+                p.label([14, 27, w - 50, h - 31], detail, 11, 400, muted, LEFT);
+            } else {
+                p.label([14, 0, w - 50, h], caption, 13, 600, fg, LEFT);
+            }
+            p.label([w - 34, 0, 20, h], "›", 19, 500, muted, CENTER);
+            return;
+        }
         let (left, right, size) = match self.id {
             START | FOLDER | CONTINUE => (34, 8, 14),
             OPEN | QUEUE | LAB => (29, 6, 13),
@@ -684,6 +704,19 @@ impl Button<'_> {
             CENTER,
         );
     }
+}
+
+/// The second line under a page link in the tool panel.
+pub(super) fn link_detail(id: usize) -> Option<&'static str> {
+    Some(match id {
+        HELP_SHORTCUTS => "Playback, timeline and review commands",
+        HELP_DOCTOR => "See the active decoder, tracks and output signal",
+        HELP_ABOUT => "Version, release track and open-source notices",
+        HELP_CENTER_BUTTON => "Shortcuts, Playback Doctor and About",
+        OPEN_LICENSES => "GPL-3.0-or-later and third-party notices",
+        ABOUT_UPDATES => "Check for a new version or switch release track",
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

@@ -413,6 +413,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
     crate::startup::mark("shell_visible");
     let mut m = MSG::default();
     while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
+        tool::note_input(m.message);
         if (m.message == WM_KEYDOWN || m.message == WM_SYSKEYDOWN)
             && mutate(|a| {
                 a.key(
@@ -1015,6 +1016,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 if msg == WM_MOVE {
                     a.hide_readout();
                     a.sync_decode_view();
+                    a.follow_player();
                 }
             });
             if msg == WM_MOVE && GetWindowLongPtrW(hwnd, GWL_STYLE) as u32 & WS_POPUP != 0 {
@@ -1241,6 +1243,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 a.preview_cancel(false);
                 a.layout();
                 a.scope_tick();
+                a.follow_player();
             })
             .is_none()
             {

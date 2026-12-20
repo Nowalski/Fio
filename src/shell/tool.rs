@@ -18,6 +18,8 @@ const SCENE_TARGET_Y: i32 = 393;
 const SCENE_PREVIEW_Y: i32 = 432;
 const SCENE_STATUS_Y: i32 = 470;
 const SCENE_SAVE_Y: i32 = 505;
+const HELP_LINKS_Y: i32 = 112;
+const ABOUT_LINKS_Y: i32 = 236;
 
 fn scene_list_height(window_height: i32) -> i32 {
     (window_height - 466).clamp(74, 112)
@@ -26,9 +28,10 @@ fn scene_list_height(window_height: i32) -> i32 {
 fn scene_shift(window_height: i32) -> i32 {
     scene_list_height(window_height) - 112
 }
-// Keep the system caption for dragging and resizing. Our larger native
-// Close button in the client header replaces the tool-window's tiny glyph.
-const STYLE: u32 = WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_CLIPCHILDREN;
+// No system caption: the painted header (title, Back, Close) is the whole
+// frame, so the panel reads as part of the player rather than a second app
+// window. The header drags it, its edges resize it (see `hit`).
+const STYLE: u32 = WS_POPUP | WS_THICKFRAME | WS_CLIPCHILDREN;
 const EX: u32 = WS_EX_TOOLWINDOW | WS_EX_CONTROLPARENT;
 const LISTS: [usize; 5] = [LIST, NOTES, SHORTCUT_LIST, SCENE_ROWS, CUE_ROWS];
 const EDITS: [usize; 9] = [
@@ -59,6 +62,31 @@ pub(super) struct Tool {
     returning: HWND,
     doctor_painted: std::cell::Cell<Option<std::time::Instant>>,
     positions: [Option<Position>; 20],
+    /// Pages this one was reached from, for the header's Back button.
+    trail: Vec<Drawer>,
+    /// Sits over the player's top-right corner and follows it, until the
+    /// user drags or resizes it away.
+    docked: bool,
+}
+
+thread_local! {
+    static POINTER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The message loop reports each input here, so a panel opened by a click
+/// does not paint a keyboard focus ring on its first control.
+pub(super) fn note_input(msg: u32) {
+    match msg {
+        WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN | WM_NCLBUTTONDOWN => {
+            POINTER.with(|p| p.set(true));
+        }
+        WM_KEYDOWN | WM_SYSKEYDOWN => POINTER.with(|p| p.set(false)),
+        _ => {}
+    }
+}
+
+fn pointer_input() -> bool {
+    POINTER.with(std::cell::Cell::get)
 }
 
 impl Drawer {
@@ -146,8 +174,8 @@ impl Drawer {
             Self::Lab => (510, 602),
             Self::Doctor => (474, 524),
             Self::Preferences => (522, 573),
-            Self::Help => (490, 433),
-            Self::About => (455, 372),
+            Self::Help => (490, 344),
+            Self::About => (455, 436),
             Self::Licenses => (685, 600),
             Self::ReviewExit => (496, 270),
             Self::Network => (460, 344),
@@ -198,8 +226,8 @@ impl Drawer {
                 HELP_CENTER_BUTTON,
             ],
             Self::Help => &[HELP_SHORTCUTS, HELP_DOCTOR, HELP_ABOUT],
-            Self::About => &[OPEN_LICENSES, HELP_CENTER_BUTTON],
-            Self::Licenses => &[ABOUT_LICENSE, ABOUT_NOTICES, LEGAL_TEXT, LEGAL_BACK],
+            Self::About => &[OPEN_LICENSES, ABOUT_UPDATES, HELP_CENTER_BUTTON],
+            Self::Licenses => &[ABOUT_LICENSE, ABOUT_NOTICES, LEGAL_TEXT],
             Self::ReviewExit => &[REVIEW_KEEP, REVIEW_DISCARD, REVIEW_SAVE],
             Self::Network => &[URL_FIELD, CONNECT_STREAM],
             Self::Updates => &[
@@ -343,6 +371,8 @@ pub(super) unsafe fn create(owner: HWND, module: HINSTANCE) -> Option<Tool> {
         (DWMWA_CAPTION_COLOR, rgb(BG)),
         (DWMWA_TEXT_COLOR, rgb(TEXT)),
         (DWMWA_BORDER_COLOR, rgb(LINE)),
+        // Rounded like a Windows 11 flyout; ignored on Windows 10.
+        (DWMWA_WINDOW_CORNER_PREFERENCE, 2),
     ] {
         DwmSetWindowAttribute(hwnd, id as u32, (&raw const val).cast(), 4);
     }
@@ -355,6 +385,8 @@ pub(super) unsafe fn create(owner: HWND, module: HINSTANCE) -> Option<Tool> {
         returning: null_mut(),
         doctor_painted: Default::default(),
         positions: Default::default(),
+        trail: Vec::new(),
+        docked: true,
     })
 }
 
@@ -706,6 +738,7 @@ impl App {
                 self.remember_tool_position();
             }
             if changed {
+                self.tool_trail(next);
                 if self.drawer == Drawer::Scopes {
                     self.stop_scopes();
                     self.hdr_cancel();
@@ -759,7 +792,13 @@ impl App {
             let desired = self.ctrl(focus);
             if !desired.is_null() && IsWindowEnabled(desired) != 0 && IsWindowVisible(desired) != 0
             {
+                if pointer_input() && !EDITS.contains(&focus) {
+                    // Opened with the mouse: keep focus here for Tab and
+                    // screen readers, but no ring until a key is pressed.
+                    SetPropW(desired, w!("FioPointer"), 1 as _);
+                }
                 SetFocus(desired);
+                InvalidateRect(desired, null(), 0);
             } else {
                 SetFocus(hwnd);
             }
@@ -803,11 +842,13 @@ impl App {
             self.hdr_cancel();
         }
         self.drawer = Drawer::None;
+        self.tool.trail.clear();
         unsafe {
             ShowWindow(self.tool.hwnd, SW_HIDE);
             if restore_focus && active {
                 SetActiveWindow(self.hwnd);
                 let former = self.tool.returning;
+                self.tool.trail.clear();
                 let valid = !former.is_null()
                     && (former == self.hwnd || IsChild(self.hwnd, former) != 0)
                     && IsWindowEnabled(former) != 0
@@ -833,7 +874,63 @@ impl App {
         }
     }
 
+    /// Going to a page already in the trail is going back to it; anything
+    /// else reached from an open page can come back here.
+    fn tool_trail(&mut self, next: Drawer) {
+        let from = self.drawer;
+        if let Some(at) = self.tool.trail.iter().position(|&d| d == next) {
+            self.tool.trail.truncate(at);
+        } else if from != Drawer::None && from != Drawer::ReviewExit && next != Drawer::ReviewExit {
+            self.tool.trail.push(from);
+            if self.tool.trail.len() > 8 {
+                self.tool.trail.remove(0);
+            }
+        }
+    }
+
+    /// Where the header's Back button goes, if anywhere.
+    pub(super) fn tool_back_target(&self) -> Option<Drawer> {
+        if self.drawer == Drawer::ReviewExit {
+            return None;
+        }
+        self.tool.trail.last().copied().or(match self.drawer {
+            Drawer::Licenses => Some(Drawer::About),
+            _ => None,
+        })
+    }
+
+    pub(super) fn tool_back(&mut self) {
+        let from = self.drawer;
+        if let Some(target) = self.tool_back_target() {
+            self.open_tool(target);
+            // Land on the link that led forward, like a browser.
+            let link = match (target, from) {
+                (Drawer::Help, Drawer::Shortcuts) => HELP_SHORTCUTS,
+                (Drawer::Help, Drawer::Doctor) => HELP_DOCTOR,
+                (Drawer::Help, Drawer::About) => HELP_ABOUT,
+                (Drawer::About, Drawer::Licenses) => OPEN_LICENSES,
+                (Drawer::About, Drawer::Updates) => ABOUT_UPDATES,
+                (Drawer::Preferences | Drawer::About, Drawer::Help) => HELP_CENTER_BUTTON,
+                _ => 0,
+            };
+            if link != 0 && self.drawer == target {
+                unsafe {
+                    let h = self.ctrl(link);
+                    if IsWindowVisible(h) != 0 && IsWindowEnabled(h) != 0 {
+                        if pointer_input() {
+                            SetPropW(h, w!("FioPointer"), 1 as _);
+                        }
+                        SetFocus(h);
+                    }
+                }
+            }
+        }
+    }
+
     fn remember_tool_position(&mut self) {
+        if self.tool.docked {
+            return;
+        }
         if let Some(i) = self.drawer.index() {
             unsafe {
                 let mut rect = RECT::default();
@@ -866,12 +963,15 @@ impl App {
                 return;
             }
             let old = self.tool.positions[i];
+            self.tool.docked = old.is_none();
             let Some(work) = screen_work(self.hwnd, old.as_ref().map(|p| &p.rect)) else {
                 return;
             };
             let mut owner = RECT::default();
             GetWindowRect(self.hwnd, &mut owner);
             let dpi = GetDpiForWindow(self.hwnd).max(96) as i32;
+            let (width, height) = self.drawer.size();
+            let docked = self.dock_frame(dpi, width, height);
             let frame = if let Some(last) = old {
                 // When the saved screen remains connected the cached rect is already
                 // physical; if it went away, re-fit at the owner's current scale.
@@ -885,10 +985,12 @@ impl App {
                     (dw, dh)
                 };
                 fit(f.left, f.top, w, h, work)
+            } else if let Some(frame) = docked {
+                fit_suggested(frame, work)
             } else {
-                let (width, height) = self.drawer.size();
-                let mut outer = rect(dpi, 0, 0, width, height);
-                AdjustWindowRectExForDpi(&mut outer, STYLE, 0, EX, dpi as u32);
+                // The player is too small to hold the panel (the compact
+                // audio window): sit beside it instead.
+                let outer = rect(dpi, 0, 0, width, height);
                 let width = outer.right - outer.left;
                 let height = outer.bottom - outer.top;
                 let gap = px(16, dpi);
@@ -902,6 +1004,73 @@ impl App {
                 fit(x, owner.top + px(38, dpi), width, height, work)
             };
             place(hwnd, frame);
+        }
+    }
+
+    /// The panel's place over the player's top-right corner, under the top
+    /// bar, or None when the player window is too small to hold it.
+    fn dock_frame(&self, dpi: i32, width: i32, height: i32) -> Option<RECT> {
+        unsafe {
+            let mut client = RECT::default();
+            if GetClientRect(self.hwnd, &mut client) == 0 || IsIconic(self.hwnd) != 0 {
+                return None;
+            }
+            MapWindowPoints(self.hwnd, null_mut(), (&raw mut client).cast(), 2);
+            let (w, h) = (px(width, dpi), px(height, dpi));
+            let top = if self.full.is_some() {
+                px(12, dpi)
+            } else {
+                px(super::layout::TOP + 8, dpi)
+            };
+            let room_w = client.right - client.left - px(24, dpi);
+            let room_h = client.bottom - client.top - top - px(8, dpi);
+            // Keep some picture visible to the left; a panel that covers the
+            // whole player is better off beside it.
+            if room_w < w + px(160, dpi) || room_h < px(300, dpi) {
+                return None;
+            }
+            let h = h.min(room_h.max(px(300, dpi)));
+            let right = client.right - px(12, dpi);
+            Some(RECT {
+                left: right - w,
+                top: client.top + top,
+                right,
+                bottom: client.top + top + h,
+            })
+        }
+    }
+
+    /// The player moved or resized: a docked panel moves with it.
+    pub(super) fn follow_player(&mut self) {
+        if self.drawer == Drawer::None
+            || !self.tool.docked
+            || self.tool.hwnd.is_null()
+            || unsafe { IsWindowVisible(self.tool.hwnd) == 0 }
+        {
+            return;
+        }
+        let dpi = unsafe { GetDpiForWindow(self.hwnd).max(96) as i32 };
+        let (width, height) = self.drawer.size();
+        if let Some(frame) = self.dock_frame(dpi, width, height) {
+            let work = screen_work(self.hwnd, Some(&frame));
+            let frame = work.map_or(frame, |work| fit_suggested(frame, work));
+            unsafe {
+                let mut now = RECT::default();
+                GetWindowRect(self.tool.hwnd, &mut now);
+                if (now.left, now.top, now.right, now.bottom)
+                    != (frame.left, frame.top, frame.right, frame.bottom)
+                {
+                    place(self.tool.hwnd, frame);
+                }
+            }
+        }
+    }
+
+    /// Double-clicking the header puts a dragged panel back in its place.
+    fn redock_tool(&mut self) {
+        if let Some(i) = self.drawer.index() {
+            self.tool.positions[i] = None;
+            self.fit_tool(false);
         }
     }
 
@@ -972,6 +1141,10 @@ impl App {
             self.close_tool(true);
             return true;
         }
+        if alt && key == VK_LEFT && self.tool_back_target().is_some() {
+            self.tool_back();
+            return true;
+        }
         if alt {
             return false;
         }
@@ -992,7 +1165,7 @@ impl App {
                 .tab()
                 .iter()
                 .copied()
-                .chain([CLOSE])
+                .chain([LEGAL_BACK, CLOSE])
                 .map(|id| self.ctrl(id))
                 .filter(|&h| !h.is_null() && IsWindowEnabled(h) != 0 && IsWindowVisible(h) != 0)
                 .collect();
@@ -1172,6 +1345,10 @@ impl App {
             let y = h - 61;
             if self.drawer != Drawer::ReviewExit {
                 put(CLOSE, w - MARGIN - 82, 16, 82, 35, true);
+            }
+            if let Some(back) = self.tool_back_target() {
+                self.name(LEGAL_BACK, &format!("Back to {}  (Alt+Left)", back.title()));
+                put(LEGAL_BACK, w - MARGIN - 82 - 8 - 82, 16, 82, 35, true);
             }
             match self.drawer {
                 Drawer::Queue => {
@@ -1355,20 +1532,26 @@ impl App {
                     );
                 }
                 Drawer::Help => {
-                    put(HELP_SHORTCUTS, x + 12, 143, a - 24, 33, true);
-                    put(HELP_DOCTOR, x + 12, 228, a - 24, 33, true);
-                    put(HELP_ABOUT, x + 12, 313, a - 24, 33, true);
+                    for (i, id) in [HELP_SHORTCUTS, HELP_DOCTOR, HELP_ABOUT]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        put(id, x, HELP_LINKS_Y + i as i32 * 62, a, 54, true);
+                    }
                 }
                 Drawer::About => {
-                    put(OPEN_LICENSES, x, 246, a, 36, true);
-                    put(HELP_CENTER_BUTTON, x, 291, a, 33, true);
+                    for (i, id) in [OPEN_LICENSES, ABOUT_UPDATES, HELP_CENTER_BUTTON]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        put(id, x, ABOUT_LINKS_Y + i as i32 * 62, a, 54, true);
+                    }
                 }
                 Drawer::Licenses => {
                     let col = (a - 8) / 2;
                     put(ABOUT_LICENSE, x, 83, col, 36, true);
                     put(ABOUT_NOTICES, x + col + 8, 83, a - col - 8, 36, true);
-                    put(LEGAL_TEXT, x, 131, a, h - 206, true);
-                    put(LEGAL_BACK, x, h - 44, 143, 30, true);
+                    put(LEGAL_TEXT, x, 131, a, h - 175, true);
                 }
                 Drawer::ReviewExit => {
                     self.name(
@@ -1869,6 +2052,8 @@ impl App {
                 28,
                 if self.drawer == Drawer::ReviewExit {
                     a
+                } else if self.tool_back_target().is_some() {
+                    a - 184
                 } else {
                     a - 94
                 },
@@ -2061,22 +2246,11 @@ impl App {
             }
             Drawer::Help => {
                 text(82, "Open a file with Ctrl+O, or drop it onto the player.");
-                for (y, kicker, summary) in [
-                    (111, "GET AROUND", "Playback, timeline and review commands"),
-                    (
-                        196,
-                        "CHECK A FILE",
-                        "See the active decoder, tracks and output signal",
-                    ),
-                    (
-                        281,
-                        "ABOUT THIS BUILD",
-                        "Version, release track and open-source notices",
-                    ),
-                ] {
-                    p.fill(x, y, a, 78, ROW_BASE);
-                    p.mono([x + 11, y + 3, a / 2, 25], kicker, 11, ACCENT, LEFT);
-                    p.label([x + 14, y + 62, a - 28, 16], summary, 11, 450, MUTED, LEFT);
+                if h >= HELP_LINKS_Y + 3 * 62 + 30 {
+                    text(
+                        HELP_LINKS_Y + 3 * 62 + 4,
+                        "Press F1 anywhere for the shortcut list.",
+                    );
                 }
             }
             Drawer::About => {
@@ -2105,22 +2279,14 @@ impl App {
                     MUTED,
                     LEFT,
                 );
-                text(201, "GPL-3.0-or-later · Playback powered by libmpv.");
-                text(
-                    222,
-                    if crate::update::configured() {
-                        "Release checks are manual. Nothing installs itself."
-                    } else {
-                        "Check for updates here. Fio verifies release approval before installing."
-                    },
-                );
+                text(197, "GPL-3.0-or-later · Playback powered by libmpv.");
             }
             Drawer::Licenses => {
                 let show = format!("Packaged file: {}", self.legal_tab.file());
-                p.mono([x, h - 68, a, 21], &show, 11, MUTED, LEFT);
+                p.mono([x, h - 36, a, 21], &show, 11, MUTED, LEFT);
                 if a >= 415 {
                     p.mono(
-                        [x + 165, h - 44, a - 165, 30],
+                        [x + 200, h - 36, a - 200, 21],
                         "Select text with your mouse or Ctrl+A.",
                         11,
                         MUTED,
@@ -2730,8 +2896,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 Drawer::Updates => (350, 360),
                 Drawer::Lab => (424, 505),
                 Drawer::Preferences => (364, 399),
-                Drawer::Help => (385, 410),
-                Drawer::About => (380, 365),
+                Drawer::Help => (385, 318),
+                Drawer::About => (380, 432),
                 Drawer::Licenses => (420, 365),
                 Drawer::ReviewExit => (392, 260),
                 Drawer::Picture => (352, 377),
@@ -2745,8 +2911,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 Drawer::Crop => (380, 380),
                 _ => (343, 363),
             };
-            let mut r = rect(dpi, 0, 0, client_min.0, client_min.1);
-            AdjustWindowRectExForDpi(&mut r, STYLE, 0, EX, dpi as u32);
+            let r = rect(dpi, 0, 0, client_min.0, client_min.1);
             let size = (r.right - r.left, r.bottom - r.top);
             let work = screen_work(hwnd, None);
             m.ptMinTrackSize = POINT {
@@ -2771,7 +2936,50 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             mutate(App::layout_tool);
             return 0;
         }
-        WM_DISPLAYCHANGE | WM_EXITSIZEMOVE => {
+        WM_NCCALCSIZE if w != 0 => {
+            // The client covers the whole window; `hit` keeps the edges
+            // resizable and the header draggable.
+            return 0;
+        }
+        WM_NCACTIVATE => {
+            // Nothing non-client to repaint; -1 stops Windows 10 flashing
+            // a frame on activation.
+            return DefWindowProcW(hwnd, msg, w, -1);
+        }
+        WM_NCHITTEST => {
+            let mut pt = POINT {
+                x: l as i16 as i32,
+                y: (l >> 16) as i16 as i32,
+            };
+            ScreenToClient(hwnd, &mut pt);
+            let mut r = RECT::default();
+            GetClientRect(hwnd, &mut r);
+            let dpi = GetDpiForWindow(hwnd).max(96) as i32;
+            return hit(pt.x, pt.y, r.right, r.bottom, dpi) as isize;
+        }
+        WM_NCLBUTTONDBLCLK if w == HTCAPTION as usize => {
+            mutate(App::redock_tool);
+            return 0;
+        }
+        WM_EXITSIZEMOVE => {
+            mutate(|a| {
+                // Dragged or resized by hand: it stays where it was put, for
+                // this page, until the header is double-clicked.
+                let mut now = RECT::default();
+                GetWindowRect(a.tool.hwnd, &mut now);
+                let dpi = GetDpiForWindow(a.hwnd).max(96) as i32;
+                let (width, height) = a.drawer.size();
+                let home = a.dock_frame(dpi, width, height);
+                if !home.is_some_and(|h| {
+                    (h.left, h.top, h.right, h.bottom) == (now.left, now.top, now.right, now.bottom)
+                }) {
+                    a.tool.docked = false;
+                }
+                a.fit_tool(true);
+                a.remember_tool_position();
+            });
+        }
+        WM_DISPLAYCHANGE => {
             mutate(|a| a.fit_tool(true));
         }
         WM_LBUTTONDOWN => {
@@ -2887,9 +3095,37 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
     DefWindowProcW(hwnd, msg, w, l)
 }
 
+/// Edges resize, the header drags, everything else is client.
+fn hit(x: i32, y: i32, w: i32, h: i32, dpi: i32) -> u32 {
+    let edge = px(6, dpi);
+    let (left, right, top, bottom) = (x < edge, x >= w - edge, y < edge, y >= h - edge);
+    match (left, right, top, bottom) {
+        (true, _, true, _) => HTTOPLEFT,
+        (_, true, true, _) => HTTOPRIGHT,
+        (true, _, _, true) => HTBOTTOMLEFT,
+        (_, true, _, true) => HTBOTTOMRIGHT,
+        (true, ..) => HTLEFT,
+        (_, true, ..) => HTRIGHT,
+        (_, _, true, _) => HTTOP,
+        (.., true) => HTBOTTOM,
+        _ if y < px(HEADER_H, dpi) => HTCAPTION,
+        _ => HTCLIENT,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn header_drags_and_edges_resize() {
+        assert_eq!(hit(200, 30, 500, 600, 96), HTCAPTION);
+        assert_eq!(hit(200, 300, 500, 600, 96), HTCLIENT);
+        assert_eq!(hit(2, 300, 500, 600, 96), HTLEFT);
+        assert_eq!(hit(498, 598, 500, 600, 96), HTBOTTOMRIGHT);
+        assert_eq!(hit(2, 2, 500, 600, 96), HTTOPLEFT);
+        assert_eq!(hit(200, 2, 500, 600, 96), HTTOP);
+    }
 
     #[test]
     fn preferences_fit_seven_switches_and_the_status_line() {

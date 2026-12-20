@@ -1167,7 +1167,8 @@ impl App {
                         self.select_license(legal::Tab::Fio);
                     }
                 }
-                LEGAL_BACK => self.open_tool(Drawer::About),
+                LEGAL_BACK => self.tool_back(),
+                ABOUT_UPDATES => self.open_tool(Drawer::Updates),
                 ABOUT_LICENSE | ABOUT_NOTICES if self.drawer == Drawer::Licenses => {
                     self.select_license(if id == ABOUT_LICENSE {
                         legal::Tab::Fio
