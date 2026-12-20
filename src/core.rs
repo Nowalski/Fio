@@ -661,11 +661,16 @@ mod tests {
     fn recent_bounded() {
         let mut s = Settings::default();
         for i in 0..101 {
-            s.remember(Path::new(&format!("{i}")), 56., 124.);
+            s.remember(Path::new(&format!("{i}")), 0., 124.);
         }
-        assert_eq!(s.recent.len(), 50);
-        s.remember(Path::new("100"), 0., 124.);
-        assert_eq!(s.recent.len(), 50);
+        assert_eq!(s.recent.len(), RECENT_SHOWN);
+        // Resume points stay longer, but the list is still bounded.
+        for i in 0..300 {
+            s.remember(Path::new(&format!("r{i}")), 56., 124.);
+        }
+        assert_eq!(s.recent.len(), RECENT_SHOWN + 150);
+        s.remember(Path::new("r299"), 0., 124.);
+        assert_eq!(s.recent.len(), RECENT_SHOWN + 150);
         assert_eq!(s.recent[0].pos, 0.);
     }
     #[test]
