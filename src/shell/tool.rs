@@ -2600,6 +2600,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Shift+Page Up  /  Down", "Previous or next chapter"),
     ("1  …  9", "Jump to 10% … 90%"),
     ("[  /  ]", "Decrease or increase speed"),
+    ("Ctrl+[  /  ]", "Subtitles 100 ms earlier or later"),
     ("R", "Repeat this file"),
     ("Ctrl+I", "Video scopes and HDR inspector"),
     ("A  /  S  /  Ctrl+J", "Audio / subtitles / chapters"),

@@ -374,6 +374,8 @@ struct App {
     bookmarks_for: Option<(PathBuf, core::Identity)>,
     /// The last click on the picture toggled pause (a double-click undoes it).
     click_toggled: bool,
+    /// The last seek sent and when, until the engine reports it landed.
+    seek_target: Option<(f64, std::time::Instant)>,
     review_exit_error: Option<&'static str>,
     legal_tab: legal::Tab,
 }

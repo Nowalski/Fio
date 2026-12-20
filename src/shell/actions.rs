@@ -502,6 +502,7 @@ impl App {
                     .settings
                     .recent
                     .iter()
+                    .take(core::RECENT_SHOWN)
                     .enumerate()
                     .map(|(i, r)| {
                         let name = title(&r.path);
@@ -922,6 +923,18 @@ impl App {
         }
     }
     pub(super) fn seek(&mut self, to: f64) {
+        self.seek_to(to, false);
+    }
+    /// Arrow-key seeks: relative to a seek still on its way, so quick
+    /// presses add up, and without the exact-frame step back.
+    pub(super) fn seek_by(&mut self, delta: f64) {
+        let base = self
+            .seek_target
+            .filter(|(_, at)| at.elapsed() < std::time::Duration::from_millis(1500))
+            .map_or(self.state.position, |(t, _)| t);
+        self.seek_to(base + delta, true);
+    }
+    fn seek_to(&mut self, to: f64, nudge: bool) {
         if self.loaded
             && to.is_finite()
             && let Some(span) = self.seek_span()
@@ -931,7 +944,12 @@ impl App {
             self.hdr_transport_changed();
             self.suspend_scopes();
             self.stage_pair_seek(target);
-            self.engine.send(Command::Seek(target));
+            self.seek_target = Some((target, std::time::Instant::now()));
+            self.engine.send(if nudge {
+                Command::Nudge(target)
+            } else {
+                Command::Seek(target)
+            });
         }
     }
     pub(super) fn can_reconnect_audio(&self) -> bool {
@@ -1468,7 +1486,7 @@ impl App {
                 }
                 EXPORT | COPY | SAVE_QUEUE | EXPORT_REVIEW => self.export(id),
                 EXPORT_FOLDER => {
-                    if let Ok(dir) = workspace::savedir() {
+                    let opened = workspace::savedir().is_ok_and(|dir| {
                         ShellExecuteW(
                             self.hwnd,
                             w!("open"),
@@ -1476,7 +1494,11 @@ impl App {
                             null(),
                             null(),
                             SW_SHOWNORMAL,
-                        );
+                        ) as isize
+                            > 32
+                    });
+                    if !opened {
+                        self.notify("Couldn't open the export folder.");
                     }
                 }
                 WIPE => {
@@ -1617,14 +1639,29 @@ impl App {
                     self.set("sid", "no");
                 }
                 DUAL_OFF => self.set("secondary-sid", "no"),
-                CAPTION_DELAY_RESET => self.set("sub-delay", "0"),
-                TOP_DELAY_RESET => self.set("secondary-sub-delay", "0"),
+                CAPTION_DELAY_RESET => {
+                    self.set("sub-delay", "0");
+                    self.notify("Subtitle delay reset.");
+                }
+                TOP_DELAY_RESET => {
+                    self.set("secondary-sub-delay", "0");
+                    self.notify("Top subtitle delay reset.");
+                }
                 CAPTION_SIZE_RESET => self.adjust_caption(CAPTION_SIZE, 100),
-                DUAL_EARLY | DUAL_LATE => self.cmd(&[
-                    "add",
-                    "secondary-sub-delay",
-                    if id == DUAL_LATE { "0.1" } else { "-0.1" },
-                ]),
+                DUAL_EARLY | DUAL_LATE => {
+                    let step = if id == DUAL_LATE { 0.1 } else { -0.1 };
+                    self.cmd(&[
+                        "add",
+                        "secondary-sub-delay",
+                        if step > 0. { "0.1" } else { "-0.1" },
+                    ]);
+                    self.state.secondary_delay =
+                        ((self.state.secondary_delay + step) * 10.).round() / 10.;
+                    self.notify(format!(
+                        "Top subtitle delay {:+.1} s",
+                        self.state.secondary_delay
+                    ));
+                }
                 _ if (DUAL_TRACK..DUAL_TRACK + self.info.subs.len()).contains(&id) => {
                     let t = &self.info.subs[id - DUAL_TRACK];
                     if !t.selected && t.text_subtitle {
@@ -1632,11 +1669,17 @@ impl App {
                         self.set_captions_hidden(false);
                     }
                 }
-                DELAY_UP | DELAY_DOWN => self.cmd(&[
-                    "add",
-                    "sub-delay",
-                    if id == DELAY_UP { "0.1" } else { "-0.1" },
-                ]),
+                DELAY_UP | DELAY_DOWN => {
+                    if !self.info.subs.iter().any(|t| t.selected) {
+                        self.notify("Turn on subtitles to change their timing.");
+                    } else {
+                        let step = if id == DELAY_UP { 0.1 } else { -0.1 };
+                        self.cmd(&["add", "sub-delay", if step > 0. { "0.1" } else { "-0.1" }]);
+                        // Shown at once; the engine's next state confirms it.
+                        self.state.delay = ((self.state.delay + step) * 10.).round() / 10.;
+                        self.notify(format!("Subtitle delay {:+.1} s", self.state.delay));
+                    }
+                }
                 SCALE_UP | SCALE_DOWN => self.adjust_caption(
                     CAPTION_SIZE,
                     if id == SCALE_UP {
@@ -1664,11 +1707,15 @@ impl App {
                         self.set_captions_hidden(false);
                     }
                 }
-                _ if (FILES..FILES + self.settings.recent.len()).contains(&id) => self.scan(
-                    vec![self.settings.recent[id - FILES].path.clone()],
-                    false,
-                    false,
-                ),
+                _ if (FILES..FILES + self.settings.recent.len().min(core::RECENT_SHOWN))
+                    .contains(&id) =>
+                {
+                    self.scan(
+                        vec![self.settings.recent[id - FILES].path.clone()],
+                        false,
+                        false,
+                    )
+                }
                 _ if (CHAP..CHAP + self.info.chapters.len()).contains(&id) => {
                     self.seek(self.info.chapters[id - CHAP].0)
                 }

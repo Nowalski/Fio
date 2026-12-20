@@ -2286,6 +2286,34 @@
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
+                <property name="label">Subtitles 100 ms earlier or later</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">4</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Ctrl+[  ]</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">4</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
                 <property name="label">Previous or next chapter</property>
                 <property name="xalign">0</property>
                 <style>
@@ -2294,7 +2322,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">7</property>
+                <property name="top-attach">8</property>
               </packing>
             </child>
             <child>
@@ -2308,7 +2336,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">7</property>
+                <property name="top-attach">8</property>
               </packing>
             </child>
             <child>
@@ -2322,7 +2350,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">8</property>
+                <property name="top-attach">9</property>
               </packing>
             </child>
             <child>
@@ -2336,7 +2364,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">8</property>
+                <property name="top-attach">9</property>
               </packing>
             </child>
             <child>
@@ -2462,7 +2490,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">4</property>
+                <property name="top-attach">5</property>
               </packing>
             </child>
             <child>
@@ -2476,7 +2504,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">4</property>
+                <property name="top-attach">5</property>
               </packing>
             </child>
             <child>
@@ -2490,7 +2518,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">5</property>
+                <property name="top-attach">6</property>
               </packing>
             </child>
             <child>
@@ -2504,7 +2532,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">5</property>
+                <property name="top-attach">6</property>
               </packing>
             </child>
             <child>
@@ -2518,7 +2546,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">6</property>
+                <property name="top-attach">7</property>
               </packing>
             </child>
             <child>
@@ -2532,7 +2560,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">6</property>
+                <property name="top-attach">7</property>
               </packing>
             </child>
             <child>
@@ -2546,7 +2574,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">9</property>
+                <property name="top-attach">10</property>
               </packing>
             </child>
             <child>
@@ -2560,7 +2588,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">9</property>
+                <property name="top-attach">10</property>
               </packing>
             </child>
             <child>
@@ -2574,7 +2602,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">10</property>
+                <property name="top-attach">11</property>
               </packing>
             </child>
             <child>
@@ -2588,7 +2616,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">10</property>
+                <property name="top-attach">11</property>
               </packing>
             </child>
             <child>
@@ -2602,7 +2630,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">11</property>
+                <property name="top-attach">12</property>
               </packing>
             </child>
             <child>
@@ -2616,7 +2644,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">11</property>
+                <property name="top-attach">12</property>
               </packing>
             </child>
             <child>
@@ -2630,7 +2658,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">12</property>
+                <property name="top-attach">13</property>
               </packing>
             </child>
             <child>
@@ -2644,7 +2672,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">12</property>
+                <property name="top-attach">13</property>
               </packing>
             </child>
             <child>
@@ -2658,7 +2686,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">13</property>
+                <property name="top-attach">14</property>
               </packing>
             </child>
             <child>
@@ -2672,7 +2700,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">13</property>
+                <property name="top-attach">14</property>
               </packing>
             </child>
             <child>
@@ -2686,7 +2714,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">14</property>
+                <property name="top-attach">15</property>
               </packing>
             </child>
             <child>
@@ -2700,7 +2728,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">14</property>
+                <property name="top-attach">15</property>
               </packing>
             </child>
             <child>
@@ -2714,7 +2742,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">15</property>
+                <property name="top-attach">16</property>
               </packing>
             </child>
             <child>
@@ -2728,7 +2756,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">15</property>
+                <property name="top-attach">16</property>
               </packing>
             </child>
             <child>
@@ -2742,7 +2770,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">16</property>
+                <property name="top-attach">17</property>
               </packing>
             </child>
             <child>
@@ -2756,7 +2784,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">16</property>
+                <property name="top-attach">17</property>
               </packing>
             </child>
             <child>
@@ -2770,7 +2798,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">17</property>
+                <property name="top-attach">18</property>
               </packing>
             </child>
             <child>
@@ -2784,7 +2812,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">17</property>
+                <property name="top-attach">18</property>
               </packing>
             </child>
             <child>
@@ -2798,7 +2826,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">18</property>
+                <property name="top-attach">19</property>
               </packing>
             </child>
             <child>
@@ -2812,7 +2840,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">18</property>
+                <property name="top-attach">19</property>
               </packing>
             </child>
             <child>
@@ -2826,7 +2854,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">19</property>
+                <property name="top-attach">20</property>
               </packing>
             </child>
             <child>
@@ -2840,7 +2868,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">19</property>
+                <property name="top-attach">20</property>
               </packing>
             </child>
             <child>
@@ -2854,7 +2882,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">20</property>
+                <property name="top-attach">21</property>
               </packing>
             </child>
             <child>
@@ -2868,7 +2896,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">20</property>
+                <property name="top-attach">21</property>
               </packing>
             </child>
             <child>
@@ -2882,7 +2910,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">21</property>
+                <property name="top-attach">22</property>
               </packing>
             </child>
             <child>
@@ -2896,7 +2924,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">21</property>
+                <property name="top-attach">22</property>
               </packing>
             </child>
             <child>
@@ -2910,7 +2938,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">22</property>
+                <property name="top-attach">23</property>
               </packing>
             </child>
             <child>
@@ -2924,7 +2952,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">22</property>
+                <property name="top-attach">23</property>
               </packing>
             </child>
             <child>
@@ -2938,7 +2966,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">23</property>
+                <property name="top-attach">24</property>
               </packing>
             </child>
             <child>
@@ -2952,7 +2980,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">23</property>
+                <property name="top-attach">24</property>
               </packing>
             </child>
             <child>
@@ -2966,7 +2994,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">24</property>
+                <property name="top-attach">25</property>
               </packing>
             </child>
             <child>
@@ -2980,7 +3008,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">24</property>
+                <property name="top-attach">25</property>
               </packing>
             </child>
             <child>
@@ -2994,7 +3022,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">25</property>
+                <property name="top-attach">26</property>
               </packing>
             </child>
             <child>
@@ -3008,7 +3036,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">25</property>
+                <property name="top-attach">26</property>
               </packing>
             </child>
             <child>
@@ -3022,7 +3050,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">26</property>
+                <property name="top-attach">27</property>
               </packing>
             </child>
             <child>
@@ -3036,7 +3064,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">26</property>
+                <property name="top-attach">27</property>
               </packing>
             </child>
             <child>
@@ -3050,7 +3078,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">27</property>
+                <property name="top-attach">28</property>
               </packing>
             </child>
             <child>
@@ -3064,7 +3092,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">27</property>
+                <property name="top-attach">28</property>
               </packing>
             </child>
             <child>
@@ -3078,7 +3106,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">28</property>
+                <property name="top-attach">29</property>
               </packing>
             </child>
             <child>
@@ -3092,7 +3120,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">28</property>
+                <property name="top-attach">29</property>
               </packing>
             </child>
             <child>
@@ -3106,7 +3134,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">29</property>
+                <property name="top-attach">30</property>
               </packing>
             </child>
             <child>
@@ -3120,7 +3148,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">29</property>
+                <property name="top-attach">30</property>
               </packing>
             </child>
             <child>
@@ -3134,7 +3162,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">30</property>
+                <property name="top-attach">31</property>
               </packing>
             </child>
             <child>
@@ -3148,7 +3176,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">30</property>
+                <property name="top-attach">31</property>
               </packing>
             </child>
             <child>
@@ -3162,7 +3190,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">31</property>
+                <property name="top-attach">32</property>
               </packing>
             </child>
             <child>
@@ -3176,7 +3204,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">31</property>
+                <property name="top-attach">32</property>
               </packing>
             </child>
             <child>
@@ -3190,7 +3218,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">32</property>
+                <property name="top-attach">33</property>
               </packing>
             </child>
             <child>
@@ -3204,7 +3232,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">32</property>
+                <property name="top-attach">33</property>
               </packing>
             </child>
             <child>
@@ -3218,7 +3246,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">33</property>
+                <property name="top-attach">34</property>
               </packing>
             </child>
             <child>
@@ -3232,7 +3260,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">33</property>
+                <property name="top-attach">34</property>
               </packing>
             </child>
             <child>
@@ -3246,7 +3274,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">34</property>
+                <property name="top-attach">35</property>
               </packing>
             </child>
             <child>
@@ -3260,7 +3288,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">34</property>
+                <property name="top-attach">35</property>
               </packing>
             </child>
             <child>
@@ -3274,7 +3302,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">35</property>
+                <property name="top-attach">36</property>
               </packing>
             </child>
             <child>
@@ -3288,7 +3316,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">35</property>
+                <property name="top-attach">36</property>
               </packing>
             </child>
             <child>
@@ -3302,7 +3330,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">36</property>
+                <property name="top-attach">37</property>
               </packing>
             </child>
             <child>
@@ -3316,7 +3344,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">36</property>
+                <property name="top-attach">37</property>
               </packing>
             </child>
             <child>
@@ -3330,7 +3358,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">37</property>
+                <property name="top-attach">38</property>
               </packing>
             </child>
             <child>
@@ -3344,7 +3372,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">37</property>
+                <property name="top-attach">38</property>
               </packing>
             </child>
             <child>
@@ -3358,7 +3386,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">38</property>
+                <property name="top-attach">39</property>
               </packing>
             </child>
             <child>
@@ -3372,7 +3400,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">38</property>
+                <property name="top-attach">39</property>
               </packing>
             </child>
             <child>
@@ -3386,7 +3414,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">39</property>
+                <property name="top-attach">40</property>
               </packing>
             </child>
             <child>
@@ -3400,7 +3428,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">39</property>
+                <property name="top-attach">40</property>
               </packing>
             </child>
             <child>
@@ -3414,7 +3442,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">40</property>
+                <property name="top-attach">41</property>
               </packing>
             </child>
             <child>
@@ -3428,7 +3456,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">40</property>
+                <property name="top-attach">41</property>
               </packing>
             </child>
           </object>

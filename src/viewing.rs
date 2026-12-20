@@ -202,6 +202,8 @@ impl SceneFile {
         let path = self
             .0
             .with_extension(format!("{}.part", std::process::id()));
+        // A crash can leave one behind, and process ids come back.
+        let _ = fs::remove_file(&path);
         let mut file = fs::OpenOptions::new()
             .create_new(true)
             .write(true)

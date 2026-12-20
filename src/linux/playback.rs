@@ -37,10 +37,9 @@ impl Desktop {
         if !self.loaded || self.live {
             return;
         }
-        let Some(path) = self
-            .local()
-            .and_then(|p| model::resume_path(p, self.private))
-        else {
+        // Keyed from the identity read once at load: no file check here,
+        // which could hang on a stalled network share.
+        let Some(path) = self.mark_file.as_deref().and_then(model::resume_for) else {
             return;
         };
         match media::safe_resume(self.position, self.duration) {
@@ -96,10 +95,9 @@ impl Desktop {
         // The first periodic save waits, so a seek still on its way can't
         // overwrite the saved time with the start of the file.
         self.ab.saved_at = Some(std::time::Instant::now());
-        let Some(path) = self
-            .local()
-            .and_then(|p| model::resume_path(p, self.private))
-        else {
+        // Keyed from the identity read once at load: no file check here,
+        // which could hang on a stalled network share.
+        let Some(path) = self.mark_file.as_deref().and_then(model::resume_for) else {
             return;
         };
         let Some(saved) = std::fs::read(&path)
