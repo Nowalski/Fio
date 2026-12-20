@@ -1455,6 +1455,36 @@
           </object>
         </child>
         <child>
+          <object class="GtkButton" id="pref_next">
+            <property name="visible">True</property>
+            <property name="label">Play next automatically: on</property>
+            <property name="tooltip-text">Continue through the queue when a file ends</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="pref_history">
+            <property name="visible">True</property>
+            <property name="label">Remember recent files: on</property>
+            <property name="tooltip-text">Keep a list of files you opened on this computer</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="pref_resume">
+            <property name="visible">True</property>
+            <property name="label">Resume from saved time: on</property>
+            <property name="tooltip-text">Continue each file from where you stopped</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
           <object class="GtkButton" id="decode">
             <property name="visible">True</property>
             <property name="label">Live decode readout: off</property>

@@ -65,6 +65,51 @@ impl Desktop {
         self.compact_label();
     }
 
+    /// Play next, recent files and resume, as in Windows Preferences.
+    pub(super) fn prefs_ui(&self) {
+        let p = self.prefs;
+        let on = |b: bool| if b { "on" } else { "off" };
+        self.ui.button_label(
+            "pref_next",
+            &format!("Play next automatically: {}", on(p.auto_next)),
+        );
+        self.ui.button_label(
+            "pref_history",
+            &format!("Remember recent files: {}", on(p.history)),
+        );
+        self.ui.button_label(
+            "pref_resume",
+            &format!("Resume from saved time: {}", on(p.resume)),
+        );
+        // Private windows keep no history, and resume needs history.
+        self.ui.enable("pref_history", !self.private);
+        self.ui.enable("pref_resume", !self.private && p.history);
+    }
+
+    pub(super) fn prefs_toggle(&mut self, which: &str) {
+        let mut p = self.prefs;
+        match which {
+            "pref_next" => p.auto_next = !p.auto_next,
+            "pref_history" if !self.private => {
+                p.history = !p.history;
+                if !p.history {
+                    // As on Windows: turning history off forgets it.
+                    self.recent.borrow_mut().clear();
+                    let _ = model::save_recent(self.private, &self.recent.borrow());
+                    self.recent_ui();
+                    self.toast("Recent files cleared. Fio won't keep new ones.");
+                }
+            }
+            "pref_resume" if !self.private && p.history => p.resume = !p.resume,
+            _ => return,
+        }
+        self.prefs = p;
+        self.prefs_ui();
+        if model::save_prefs(self.private, p).is_err() {
+            self.toast("Changed for this session. Could not save the preference.");
+        }
+    }
+
     pub(super) fn compact_toggle(&mut self) {
         self.compact_audio = !self.compact_audio;
         self.compact_label();

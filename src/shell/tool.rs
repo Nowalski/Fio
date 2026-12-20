@@ -69,26 +69,6 @@ pub(super) struct Tool {
     docked: bool,
 }
 
-thread_local! {
-    static POINTER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// The message loop reports each input here, so a panel opened by a click
-/// does not paint a keyboard focus ring on its first control.
-pub(super) fn note_input(msg: u32) {
-    match msg {
-        WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN | WM_NCLBUTTONDOWN => {
-            POINTER.with(|p| p.set(true));
-        }
-        WM_KEYDOWN | WM_SYSKEYDOWN => POINTER.with(|p| p.set(false)),
-        _ => {}
-    }
-}
-
-fn pointer_input() -> bool {
-    POINTER.with(std::cell::Cell::get)
-}
-
 impl Drawer {
     fn index(self) -> Option<usize> {
         Some(match self {
@@ -792,9 +772,9 @@ impl App {
             let desired = self.ctrl(focus);
             if !desired.is_null() && IsWindowEnabled(desired) != 0 && IsWindowVisible(desired) != 0
             {
-                if pointer_input() && !EDITS.contains(&focus) {
-                    // Opened with the mouse: keep focus here for Tab and
-                    // screen readers, but no ring until a key is pressed.
+                if !EDITS.contains(&focus) {
+                    // Keep focus here for Tab, Space and screen readers, but
+                    // like Windows Settings, no ring until a key moves it.
                     SetPropW(desired, w!("FioPointer"), 1 as _);
                 }
                 SetFocus(desired);
@@ -921,9 +901,7 @@ impl App {
                 unsafe {
                     let h = self.ctrl(link);
                     if IsWindowVisible(h) != 0 && IsWindowEnabled(h) != 0 {
-                        if pointer_input() {
-                            SetPropW(h, w!("FioPointer"), 1 as _);
-                        }
+                        SetPropW(h, w!("FioPointer"), 1 as _);
                         SetFocus(h);
                     }
                 }
@@ -1027,7 +1005,9 @@ impl App {
                 px(super::layout::TOP + 8, dpi)
             };
             let room_w = client.right - client.left - px(24, dpi);
-            let room_h = client.bottom - client.top - top - px(8, dpi);
+            // Stay above the playback bar, so the panel never hides play,
+            // the timeline or volume.
+            let room_h = client.bottom - client.top - top - px(super::layout::FOOT + 8, dpi);
             // Keep some picture visible to the left; a panel that covers the
             // whole player is better off beside it.
             if room_w < w + px(160, dpi) || room_h < px(300, dpi) {

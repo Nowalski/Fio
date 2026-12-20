@@ -413,7 +413,6 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
     crate::startup::mark("shell_visible");
     let mut m = MSG::default();
     while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
-        tool::note_input(m.message);
         if (m.message == WM_KEYDOWN || m.message == WM_SYSKEYDOWN)
             && mutate(|a| {
                 a.key(

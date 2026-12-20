@@ -43,6 +43,9 @@ impl Desktop {
             return;
         }
         self.tracks_save();
+        if !self.prefs.resume {
+            return;
+        }
         // Keyed from the identity read once at load: no file check here,
         // which could hang on a stalled network share.
         let Some(path) = self.mark_file.as_deref().and_then(model::resume_for) else {
@@ -203,6 +206,10 @@ impl Desktop {
     /// Continue from the saved time when it still fits this exact file.
     pub(super) fn resume_restore(&mut self) {
         if !self.ab.resume || !self.loaded || self.duration <= 0. {
+            return;
+        }
+        if !self.prefs.resume {
+            self.ab.resume = false;
             return;
         }
         // A Frame Lab swap seeks to its own point.

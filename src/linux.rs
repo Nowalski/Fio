@@ -148,6 +148,7 @@ struct Desktop {
     decode: decode::DecodeView,
     mini: mini::Mini,
     compact_audio: bool,
+    prefs: model::Prefs,
     updates: updates::Updates,
     time_view: crate::time_view::Timeline,
     zoom_outside: bool,
@@ -312,6 +313,7 @@ pub fn run() -> Result<(), String> {
         decode: Default::default(),
         mini: Default::default(),
         compact_audio: model::compact_audio(private),
+        prefs: model::prefs(private),
         updates: Default::default(),
         time_view: Default::default(),
         zoom_outside: false,
@@ -322,6 +324,7 @@ pub fn run() -> Result<(), String> {
     app.hwdec_apply()?;
     app.dialogue_apply()?;
     app.compact_init();
+    app.prefs_ui();
     app.scenes_init();
     app.sleep_choices();
     app.offsets_ui();
@@ -824,6 +827,7 @@ impl Desktop {
                     };
                     if let Some(Source::File(p)) = &self.source
                         && !self.private
+                        && self.prefs.history
                     {
                         let p = p.clone();
                         {
@@ -1341,6 +1345,7 @@ impl Desktop {
             && !slept
             && !self.ended
             && !self.repeat
+            && self.prefs.auto_next
             && self.current.is_some()
             && let Some(next) = self.neighbor(true)
             && let Err(e) = self.open_index(next, false)
@@ -1406,6 +1411,7 @@ impl Desktop {
         match recent
             .iter()
             .find_map(|r| media::safe_resume(r.pos, r.length).map(|at| (at, r)))
+            .filter(|_| self.prefs.resume)
         {
             Some((at, r)) => {
                 let full = model::file_title(&r.path);
@@ -2076,6 +2082,7 @@ impl Desktop {
                 "hdr_measure" => self.hdr_click(),
                 "decode" => self.decode_toggle(),
                 "compact" => self.compact_toggle(),
+                "pref_next" | "pref_history" | "pref_resume" => self.prefs_toggle(op),
                 "update" => self.update_click(),
                 "look_cinema" => self.look_cinema(),
                 "look_reset" => self.look_reset(),
