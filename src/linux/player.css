@@ -57,3 +57,4 @@ button.labclose { padding: 5px 12px; }
 .decode { background: rgba(18, 27, 38, 0.86); color: #e8f1f6; border-left: 2px solid #78e2c8; padding: 6px 11px; border-radius: 6px; font-family: monospace; font-size: 9pt; }
 .mini .headline { font-size: 17pt; letter-spacing: 0; }
 .mini .kicker { font-size: 8.5pt; }
+.helpkey { color: #82f4d9; font-weight: 700; }

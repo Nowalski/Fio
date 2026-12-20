@@ -5,6 +5,7 @@
 //! Cinnamon, MATE and others), then GNOME's session manager.
 use super::ffi::*;
 use std::ptr::null_mut;
+use std::time::{Duration, Instant};
 
 const REASON: &std::ffi::CStr = c"Playing video";
 
@@ -12,8 +13,9 @@ const REASON: &std::ffi::CStr = c"Playing video";
 pub struct Awake {
     /// Which service holds the screen on, and its cookie.
     held: Option<(Service, u32)>,
-    /// The session bus could not be reached; don't keep asking.
-    unavailable: bool,
+    /// The last failed attempt; asked again a minute later (the service
+    /// may not be up yet at login, or a call timed out).
+    failed: Option<Instant>,
 }
 
 #[derive(Clone, Copy)]
@@ -26,18 +28,21 @@ impl Awake {
     /// Holds the screen on while `want`, and lets it go otherwise. Only
     /// talks to the desktop when that changes.
     pub fn set(&mut self, want: bool) {
-        if want == self.held.is_some() || (want && self.unavailable) {
+        let resting = self
+            .failed
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(60));
+        if want == self.held.is_some() || (want && resting) {
             return;
         }
         let Some(bus) = session_bus() else {
-            self.unavailable = true;
+            self.failed = Some(Instant::now());
             self.held = None;
             return;
         };
         unsafe {
             if want {
                 self.held = inhibit(bus);
-                self.unavailable = self.held.is_none();
+                self.failed = self.held.is_none().then(Instant::now);
             } else if let Some((service, cookie)) = self.held.take() {
                 let (name, path, iface, method) = match service {
                     Service::ScreenSaver => (
@@ -121,6 +126,13 @@ unsafe fn call(
 ) -> Option<u32> {
     unsafe {
         let mut err = null_mut();
+        let inhibit = method.to_bytes().starts_with(b"Inhibit");
+        // A GVariantType is its type string; GDBus checks the reply for us.
+        let reply_type = if inhibit {
+            c"(u)".as_ptr()
+        } else {
+            c"()".as_ptr()
+        };
         let reply = g_dbus_connection_call_sync(
             bus,
             name.as_ptr(),
@@ -128,7 +140,7 @@ unsafe fn call(
             iface.as_ptr(),
             method.as_ptr(),
             args,
-            null_mut(),
+            reply_type as Ptr,
             0,
             1500,
             null_mut(),
@@ -141,7 +153,7 @@ unsafe fn call(
             return None;
         }
         let mut cookie = 0u32;
-        if method.to_bytes().starts_with(b"Inhibit") {
+        if inhibit {
             g_variant_get(reply, c"(u)".as_ptr(), &mut cookie);
         }
         g_variant_unref(reply);

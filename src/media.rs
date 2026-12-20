@@ -433,12 +433,15 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
             .and_then(|s| s.strip_suffix('"'))
             .unwrap_or(entry);
         // VLC writes file:// URLs, on Linux and Windows alike.
-        let from_url = (entry.len() > 5 && entry[..5].eq_ignore_ascii_case("file:")).then(|| {
-            url::Url::parse(entry)
-                .ok()
-                .filter(|u| u.host_str().is_none_or(str::is_empty))
-                .and_then(|u| u.to_file_path().ok())
-        });
+        let from_url = entry
+            .get(..5)
+            .is_some_and(|p| p.eq_ignore_ascii_case("file:"))
+            .then(|| {
+                url::Url::parse(entry)
+                    .ok()
+                    .filter(|u| u.host_str().is_none_or(str::is_empty))
+                    .and_then(|u| u.to_file_path().ok())
+            });
         let file = match &from_url {
             Some(Some(p)) => p.as_path(),
             Some(None) => {
@@ -624,6 +627,12 @@ mod tests {
         );
         let accented = root.join("café.flac");
         std::fs::write(&accented, b"fixture").unwrap();
+        // A multi-byte character across the fifth byte must not panic.
+        std::fs::write(&m3u, "ééé.mkv\n日本語.mkv\nb.mkv\n").unwrap();
+        assert_eq!(
+            playlist(&m3u, &m3u.metadata().unwrap()).unwrap(),
+            (vec![b.clone()], 2)
+        );
         std::fs::write(&m3u, b"caf\xe9.flac\nb.mkv\n").unwrap();
         assert_eq!(
             playlist(&m3u, &m3u.metadata().unwrap()).unwrap(),

@@ -637,7 +637,8 @@ fn drive(
         } else {
             Duration::from_secs(600)
         };
-        let timeout = if watch_decode && loaded {
+        // Paused frames have nothing to measure; sampling resumes with play.
+        let timeout = if watch_decode && loaded && playing {
             timeout.min(crate::playback_stats::SAMPLE_INTERVAL)
         } else {
             timeout
@@ -1075,6 +1076,7 @@ fn drive(
         }
         if watch_decode
             && loaded
+            && playing
             && !priming
             && !cached_state.as_ref().is_some_and(|s| s.seeking || s.eof)
             && samples.sample_for(open_tag, Instant::now(), p)

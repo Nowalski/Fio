@@ -34,7 +34,7 @@ const XML: &CStr = c"<node>
  <property name='PlaybackStatus' type='s' access='read'/>
  <property name='LoopStatus' type='s' access='readwrite'/>
  <property name='Rate' type='d' access='readwrite'/>
- <property name='Shuffle' type='b' access='readwrite'/>
+ <property name='Shuffle' type='b' access='read'/>
  <property name='Metadata' type='a{sv}' access='read'/>
  <property name='Volume' type='d' access='readwrite'/>
  <property name='Position' type='x' access='read'/>
@@ -95,6 +95,7 @@ thread_local! {
     static CONNECTION: Cell<Ptr> = const { Cell::new(null_mut()) };
     static NODE: Cell<Ptr> = const { Cell::new(null_mut()) };
     static RETRIED: Cell<bool> = const { Cell::new(false) };
+    static OWNED: Cell<bool> = const { Cell::new(false) };
 }
 
 static VTABLE: VTable = VTable {
@@ -128,7 +129,7 @@ fn own(name: &CStr) {
             name.as_ptr(),
             4,
             Some(acquired),
-            None,
+            Some(named),
             Some(lost),
             null_mut(),
             null_mut(),
@@ -136,7 +137,16 @@ fn own(name: &CStr) {
     }
 }
 
+unsafe extern "C" fn named(_: Ptr, _: Str, _: Ptr) {
+    OWNED.set(true);
+}
+
+/// The bus is up: register the objects once (a retry under another name
+/// reuses them).
 unsafe extern "C" fn acquired(connection: Ptr, _: Str, _: Ptr) {
+    if !CONNECTION.get().is_null() {
+        return;
+    }
     let node = NODE.get();
     for iface in [ROOT, PLAYER] {
         let info = unsafe { g_dbus_node_info_lookup_interface(node, iface.as_ptr()) };
@@ -165,7 +175,7 @@ unsafe extern "C" fn acquired(connection: Ptr, _: Str, _: Ptr) {
 /// Another Fio already owns the plain name: use a per-process one, as the
 /// MPRIS specification suggests.
 unsafe extern "C" fn lost(connection: Ptr, _: Str, _: Ptr) {
-    if connection.is_null() || RETRIED.replace(true) || !CONNECTION.get().is_null() {
+    if connection.is_null() || OWNED.get() || RETRIED.replace(true) {
         return;
     }
     if let Ok(name) = CString::new(format!(
@@ -278,7 +288,8 @@ unsafe fn property(iface: &CStr, name: &CStr) -> Ptr {
     STATE.with_borrow(|st| unsafe {
         match (iface == ROOT, name.to_bytes()) {
             (true, b"CanQuit") => b(true),
-            (true, b"CanRaise" | b"HasTrackList") => b(false),
+            (true, b"CanRaise") => b(true),
+            (true, b"HasTrackList") => b(false),
             (true, b"Identity") => s(c"Fio"),
             (true, b"DesktopEntry") => s(c"io.github.Nowalski.Fio"),
             (true, b"SupportedUriSchemes" | b"SupportedMimeTypes") => none(),
@@ -395,6 +406,7 @@ unsafe extern "C" fn method_call(
     unsafe {
         match CStr::from_ptr(method).to_bytes() {
             b"Quit" => emit_action(Action::Close),
+            b"Raise" => emit_action(Action::Click("raise")),
             b"Next" => emit_action(Action::Click("next")),
             b"Previous" => emit_action(Action::Click("prev")),
             b"Play" => toggle(true),

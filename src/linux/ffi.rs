@@ -55,6 +55,8 @@ unsafe extern "C" {
     pub fn gtk_builder_get_objects(b: Ptr) -> *mut List;
     pub fn gtk_widget_get_accessible(w: Ptr) -> Ptr;
     pub fn gtk_widget_get_tooltip_text(w: Ptr) -> *mut c_char;
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn gtk_widget_trigger_tooltip_query(w: Ptr);
     pub fn gtk_button_get_label(b: Ptr) -> Str;
     pub fn gtk_button_get_type() -> usize;
     pub fn gtk_range_get_type() -> usize;
@@ -101,6 +103,8 @@ unsafe extern "C" {
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn gtk_widget_hide_on_delete(w: Ptr) -> i32;
     pub fn gtk_widget_set_visible(w: Ptr, value: i32);
+    #[cfg(target_os = "linux")]
+    pub fn gtk_window_present(w: Ptr);
     #[cfg_attr(target_os = "linux", allow(dead_code))]
     pub fn gtk_widget_get_parent(w: Ptr) -> Ptr;
     pub fn gtk_widget_set_sensitive(w: Ptr, value: i32);
@@ -292,6 +296,8 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn g_error_free(e: *mut Error);
     pub fn g_free(p: Ptr);
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn g_filename_to_uri(name: Str, host: Str, error: *mut *mut Error) -> *mut c_char;
     pub fn g_slist_free(l: *mut List);
     pub fn g_list_free(l: *mut GList);
     pub fn g_strfreev(p: *mut *mut c_char);
