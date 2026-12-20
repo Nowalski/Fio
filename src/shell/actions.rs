@@ -1156,6 +1156,16 @@ impl App {
             return;
         }
         unsafe {
+            // Page links inside the panel can come back with Back.
+            self.tool.link = matches!(
+                id,
+                HELP_SHORTCUTS
+                    | HELP_CENTER_BUTTON
+                    | HELP_DOCTOR
+                    | HELP_ABOUT
+                    | OPEN_LICENSES
+                    | ABOUT_UPDATES
+            ) && self.drawer != Drawer::None;
             match id {
                 HELP | HELP_SHORTCUTS => self.open_tool(Drawer::Shortcuts),
                 HELP_CENTER | HELP_CENTER_BUTTON => self.open_tool(Drawer::Help),

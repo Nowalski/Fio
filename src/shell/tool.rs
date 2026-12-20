@@ -67,6 +67,9 @@ pub(super) struct Tool {
     /// Sits over the player's top-right corner and follows it, until the
     /// user drags or resizes it away.
     docked: bool,
+    /// Set by a page link inside the panel just before it opens the next
+    /// page; anything else (toolbar, menu, keys) starts a fresh trail.
+    pub(super) link: bool,
 }
 
 impl Drawer {
@@ -367,6 +370,7 @@ pub(super) unsafe fn create(owner: HWND, module: HINSTANCE) -> Option<Tool> {
         positions: Default::default(),
         trail: Vec::new(),
         docked: true,
+        link: false,
     })
 }
 
@@ -862,9 +866,14 @@ impl App {
     /// else reached from an open page can come back here.
     fn tool_trail(&mut self, next: Drawer) {
         let from = self.drawer;
-        if let Some(at) = self.tool.trail.iter().position(|&d| d == next) {
+        let link = std::mem::take(&mut self.tool.link);
+        if from == Drawer::ReviewExit || next == Drawer::ReviewExit {
+            // Review prompts keep their own way back.
+        } else if let Some(at) = self.tool.trail.iter().position(|&d| d == next) {
             self.tool.trail.truncate(at);
-        } else if from != Drawer::None && from != Drawer::ReviewExit && next != Drawer::ReviewExit {
+        } else if !link || from == Drawer::None {
+            self.tool.trail.clear();
+        } else {
             self.tool.trail.push(from);
             if self.tool.trail.len() > 8 {
                 self.tool.trail.remove(0);
