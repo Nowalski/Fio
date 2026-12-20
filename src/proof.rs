@@ -57,6 +57,7 @@ impl Harness {
                     "restart"
                 }
                 Notice::Shot(_) => "shot",
+                Notice::Frame(_) => "frame",
                 Notice::PictureRejected(e) => return Err(e.into()),
                 Notice::Loaded(..) => "loaded",
                 Notice::LiveDecode(..)

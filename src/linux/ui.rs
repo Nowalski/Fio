@@ -18,10 +18,8 @@ pub enum Action {
     Files(&'static str, Vec<PathBuf>),
     Move,
     /// Pointer over the seek bar: (fraction of the rail, x in the bar), or None on leave.
-    #[cfg(target_os = "linux")]
     Hover(Option<(f64, i32)>),
     /// Wheel over the seek bar: (fraction of the rail, zoom steps, pan instead).
-    #[cfg(target_os = "linux")]
     Zoom(f64, f64, bool),
     Vol(i32),
     /// Ctrl+wheel over the picture: (zoom steps, x, y, view width, view height).
@@ -144,6 +142,7 @@ const CLICKS: &[&str] = &[
     "queue_up",
     "queue_down",
     "reveal",
+    "copy_frame",
     "queue_repeat",
     "open",
     "start_open",
@@ -227,68 +226,6 @@ const CLICKS: &[&str] = &[
     "scene_end",
     "scene_import",
     "scene_export",
-];
-/// Controls hidden in the Mac preview: tools whose handlers are Linux-only.
-#[cfg(not(target_os = "linux"))]
-const MAC_LATER: &[&str] = &[
-    "scopes",
-    "look_state",
-    "bright",
-    "loop_text",
-    "dialogue",
-    "compact",
-    "decode",
-    "compare",
-    "hwdec",
-    "update",
-    "lab_note",
-    "intro_heading",
-    "intro_sep",
-    "notes_sep",
-    "notes_heading",
-    "notes_scope",
-    "scenes_sep",
-    "scenes_heading",
-    "scene_name",
-    "scene_note",
-    "add_audio",
-    "subs2_heading",
-    "subs2",
-    "autosub",
-    "reveal",
-    "help_hold",
-    "help_hold_key",
-    "help_note",
-    "help_note_key",
-    "help_scopes",
-    "help_scopes_key",
-    "help_lab",
-    "help_lab_key",
-    "help_wipe",
-    "help_wipe_key",
-    "help_nudge",
-    "help_nudge_key",
-    "help_tzoom",
-    "help_tzoom_key",
-    "help_tpan",
-    "help_tpan_key",
-    "help_twhole",
-    "help_twhole_key",
-];
-/// As `MAC_LATER`, but hides the row that holds each control.
-#[cfg(not(target_os = "linux"))]
-const MAC_LATER_ROWS: &[&str] = &[
-    "bright_text",
-    "look_cinema",
-    "loop_a",
-    "intro_find",
-    "note_text",
-    "notes",
-    "del_note",
-    "scene_list",
-    "scene_start",
-    "scene_warnings",
-    "scene_import",
 ];
 const COMBOS: &[&str] = &[
     "items",
@@ -474,7 +411,6 @@ unsafe extern "C" fn motion(_: Ptr, e: Ptr, _: Ptr) -> i32 {
     }
     0
 }
-#[cfg(target_os = "linux")]
 unsafe extern "C" fn seek_motion(w: Ptr, e: Ptr, _: Ptr) -> i32 {
     let (mut x, mut y) = (0., 0.);
     unsafe {
@@ -486,7 +422,6 @@ unsafe extern "C" fn seek_motion(w: Ptr, e: Ptr, _: Ptr) -> i32 {
     0
 }
 /// The pointer's place along the seek bar's rail, 0 to 1.
-#[cfg(target_os = "linux")]
 unsafe fn rail_fraction(w: Ptr, x: f64) -> f64 {
     let mut rail = Rect::default();
     unsafe { gtk_range_get_range_rect(w, &mut rail) };
@@ -496,7 +431,6 @@ unsafe fn rail_fraction(w: Ptr, x: f64) -> f64 {
     ((x - f64::from(rail.x + pad)) / span).clamp(0., 1.)
 }
 /// The wheel over the seek bar zooms the timeline instead of seeking.
-#[cfg(target_os = "linux")]
 unsafe extern "C" fn seek_scroll(w: Ptr, e: Ptr, _: Ptr) -> i32 {
     let (mut x, mut y) = (0., 0.);
     let (mut dx, mut dy) = (0., 0.);
@@ -523,7 +457,6 @@ unsafe extern "C" fn seek_scroll(w: Ptr, e: Ptr, _: Ptr) -> i32 {
     1
 }
 /// Middle-click on the seek bar shows the whole file again, as on Windows.
-#[cfg(target_os = "linux")]
 unsafe extern "C" fn seek_press(_: Ptr, e: Ptr, _: Ptr) -> i32 {
     let mut b = 0;
     unsafe { gdk_event_get_button(e, &mut b) };
@@ -533,7 +466,6 @@ unsafe extern "C" fn seek_press(_: Ptr, e: Ptr, _: Ptr) -> i32 {
     }
     0
 }
-#[cfg(target_os = "linux")]
 unsafe extern "C" fn seek_leave(_: Ptr, _: Ptr, _: Ptr) -> i32 {
     emit(Action::Hover(None));
     0
@@ -609,6 +541,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         111 if ctrl => "open",
         108 if ctrl => "append",
         115 if ctrl => "screenshot",
+        99 if ctrl => "copy_frame",
         98 if ctrl => "add_mark",
         107 if ctrl => "marks",
         // Ctrl+J (chapters) and A (audio) open the same popovers as on Windows.
@@ -616,17 +549,23 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         117 if ctrl => "stream",
         113 if ctrl => "quit",
         102 if ctrl => "search_subs",
-        105 if ctrl && cfg!(target_os = "linux") => "scopes",
-        108 if cfg!(target_os = "linux") && !ctrl => "compare",
-        119 if cfg!(target_os = "linux") && !ctrl => "lab_mode",
+        105 if ctrl => "scopes",
+        108 if !ctrl => "compare",
+        119 if !ctrl => "lab_mode",
         0xff1b => "escape",
         0xffbe | 47 | 63 => "help",
         0xffc8 => "full",
-        48 | 0xffb0 if ctrl && cfg!(target_os = "linux") => "zoom_reset",
+        48 | 0xffb0 if ctrl => "zoom_reset",
         91 if ctrl => "sub_key_earlier",
         93 if ctrl => "sub_key_later",
         0xff51 if ctrl && !shift => "sub_prev",
         0xff53 if ctrl && !shift => "sub_next",
+        // Ctrl+, Alt+M, Shift+F10 and the Menu key open the menu, as the
+        // Windows build's Preferences, More and context menus do.
+        44 if ctrl => "more",
+        109 if mods & 8 != 0 && !ctrl => "more",
+        0xffc7 if shift && !ctrl => "more",
+        0xff67 => "more",
         _ if ctrl || mods & 8 != 0 => return 0,
         0x20 | 0x1008ff14 | 0x1008ff31 => "play",
         0xff51 if shift => "shift_left",
@@ -647,15 +586,18 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
             return 1;
         }
         48 | 0xffb0 => "zero",
-        100 if cfg!(target_os = "linux") && !shift => "hold_start",
+        100 if !shift => "hold_start",
         44 => "frame_back",
         46 => "frame_forward",
         104 => "hide_subs",
         109 => "mute",
         102 => "full",
         113 => "queue",
-        98 => "add_mark",
-        110 if cfg!(target_os = "linux") => "lab_note",
+        // B compares files and I shows the decode readout, as on Windows
+        // (Ctrl+B still bookmarks).
+        98 => "compare",
+        105 => "decode",
+        110 => "lab_note",
         99 => "marks",
         115 | 97 => "captions",
         114 => "repeat",
@@ -674,7 +616,6 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
     1
 }
 /// Releasing D (or leaving the window) ends hold-for-2x.
-#[cfg(target_os = "linux")]
 unsafe extern "C" fn key_up(_: Ptr, e: Ptr, _: Ptr) -> i32 {
     let mut k = 0;
     unsafe { gdk_event_get_keyval(e, &mut k) };
@@ -683,7 +624,6 @@ unsafe extern "C" fn key_up(_: Ptr, e: Ptr, _: Ptr) -> i32 {
     }
     0
 }
-#[cfg(target_os = "linux")]
 unsafe extern "C" fn focus_out(_: Ptr, _: Ptr, _: Ptr) -> i32 {
     emit(Action::Click("hold_end"));
     0
@@ -901,7 +841,6 @@ impl Ui {
                 0,
             );
             signal(ui.w("cue_query"), c"changed", query_changed as *const (), 0);
-            #[cfg(target_os = "linux")]
             {
                 let seek = ui.w("seek");
                 // Pointer motion, leave and (smooth) scroll notifications.
@@ -927,7 +866,6 @@ impl Ui {
                 0,
             );
             signal(win, c"delete-event", close as *const (), 0);
-            #[cfg(target_os = "linux")]
             {
                 let scopes = ui.w("scopes_window");
                 signal(
@@ -944,19 +882,7 @@ impl Ui {
                     0,
                 );
             }
-            // The Mac preview leaves these tools out (their handlers are
-            // Linux-only), so hide them rather than show dead buttons.
-            #[cfg(not(target_os = "linux"))]
-            {
-                for id in MAC_LATER {
-                    gtk_widget_set_visible(ui.w(id), 0);
-                }
-                for id in MAC_LATER_ROWS {
-                    gtk_widget_set_visible(gtk_widget_get_parent(ui.w(id)), 0);
-                }
-            }
             signal(win, c"key-press-event", key as *const (), 0);
-            #[cfg(target_os = "linux")]
             {
                 signal(win, c"key-release-event", key_up as *const (), 0);
                 signal(win, c"focus-out-event", focus_out as *const (), 0);
@@ -1041,7 +967,6 @@ impl Ui {
         }
     }
     /// Brings the window to the front (MPRIS Raise).
-    #[cfg(target_os = "linux")]
     pub fn present(&self) {
         unsafe { gtk_window_present(self.w("window")) }
     }
@@ -1133,7 +1058,6 @@ impl Ui {
             }
         }
     }
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn pop_note(&self) {
         NOTE_FOCUS.set(true);
         self.pop("marks");
@@ -1152,7 +1076,6 @@ impl Ui {
         }
     }
     /// Shows a BGR0 timeline preview above the seek bar at `x`.
-    #[cfg(target_os = "linux")]
     pub fn preview_show(&self, w: i32, h: i32, bgr0: &[u8], time: &str, x: i32) {
         let row = w as usize * 4;
         if w < 2 || h < 2 || bgr0.len() < row * h as usize {
@@ -1190,7 +1113,6 @@ impl Ui {
     }
     /// The seek bar's tooltip names the time (and chapter) under the
     /// pointer when no frame preview covers it.
-    #[cfg(target_os = "linux")]
     pub fn seek_tip(&self, text: &str) {
         unsafe {
             let w = self.w("seek");
@@ -1204,7 +1126,6 @@ impl Ui {
             }
         }
     }
-    #[cfg(target_os = "linux")]
     pub fn preview_move(&self, x: i32, time: &str) {
         let rect = Rect {
             x,
@@ -1215,7 +1136,6 @@ impl Ui {
         unsafe { gtk_popover_set_pointing_to(self.w("preview_popup"), &rect) };
         self.label("preview_time", time);
     }
-    #[cfg(target_os = "linux")]
     pub fn preview_hide(&self) {
         unsafe {
             gtk_widget_hide(self.w("preview_popup"));
@@ -1239,7 +1159,6 @@ impl Ui {
             gtk_window_set_keep_above(self.w("window"), i32::from(above));
         }
     }
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn clear_entry(&self, id: &str) {
         unsafe {
             gtk_entry_set_text(self.w(id), c"".as_ptr());
@@ -1333,7 +1252,7 @@ impl Ui {
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, unix))]
 mod tests {
     #[test]
     fn dropped_uris_map_to_local_paths_only_when_gio_has_one() {

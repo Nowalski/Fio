@@ -76,7 +76,7 @@ versions or CPUs is implied.
   WAV, runs the program on your computer, loads the result as **Whisper
   (local)** and deletes the temporary files. Fio ships no speech model and
   uploads nothing.
-- **C** (or **Ctrl+J**) shows chapters and bookmarks. **R** repeats the playing file. **B** stores a bookmark for the exact
+- **C** (or **Ctrl+J**) shows chapters and bookmarks. **R** repeats the playing file. **Ctrl+B** stores a bookmark for the exact
   local cut. **Skip intro** appears for explicitly named opening chapters with
   a bounded end. When a chapter late in the file is named as end credits,
   **Next episode** (or **Skip credits**) appears; nothing skips by itself.
@@ -90,8 +90,8 @@ versions or CPUs is implied.
 - The playback menu includes aspect, rotation, speed and save-frame controls.
   **[** and **]** step the speed; **Page Up** and **Page Down** change file.
   **G** jumps to a typed time and a click on the clock shows the time left; **Ctrl+Shift+O** opens a folder, **Ctrl+L**
-  adds files to the queue and **Ctrl+S** saves the current frame.
-  **F1** or **/** shows shortcut help; **Ctrl+Q** closes Fio.
+  adds files to the queue and **Ctrl+S** saves the current frame (**Ctrl+C** copies it).
+  **F1** or **/** shows shortcut help; **Alt+M**, **Shift+F10** or **Ctrl+,** opens the menu; **I** shows the live decode readout; **Ctrl+Q** closes Fio.
 - **Ctrl+F** (or **Search subtitle lines** under **S**) searches the lines of a
   local SRT or WebVTT file, ignoring case and accents. Choose a line to play
   from it. Embedded, ASS/SSA and picture subtitles are named as unsupported.
@@ -154,7 +154,7 @@ versions or CPUs is implied.
   or GPU), video and audio bitrate, frame rates, demuxer cache and dropped
   frames over the video, sampled twice a second only while it is on.
 
-- **L** (or **Frame Lab: compare with…** in the playback menu) opens a second
+- **L** or **B** (or **Frame Lab: compare with…** in the playback menu) opens a second
   local video as B. A keeps the audio and timeline; B is muted, follows A and
   shows the exact frame while paused. **W** switches between side by side and
   a wipe with a movable divider; Shift+Left / Shift+Right move the divider.

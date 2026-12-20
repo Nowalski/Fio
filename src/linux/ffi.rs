@@ -1,11 +1,12 @@
 //! Narrow GTK 3.24 ABI. We use only opaque objects and documented public
 //! functions, never GTK struct layouts. All widget operations run on the GUI
 //! thread; callbacks queue actions rather than re-entering the player.
+// The Mac build leaves out D-Bus (MPRIS, screen inhibit) and EGL/GLX.
+#![cfg_attr(target_os = "macos", allow(dead_code))]
 use std::ffi::{c_char, c_void};
 pub type Ptr = *mut c_void;
 pub type Str = *const c_char;
 /// GdkRectangle.
-#[cfg(target_os = "linux")]
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct Rect {
@@ -20,7 +21,6 @@ pub struct List {
     pub next: *mut List,
 }
 /// GDBusInterfaceVTable.
-#[cfg(target_os = "linux")]
 #[repr(C)]
 pub struct VTable {
     pub method_call: unsafe extern "C" fn(Ptr, Str, Str, Str, Str, Ptr, Ptr, Ptr),
@@ -38,9 +38,10 @@ pub struct Error {
 #[link(name = "gtk-3")]
 unsafe extern "C" {
     pub fn gtk_disable_setlocale();
+    pub fn gtk_clipboard_get(selection: Ptr) -> Ptr;
+    pub fn gtk_clipboard_set_image(clipboard: Ptr, pixbuf: Ptr);
     pub fn gtk_widget_set_name(w: Ptr, text: Str);
     pub fn gtk_widget_set_tooltip_text(w: Ptr, text: Str);
-    #[cfg(target_os = "linux")]
     pub fn gtk_widget_set_has_tooltip(w: Ptr, has: i32);
     pub fn gtk_widget_grab_focus(w: Ptr);
     pub fn gtk_init_check(argc: *mut i32, argv: *mut *mut *mut c_char) -> i32;
@@ -57,7 +58,6 @@ unsafe extern "C" {
     pub fn gtk_scrolled_window_get_vadjustment(w: Ptr) -> Ptr;
     pub fn gtk_container_set_focus_vadjustment(w: Ptr, adjustment: Ptr);
     pub fn gtk_widget_get_tooltip_text(w: Ptr) -> *mut c_char;
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn gtk_widget_trigger_tooltip_query(w: Ptr);
     pub fn gtk_button_get_label(b: Ptr) -> Str;
     pub fn gtk_button_get_type() -> usize;
@@ -78,37 +78,24 @@ unsafe extern "C" {
     pub fn gtk_toggle_button_get_active(w: Ptr) -> i32;
     pub fn gtk_window_fullscreen(w: Ptr);
     pub fn gtk_window_unfullscreen(w: Ptr);
-    #[cfg(target_os = "linux")]
     pub fn gtk_show_uri_on_window(
         parent: Ptr,
         uri: Str,
         timestamp: u32,
         error: *mut *mut Error,
     ) -> i32;
-    #[cfg(target_os = "linux")]
     pub fn gtk_window_resize(w: Ptr, width: i32, height: i32);
-    #[cfg(target_os = "linux")]
     pub fn gtk_window_get_size(w: Ptr, width: *mut i32, height: *mut i32);
-    #[cfg(target_os = "linux")]
     pub fn gtk_window_is_maximized(w: Ptr) -> i32;
-    #[cfg(target_os = "linux")]
     pub fn gtk_widget_get_style_context(w: Ptr) -> Ptr;
-    #[cfg(target_os = "linux")]
     pub fn gtk_style_context_add_class(c: Ptr, name: Str);
-    #[cfg(target_os = "linux")]
     pub fn gtk_style_context_remove_class(c: Ptr, name: Str);
     pub fn gtk_widget_show(w: Ptr);
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn gtk_widget_hide(w: Ptr);
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn gtk_widget_get_visible(w: Ptr) -> i32;
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn gtk_widget_hide_on_delete(w: Ptr) -> i32;
     pub fn gtk_widget_set_visible(w: Ptr, value: i32);
-    #[cfg(target_os = "linux")]
     pub fn gtk_window_present(w: Ptr);
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
-    pub fn gtk_widget_get_parent(w: Ptr) -> Ptr;
     pub fn gtk_widget_set_sensitive(w: Ptr, value: i32);
     pub fn gtk_widget_destroy(w: Ptr);
     pub fn gtk_widget_get_allocated_width(w: Ptr) -> i32;
@@ -121,7 +108,6 @@ unsafe extern "C" {
     pub fn gtk_widget_realize(w: Ptr);
     pub fn gtk_gl_area_make_current(area: Ptr);
     pub fn gtk_gl_area_get_error(area: Ptr) -> *mut Error;
-    #[cfg(target_os = "linux")]
     pub fn gtk_gl_area_set_use_es(area: Ptr, state: i32);
     pub fn gtk_gl_area_set_required_version(area: Ptr, major: i32, minor: i32);
     pub fn gtk_gl_area_set_auto_render(area: Ptr, state: i32);
@@ -146,15 +132,10 @@ unsafe extern "C" {
     pub fn gtk_popover_set_relative_to(w: Ptr, relative: Ptr);
     pub fn gtk_popover_popup(w: Ptr);
     pub fn gtk_popover_popdown(w: Ptr);
-    #[cfg(target_os = "linux")]
     pub fn gtk_popover_set_pointing_to(w: Ptr, rect: *const Rect);
-    #[cfg(target_os = "linux")]
     pub fn gtk_popover_set_modal(w: Ptr, modal: i32);
-    #[cfg(target_os = "linux")]
     pub fn gtk_image_set_from_surface(img: Ptr, surface: Ptr);
-    #[cfg(target_os = "linux")]
     pub fn gtk_range_get_range_rect(range: Ptr, rect: *mut Rect);
-    #[cfg(target_os = "linux")]
     pub fn gdk_event_get_coords(e: Ptr, x: *mut f64, y: *mut f64) -> i32;
     pub fn gdk_event_get_root_coords(e: Ptr, x: *mut f64, y: *mut f64) -> i32;
     pub fn gtk_widget_get_window(w: Ptr) -> Ptr;
@@ -197,6 +178,8 @@ pub struct GList {
 #[link(name = "gdk-3")]
 unsafe extern "C" {
     pub fn gdk_screen_get_default() -> Ptr;
+    pub fn gdk_atom_intern(name: Str, only_if_exists: i32) -> Ptr;
+    pub fn gdk_pixbuf_get_from_surface(s: Ptr, x: i32, y: i32, w: i32, h: i32) -> Ptr;
     #[cfg(target_os = "linux")]
     pub fn gdk_display_get_default() -> Ptr;
     #[cfg(target_os = "linux")]
@@ -238,9 +221,7 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn g_file_new_for_uri(uri: *const c_char) -> Ptr;
     pub fn g_file_get_path(file: Ptr) -> *mut c_char;
-    #[cfg(target_os = "linux")]
     pub fn g_bus_get_sync(bus: i32, cancellable: Ptr, error: *mut *mut Error) -> Ptr;
-    #[cfg(target_os = "linux")]
     pub fn g_bus_own_name(
         bus: i32,
         name: Str,
@@ -251,11 +232,8 @@ unsafe extern "C" {
         data: Ptr,
         free: Ptr,
     ) -> u32;
-    #[cfg(target_os = "linux")]
     pub fn g_dbus_node_info_new_for_xml(xml: Str, error: *mut *mut Error) -> Ptr;
-    #[cfg(target_os = "linux")]
     pub fn g_dbus_node_info_lookup_interface(node: Ptr, name: Str) -> Ptr;
-    #[cfg(target_os = "linux")]
     pub fn g_dbus_connection_register_object(
         connection: Ptr,
         path: Str,
@@ -265,7 +243,6 @@ unsafe extern "C" {
         free: Ptr,
         error: *mut *mut Error,
     ) -> u32;
-    #[cfg(target_os = "linux")]
     pub fn g_dbus_connection_emit_signal(
         connection: Ptr,
         destination: Str,
@@ -275,11 +252,8 @@ unsafe extern "C" {
         parameters: Ptr,
         error: *mut *mut Error,
     ) -> i32;
-    #[cfg(target_os = "linux")]
     pub fn g_dbus_method_invocation_return_value(invocation: Ptr, value: Ptr);
-    #[cfg(target_os = "linux")]
     pub fn g_dbus_method_invocation_return_dbus_error(invocation: Ptr, name: Str, message: Str);
-    #[cfg(target_os = "linux")]
     pub fn g_dbus_connection_call_sync(
         connection: Ptr,
         name: Str,
@@ -298,7 +272,6 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn g_error_free(e: *mut Error);
     pub fn g_free(p: Ptr);
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn g_filename_to_uri(name: Str, host: Str, error: *mut *mut Error) -> *mut c_char;
     pub fn g_slist_free(l: *mut List);
     pub fn g_list_free(l: *mut GList);
@@ -308,25 +281,15 @@ unsafe extern "C" {
     pub fn g_main_context_wakeup(context: Ptr);
     pub fn g_timeout_add(ms: u32, callback: unsafe extern "C" fn(Ptr) -> i32, data: Ptr) -> u32;
     pub fn g_source_remove(tag: u32) -> i32;
-    #[cfg(target_os = "linux")]
     pub fn g_variant_new(format: Str, ...) -> Ptr;
-    #[cfg(target_os = "linux")]
     pub fn g_variant_get(value: Ptr, format: Str, ...);
-    #[cfg(target_os = "linux")]
     pub fn g_variant_unref(value: Ptr);
-    #[cfg(target_os = "linux")]
     pub fn g_variant_new_parsed(format: Str, ...) -> Ptr;
-    #[cfg(target_os = "linux")]
     pub fn g_variant_new_string(s: Str) -> Ptr;
-    #[cfg(target_os = "linux")]
     pub fn g_variant_new_double(v: f64) -> Ptr;
-    #[cfg(target_os = "linux")]
     pub fn g_variant_new_boolean(v: i32) -> Ptr;
-    #[cfg(target_os = "linux")]
     pub fn g_variant_new_int64(v: i64) -> Ptr;
-    #[cfg(target_os = "linux")]
     pub fn g_variant_get_string(v: Ptr, length: *mut usize) -> Str;
-    #[cfg(target_os = "linux")]
     pub fn g_variant_get_double(v: Ptr) -> f64;
 }
 #[link(name = "cairo")]
@@ -340,14 +303,12 @@ unsafe extern "C" {
     pub fn cairo_surface_set_device_scale(s: Ptr, sx: f64, sy: f64);
     pub fn cairo_set_source_surface(cr: Ptr, s: Ptr, x: f64, y: f64);
     pub fn cairo_paint(cr: Ptr);
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn cairo_translate(cr: Ptr, x: f64, y: f64);
     pub fn cairo_rectangle(cr: Ptr, x: f64, y: f64, w: f64, h: f64);
     pub fn cairo_clip(cr: Ptr);
     pub fn cairo_reset_clip(cr: Ptr);
     pub fn cairo_set_source_rgba(cr: Ptr, r: f64, g: f64, b: f64, a: f64);
     pub fn cairo_fill(cr: Ptr);
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn cairo_scale(cr: Ptr, x: f64, y: f64);
     pub fn cairo_surface_destroy(s: Ptr);
 }

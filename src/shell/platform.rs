@@ -558,7 +558,13 @@ impl App {
                 'B' => BOOKMARK_ADD,
                 'K' => BOOKMARKS_MENU,
                 'S' => SCREENSHOT,
+                'C' => COPY_FRAME,
                 '0' => TL_RESET,
+                'Q' => {
+                    // Close Fio, as Ctrl+Q does on Linux and in other players.
+                    PostMessageW(self.hwnd, WM_CLOSE, 0, 0);
+                    return true;
+                }
                 _ => return false,
             };
             self.action(action);

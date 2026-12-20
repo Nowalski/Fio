@@ -610,6 +610,7 @@ impl App {
                     exited = true;
                 }
                 Notice::Shot(_)
+                | Notice::Frame(_)
                 | Notice::PictureRejected(_)
                 | Notice::LiveDecode(..)
                 | Notice::DecodeMode(..)
@@ -851,6 +852,12 @@ impl App {
                 Notice::Shot(dest) => {
                     self.notify(format!("Saved to Fio Exports  ·  {}", title(&dest)))
                 }
+                Notice::Frame(frame) => self.notify(
+                    match frame.and_then(|(w, h, px)| unsafe { copy_frame(self.hwnd, w, h, px) }) {
+                        Ok(()) => "Frame copied".into(),
+                        Err(e) => e,
+                    },
+                ),
                 Notice::OpenFailed(generation, _) if generation != self.source_generation => {}
                 notice @ (Notice::Problem(_) | Notice::OpenFailed(_, _)) => {
                     let open_failed = matches!(notice, Notice::OpenFailed(_, _));
@@ -935,4 +942,74 @@ impl App {
             }
         }
     }
+}
+/// Puts BGR0 rows on the clipboard as a 32-bit bottom-up DIB, which Paint,
+/// Office, browsers and chat apps all accept.
+unsafe fn copy_frame(owner: HWND, w: usize, h: usize, mut px: Vec<u8>) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::GlobalFree;
+    use windows_sys::Win32::Graphics::Gdi::{BI_RGB, BITMAPINFOHEADER};
+    use windows_sys::Win32::System::DataExchange::{
+        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+    };
+    use windows_sys::Win32::System::Memory::{
+        GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock,
+    };
+    const CF_DIB: u32 = 8;
+    let failed = || "Couldn't copy the frame".to_string();
+    let row = w * 4;
+    if w == 0 || h == 0 || px.len() != row * h || i32::try_from(w).is_err() {
+        return Err(failed());
+    }
+    // Some programs read the fourth byte as alpha.
+    for p in px.as_chunks_mut::<4>().0 {
+        p[3] = 255;
+    }
+    let header = BITMAPINFOHEADER {
+        biSize: size_of::<BITMAPINFOHEADER>() as u32,
+        biWidth: w as i32,
+        biHeight: h as i32,
+        biPlanes: 1,
+        biBitCount: 32,
+        biCompression: BI_RGB,
+        biSizeImage: u32::try_from(px.len()).map_err(|_| failed())?,
+        biXPelsPerMeter: 0,
+        biYPelsPerMeter: 0,
+        biClrUsed: 0,
+        biClrImportant: 0,
+    };
+    unsafe {
+        let size = size_of::<BITMAPINFOHEADER>() + px.len();
+        let mem = GlobalAlloc(GMEM_MOVEABLE, size);
+        if mem.is_null() {
+            return Err(failed());
+        }
+        let dst = GlobalLock(mem).cast::<u8>();
+        if dst.is_null() {
+            GlobalFree(mem);
+            return Err(failed());
+        }
+        std::ptr::copy_nonoverlapping(
+            (&raw const header).cast::<u8>(),
+            dst,
+            size_of::<BITMAPINFOHEADER>(),
+        );
+        let pixels = dst.add(size_of::<BITMAPINFOHEADER>());
+        // A positive height means the last row comes first.
+        for (y, line) in px.chunks_exact(row).rev().enumerate() {
+            std::ptr::copy_nonoverlapping(line.as_ptr(), pixels.add(y * row), row);
+        }
+        GlobalUnlock(mem);
+        if OpenClipboard(owner) == 0 {
+            GlobalFree(mem);
+            return Err("The clipboard is busy. Try again.".into());
+        }
+        EmptyClipboard();
+        let placed = !SetClipboardData(CF_DIB, mem).is_null();
+        CloseClipboard();
+        if !placed {
+            GlobalFree(mem);
+            return Err(failed());
+        }
+    }
+    Ok(())
 }

@@ -395,6 +395,7 @@ pub enum Command {
     Sample(u64, crate::scopes::Request),
     Letterbox(u64),
     Shot(PathBuf, bool),
+    CopyFrame,
     Quit,
     Wake,
     Render(Feedback),
@@ -408,6 +409,8 @@ pub enum Notice {
     State(State),
     Restart(State),
     Shot(PathBuf),
+    /// The current frame as BGR0 rows, for the clipboard.
+    Frame(Result<(usize, usize, Vec<u8>), String>),
     PictureRejected(&'static str),
     LiveDecode(u64, crate::playback_stats::Sample),
     DecodeMode(u64, bool, bool),
@@ -950,6 +953,10 @@ fn drive(
                         }
                         s
                     }
+                }
+                Command::CopyFrame => {
+                    ui(Notice::Frame(p.frame_bgr0("video")));
+                    Ok(())
                 }
                 Command::Render(Feedback::Grabbed(p)) => {
                     ui(Notice::Shot(p));

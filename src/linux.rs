@@ -1,51 +1,35 @@
 //! Desktop player for GTK platforms. Input, GL ownership and all application
 //! state stay on this thread. Media discovery and image decoding are isolated.
-#[cfg(target_os = "linux")]
 mod autosub;
-#[cfg(target_os = "linux")]
+#[cfg_attr(target_os = "macos", path = "linux/awake_mac.rs")]
 mod awake;
 mod bench;
-#[cfg(target_os = "linux")]
+mod clip;
 mod decode;
-#[cfg(target_os = "linux")]
 mod dialogue;
 mod ffi;
-#[cfg(target_os = "linux")]
 mod hdr;
-#[cfg(target_os = "linux")]
 mod hwdec;
-#[cfg(target_os = "linux")]
 mod intro;
-#[cfg(target_os = "linux")]
 mod lab;
-#[cfg(target_os = "linux")]
 mod look;
-#[cfg(target_os = "linux")]
 mod mini;
 mod model;
 #[cfg(target_os = "linux")]
 mod mpris;
-#[cfg(target_os = "linux")]
 mod notes;
 mod picture;
-#[cfg(target_os = "linux")]
 mod playback;
-#[cfg(target_os = "linux")]
 mod preview;
 mod render;
-#[cfg(target_os = "linux")]
 mod reveal;
-#[cfg(target_os = "linux")]
 mod scenes;
-#[cfg(target_os = "linux")]
 mod scopes;
 mod tone;
 mod tools;
 mod turn;
 mod ui;
-#[cfg(target_os = "linux")]
 mod updates;
-#[cfg(target_os = "linux")]
 mod zoom;
 
 use crate::{
@@ -99,7 +83,6 @@ struct Desktop {
     marks: Vec<u64>,
     intro: Option<f64>,
     /// The skip button opens the next file: end credits are playing.
-    #[cfg(target_os = "linux")]
     next_up: bool,
     render_error: bool,
     repeat: bool,
@@ -128,58 +111,35 @@ struct Desktop {
     caption_color: Color,
     toast_until: Option<Instant>,
     captions_hidden: bool,
-    #[cfg(target_os = "linux")]
     preview: preview::Preview,
     last_motion: Instant,
     last_clock: Instant,
     tools: tools::Tools,
-    #[cfg(target_os = "linux")]
     hwdec: bool,
-    #[cfg(target_os = "linux")]
     dialogue: bool,
-    #[cfg(target_os = "linux")]
     whisper: crate::autosub::Tools,
-    #[cfg(target_os = "linux")]
     autosub: autosub::Autosub,
-    #[cfg(target_os = "linux")]
     notes: notes::Notes,
-    #[cfg(target_os = "linux")]
     ab: playback::Loop,
     /// Speed to restore when the hold-for-2x key is released.
-    #[cfg(target_os = "linux")]
     hold: Option<f64>,
     /// Keeps the screen on while a video plays.
-    #[cfg(target_os = "linux")]
     awake: awake::Awake,
     /// Counts opened files, so desktop media widgets see a track change.
-    #[cfg(target_os = "linux")]
     opened: u64,
-    #[cfg(target_os = "linux")]
     scenes: scenes::Scenes,
-    #[cfg(target_os = "linux")]
     introscan: intro::IntroState,
-    #[cfg(target_os = "linux")]
     scopes: scopes::ScopeState,
-    #[cfg(target_os = "linux")]
     lab: Option<lab::Lab>,
-    #[cfg(target_os = "linux")]
     look: look::LookState,
-    #[cfg(target_os = "linux")]
     hdr: hdr::HdrState,
-    #[cfg(target_os = "linux")]
     decode: decode::DecodeView,
-    #[cfg(target_os = "linux")]
     mini: mini::Mini,
-    #[cfg(target_os = "linux")]
     compact_audio: bool,
-    #[cfg(target_os = "linux")]
     updates: updates::Updates,
-    #[cfg(target_os = "linux")]
     time_view: crate::time_view::Timeline,
-    #[cfg(target_os = "linux")]
     zoom_outside: bool,
     /// After Swap: (old A, offset, wipe, B position) to reopen as B.
-    #[cfg(target_os = "linux")]
     lab_pending: Option<(PathBuf, f64, bool, f64)>,
 }
 fn api() -> Result<std::sync::Arc<Api>, String> {
@@ -292,7 +252,6 @@ pub fn run() -> Result<(), String> {
         mark_file: None,
         marks: vec![],
         intro: None,
-        #[cfg(target_os = "linux")]
         next_up: false,
         render_error: false,
         boost_warned: false,
@@ -314,69 +273,41 @@ pub fn run() -> Result<(), String> {
         caption_color: model::caption_color(private),
         toast_until: None,
         captions_hidden: false,
-        #[cfg(target_os = "linux")]
         preview: Default::default(),
         last_motion: start,
         last_clock: start,
         tools: Default::default(),
-        #[cfg(target_os = "linux")]
         hwdec: model::hardware_decoding(private),
-        #[cfg(target_os = "linux")]
         dialogue: model::dialogue_boost(private),
-        #[cfg(target_os = "linux")]
         whisper: model::whisper_tools(private),
-        #[cfg(target_os = "linux")]
         autosub: Default::default(),
-        #[cfg(target_os = "linux")]
         notes: Default::default(),
-        #[cfg(target_os = "linux")]
         ab: Default::default(),
-        #[cfg(target_os = "linux")]
         hold: None,
-        #[cfg(target_os = "linux")]
         awake: awake::Awake::default(),
-        #[cfg(target_os = "linux")]
         opened: 0,
-        #[cfg(target_os = "linux")]
         scenes: Default::default(),
-        #[cfg(target_os = "linux")]
         introscan: Default::default(),
-        #[cfg(target_os = "linux")]
         scopes: Default::default(),
-        #[cfg(target_os = "linux")]
         lab: None,
-        #[cfg(target_os = "linux")]
         look: look::LookState::default(),
-        #[cfg(target_os = "linux")]
         hdr: Default::default(),
-        #[cfg(target_os = "linux")]
         decode: Default::default(),
-        #[cfg(target_os = "linux")]
         mini: Default::default(),
-        #[cfg(target_os = "linux")]
         compact_audio: model::compact_audio(private),
-        #[cfg(target_os = "linux")]
         updates: Default::default(),
-        #[cfg(target_os = "linux")]
         time_view: Default::default(),
-        #[cfg(target_os = "linux")]
         zoom_outside: false,
-        #[cfg(target_os = "linux")]
         lab_pending: None,
     };
     #[cfg(target_os = "linux")]
     mpris::start();
-    #[cfg(target_os = "linux")]
     app.hwdec_apply()?;
-    #[cfg(target_os = "linux")]
     app.dialogue_apply()?;
-    #[cfg(target_os = "linux")]
     app.compact_init();
-    #[cfg(target_os = "linux")]
     app.scenes_init();
     app.sleep_choices();
     app.offsets_ui();
-    #[cfg(target_os = "linux")]
     app.loop_ui();
     app.crop_ui();
     app.ui.label(
@@ -401,7 +332,6 @@ pub fn run() -> Result<(), String> {
     app.player.set("sub-color", &app.caption_color.option())?;
     app.sub_ui();
     app.empty();
-    #[cfg(target_os = "linux")]
     if let Some(kept) = model::take_notes_recovery(private) {
         let note = format!(
             "Review notes you didn't export last time are in {}",
@@ -453,13 +383,9 @@ pub fn run() -> Result<(), String> {
             }
         }
         app.cue_poll();
-        #[cfg(target_os = "linux")]
         app.intro_poll();
-        #[cfg(target_os = "linux")]
         app.autosub_poll();
-        #[cfg(target_os = "linux")]
         app.scopes_poll();
-        #[cfg(target_os = "linux")]
         if let Err(e) = app.lab_tick() {
             app.toast(&e);
         }
@@ -474,14 +400,12 @@ pub fn run() -> Result<(), String> {
                 None => {
                     DUE.store(false, Ordering::Release);
                     app.surface.refresh();
-                    #[cfg(target_os = "linux")]
                     app.lab_refresh();
                 }
             }
         }
         if DUE.swap(false, Ordering::AcqRel) {
             app.surface.refresh();
-            #[cfg(target_os = "linux")]
             app.lab_refresh();
         }
         if let Some(secs) = bench
@@ -588,7 +512,6 @@ impl Desktop {
     /// Ctrl+wheel zoom around the pointer, as on Windows. Frame Lab and
     /// audio-only files keep the fitted picture.
     fn picture_zoom(&mut self, steps: f64, x: f64, y: f64, w: f64, h: f64) {
-        #[cfg(target_os = "linux")]
         if self.lab.is_some() {
             return;
         }
@@ -722,16 +645,13 @@ impl Desktop {
     }
     fn open(&mut self, source: Source, index: Option<usize>, pause: bool) -> Result<(), String> {
         self.ui.dismiss();
-        #[cfg(target_os = "linux")]
         self.resume_save();
-        #[cfg(target_os = "linux")]
         self.lab_close();
         // Clear the last file's message first: the sleep timer may say
         // it was cancelled.
         self.ui.show("toast", false);
         self.toast_until = None;
         self.sleep_file_changed();
-        #[cfg(target_os = "linux")]
         self.decode_file_changed();
         self.crop_forget();
         // The next file may be SDR; its first frames must not pass
@@ -740,9 +660,7 @@ impl Desktop {
         // Nor through its turn or look; both are added back for the next
         // file once it has loaded.
         turn::clear(&self.player);
-        #[cfg(target_os = "linux")]
         self.look_clear();
-        #[cfg(target_os = "linux")]
         {
             self.next_up = false;
             self.opened += 1;
@@ -765,9 +683,7 @@ impl Desktop {
         self.marks.clear();
         self.ended = false;
         self.intro = None;
-        #[cfg(target_os = "linux")]
         self.intro_forget();
-        #[cfg(target_os = "linux")]
         self.autosub_forget();
         self.paused = true;
         self.empty();
@@ -835,7 +751,6 @@ impl Desktop {
                         self.source = None;
                         self.empty();
                         // The start screen needs the full window back.
-                        #[cfg(target_os = "linux")]
                         self.mini_sync();
                         self.toast(&message);
                     }
@@ -883,7 +798,6 @@ impl Desktop {
                         self.toast(&e);
                     }
                     self.ui.show("splash", false);
-                    #[cfg(target_os = "linux")]
                     {
                         self.loop_forget();
                         self.resume_arm();
@@ -949,7 +863,6 @@ impl Desktop {
             &subtitles,
             Some(t.subs.iter().position(|n| n.selected).map_or(0, |i| i + 1)),
         );
-        #[cfg(target_os = "linux")]
         self.second_ui();
         let mut chapters = t
             .chapters
@@ -970,7 +883,6 @@ impl Desktop {
         self.crop_ui();
         // A loaded or newly selected subtitle file.
         self.cue_sync();
-        #[cfg(target_os = "linux")]
         self.mini_sync();
     }
     fn update_marks(&self) {
@@ -1006,10 +918,7 @@ impl Desktop {
             self.ui
                 .enable(id, !self.marks.is_empty() && self.can_seek());
         }
-        #[cfg(target_os = "linux")]
         let (lo, hi) = self.time_view.limits(self.duration);
-        #[cfg(not(target_os = "linux"))]
-        let (lo, hi) = (0., f64::INFINITY);
         // Bookmarks first: the bar draws at most 100 ticks, and a file with
         // 100+ chapters must not hide them.
         self.ui.marks(
@@ -1164,10 +1073,9 @@ impl Desktop {
         self.ui.enable("captions", self.loaded);
         self.ui.enable("audio", !self.tracks.audio.is_empty());
         self.ui.enable("subs", !self.tracks.subs.is_empty());
-        for id in ["turn", "aspect", "reset", "screenshot"] {
+        for id in ["turn", "aspect", "reset", "screenshot", "copy_frame"] {
             self.ui.enable(id, self.loaded && self.tracks.video);
         }
-        #[cfg(target_os = "linux")]
         self.ui
             .enable("reveal", self.loaded && self.local().is_some());
         self.ui.enable("speed", self.loaded && !self.live);
@@ -1175,7 +1083,6 @@ impl Desktop {
     fn tick(&mut self) {
         self.sleep_tick();
         self.tone.sync(&self.player, !self.surface.gl());
-        #[cfg(target_os = "linux")]
         {
             self.resume_tick();
             self.preview_poll();
@@ -1191,6 +1098,7 @@ impl Desktop {
                     && !self.tracks.cover
                     && !self.tracks.still,
             );
+            #[cfg(target_os = "linux")]
             self.mpris_sync();
         }
         if self.toast_until.is_some_and(|t| t < Instant::now()) {
@@ -1222,7 +1130,6 @@ impl Desktop {
         if self.live != newlive || self.duration != duration {
             self.live = newlive;
             self.duration = duration;
-            #[cfg(target_os = "linux")]
             {
                 self.time_view = Default::default();
             }
@@ -1245,16 +1152,11 @@ impl Desktop {
         self.position_label();
         // Right after the duration is known, so the file doesn't play a
         // moment from the start before jumping to the saved time.
-        #[cfg(target_os = "linux")]
         self.resume_restore();
         if self.can_seek() {
-            #[cfg(target_os = "linux")]
             let (lo, hi) = self.time_view.limits(self.duration);
-            #[cfg(not(target_os = "linux"))]
-            let (lo, hi) = (0., self.duration);
             self.ui.value("seek", self.position.clamp(lo, hi.max(lo)));
         }
-        #[cfg(target_os = "linux")]
         self.zoom_tick();
         if !was_ready && self.can_seek() {
             self.availability();
@@ -1304,9 +1206,7 @@ impl Desktop {
         } else {
             None
         };
-        #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
         let mut skip_label = "Skip intro".to_string();
-        #[cfg(target_os = "linux")]
         if self.can_seek() {
             self.scenes_load();
             if self.intro.is_none() {
@@ -1331,12 +1231,8 @@ impl Desktop {
                 self.next_up = to.is_none();
             }
         }
-        #[cfg(target_os = "linux")]
         self.intro_ui();
-        #[cfg(target_os = "linux")]
         let shown = self.intro.is_some() || self.next_up;
-        #[cfg(not(target_os = "linux"))]
-        let shown = self.intro.is_some();
         if shown {
             self.ui.button_label("skip", &skip_label);
         }
@@ -1503,25 +1399,12 @@ impl Desktop {
             op
         };
         match op {
-            #[cfg(target_os = "linux")]
             "compare" => self.lab_open(path.clone())?,
-            #[cfg(target_os = "linux")]
             "scene_import" => self.scenes_import(path)?,
-            #[cfg(target_os = "linux")]
             "whisper_cli" | "whisper_model" => self.autosub_chose(op, path)?,
-            #[cfg(target_os = "linux")]
             "export_notes" => self.notes_export(path)?,
-            #[cfg(target_os = "linux")]
             "add_audio" => self.audio_add(path)?,
-            #[cfg(target_os = "linux")]
             "scene_export" => self.scenes_export(path)?,
-            // Hidden in the Mac preview; never let one fall through to
-            // `scan`, which would replace the queue.
-            #[cfg(not(target_os = "linux"))]
-            "compare" | "scene_import" | "scene_export" | "whisper_cli" | "whisper_model"
-            | "export_notes" | "add_audio" => {
-                return Err("This tool isn't in the Mac preview yet.".into());
-            }
             "add_sub" => {
                 if !media::is_local_caption(path) {
                     return Err("Choose a local subtitle file.".into());
@@ -1570,7 +1453,6 @@ impl Desktop {
         }
         match action {
             Action::Close | Action::Click("quit") => {
-                #[cfg(target_os = "linux")]
                 {
                     self.resume_save();
                     self.notes_recover();
@@ -1582,9 +1464,7 @@ impl Desktop {
             Action::Picture(steps, x, y, w, h) => self.picture_zoom(steps, x, y, w, h),
             Action::PanStart => self.pan_from = self.pan,
             Action::Pan(dx, dy, w, h) => self.picture_pan(dx, dy, w, h),
-            #[cfg(target_os = "linux")]
             Action::Hover(at) => self.preview_hover(at),
-            #[cfg(target_os = "linux")]
             Action::Zoom(fraction, ticks, pan) => self.zoom_wheel(fraction, ticks, pan),
             Action::Vol(v) => self.volume(self.volume + f64::from(v))?,
             Action::Files(op, paths) => self.files(op, paths)?,
@@ -1599,9 +1479,7 @@ impl Desktop {
                     self.subpos = v.round().clamp(10., 100.);
                     self.apply_subs()?;
                 }
-                #[cfg(target_os = "linux")]
                 "lab_divider" => self.lab_divider(v),
-                #[cfg(target_os = "linux")]
                 "bright" => self.look_brightness(v),
                 _ => (),
             },
@@ -1616,7 +1494,6 @@ impl Desktop {
                         self.open_index(q, false)?
                     }
                 }
-                #[cfg(target_os = "linux")]
                 "scene_warnings" => self.scenes_mode(i),
                 "chapters" => {
                     if let Some((t, _)) = self.tracks.chapters.get(i) {
@@ -1634,7 +1511,6 @@ impl Desktop {
                 }
                 "speed" => {
                     // A speed chosen while D is held stays after release.
-                    #[cfg(target_os = "linux")]
                     {
                         self.hold = None;
                     }
@@ -1647,7 +1523,6 @@ impl Desktop {
                         self.player.set("aid", &track.id.to_string())?;
                     }
                 }
-                #[cfg(target_os = "linux")]
                 "subs2" => self.second_select(i)?,
                 "subs" => {
                     if i == 0 {
@@ -1661,15 +1536,23 @@ impl Desktop {
                 _ => (),
             },
             Action::Click(op) => match op {
-                #[cfg(target_os = "linux")]
                 "raise" => self.ui.present(),
                 "escape" if self.fullscreen => self.fullscreen(),
                 "full" => self.fullscreen(),
                 "start_open" => self.ui.file_dialog("open"),
-                // Ctrl+S reaches here even while the button is disabled.
-                "screenshot" if !(self.loaded && self.tracks.video) => {}
+                // Ctrl+S and Ctrl+C reach here even while the button is disabled.
+                "screenshot" | "copy_frame" if !(self.loaded && self.tracks.video) => {}
+                "copy_frame" => {
+                    let copied = self
+                        .player
+                        .frame_bgr0("subtitles")
+                        .and_then(|(w, h, px)| clip::copy_frame(w, h, &px));
+                    match copied {
+                        Ok(()) => self.toast("Frame copied."),
+                        Err(e) => self.toast(&e),
+                    }
+                }
                 // L reaches here even while the button is disabled.
-                #[cfg(target_os = "linux")]
                 "compare" if !self.lab_ready() => {
                     self.toast("Open a video first, then compare it with another.");
                 }
@@ -1730,13 +1613,11 @@ impl Desktop {
                     }
                 }
                 "more" => {
-                    #[cfg(target_os = "linux")]
                     self.hwdec_label();
                     self.ui.pop(op);
                 }
                 "queue" | "help" => self.ui.pop(op),
                 "marks" if self.can_seek() => {
-                    #[cfg(target_os = "linux")]
                     self.notes_ui();
                     self.ui.pop(op);
                 }
@@ -1745,16 +1626,12 @@ impl Desktop {
                     let left = op == "shift_left";
                     // Shift+arrow moves the Frame Lab wipe, otherwise seeks
                     // 30 s, as on Windows. Page Up/Down change file.
-                    #[cfg(target_os = "linux")]
                     let moved = self.lab_step_divider(if left { -0.02 } else { 0.02 });
-                    #[cfg(not(target_os = "linux"))]
-                    let moved = false;
                     if !moved {
                         self.seek(self.position + if left { -30. } else { 30. })?;
                     }
                 }
                 "speed_down" | "speed_up" if self.loaded && !self.live => {
-                    #[cfg(target_os = "linux")]
                     {
                         self.hold = None;
                     }
@@ -1790,10 +1667,7 @@ impl Desktop {
                 // A click on the picture; Frame Lab, stills and audio-only
                 // files keep their own click behaviour.
                 "picture_click" => {
-                    #[cfg(target_os = "linux")]
                     let lab = self.lab.is_some();
-                    #[cfg(not(target_os = "linux"))]
-                    let lab = false;
                     if self.loaded && self.tracks.video && !lab && (self.duration > 0. || self.live)
                     {
                         self.handle(Action::Click("play"))?;
@@ -1882,7 +1756,6 @@ impl Desktop {
                         self.seek(self.duration * f64::from(n) / 10.)?;
                     }
                 }
-                #[cfg(target_os = "linux")]
                 "reveal" => {
                     if let Some(file) = self.local().map(Path::to_path_buf) {
                         self.ui.dismiss();
@@ -1902,7 +1775,6 @@ impl Desktop {
                 }
                 "frame_back" if self.can_seek() => self.player.command(&["frame-back-step"])?,
                 "frame_forward" if self.can_seek() => self.player.command(&["frame-step"])?,
-                #[cfg(target_os = "linux")]
                 "skip" if self.next_up => {
                     self.next_up = false;
                     self.ui.show("skip", false);
@@ -1938,48 +1810,30 @@ impl Desktop {
                     self.apply_subs()?;
                     self.color_subs(Color::White)?;
                 }
-                #[cfg(target_os = "linux")]
                 "hwdec" => self.hwdec_toggle()?,
-                #[cfg(target_os = "linux")]
                 "dialogue" => self.dialogue_toggle()?,
-                #[cfg(target_os = "linux")]
                 "zoom_reset" => self.zoom_reset(),
-                #[cfg(target_os = "linux")]
                 "hdr_measure" => self.hdr_click(),
-                #[cfg(target_os = "linux")]
                 "decode" => self.decode_toggle(),
-                #[cfg(target_os = "linux")]
                 "compact" => self.compact_toggle(),
-                #[cfg(target_os = "linux")]
                 "update" => self.update_click(),
-                #[cfg(target_os = "linux")]
                 "look_cinema" => self.look_cinema(),
-                #[cfg(target_os = "linux")]
                 "look_reset" => self.look_reset(),
-                #[cfg(target_os = "linux")]
                 "autosub" => self.autosub_click()?,
-                #[cfg(target_os = "linux")]
                 "add_note" => self.note_add()?,
-                #[cfg(target_os = "linux")]
                 "loop_a" if self.loaded => self.loop_start()?,
-                #[cfg(target_os = "linux")]
                 "loop_b" if self.loaded => self.loop_end()?,
-                #[cfg(target_os = "linux")]
                 "loop_clear" => {
                     self.loop_forget();
                     self.toast("Loop cleared.");
                 }
-                #[cfg(target_os = "linux")]
                 "jump_note" => self.note_go()?,
-                #[cfg(target_os = "linux")]
                 "del_note" => self.note_remove(),
-                #[cfg(target_os = "linux")]
                 "lab_note" if self.loaded => {
                     self.notes_ui();
                     self.ui.pop_note();
                 }
                 // Key repeat sends more presses; only the first one counts.
-                #[cfg(target_os = "linux")]
                 "hold_start"
                     if self.hold.is_none() && self.loaded && !self.paused && self.lab.is_none() =>
                 {
@@ -1990,39 +1844,26 @@ impl Desktop {
                         self.toast("2× while D is held");
                     }
                 }
-                #[cfg(target_os = "linux")]
                 "hold_end" => {
                     if let Some(previous) = self.hold.take() {
                         self.player.set("speed", &previous.to_string())?;
                         self.toast(&format!("Speed {}", crate::hold::speed_label(previous)));
                     }
                 }
-                #[cfg(target_os = "linux")]
                 "scene_go" => self.scenes_go()?,
-                #[cfg(target_os = "linux")]
                 "scene_remove" => self.scenes_remove()?,
-                #[cfg(target_os = "linux")]
                 "scene_start" => self.scenes_mark_start(),
-                #[cfg(target_os = "linux")]
                 "scene_end" => self.scenes_mark_end()?,
-                #[cfg(target_os = "linux")]
                 "scopes" => {
                     self.ui.dismiss();
                     self.scopes_toggle();
                 }
-                #[cfg(target_os = "linux")]
                 "lab_mode" => self.lab_toggle_mode()?,
-                #[cfg(target_os = "linux")]
                 "lab_b_back" => self.lab_frame(-1.),
-                #[cfg(target_os = "linux")]
                 "lab_b_fwd" => self.lab_frame(1.),
-                #[cfg(target_os = "linux")]
                 "lab_b_minus" => self.lab_nudge(-0.010),
-                #[cfg(target_os = "linux")]
                 "lab_b_plus" => self.lab_nudge(0.010),
-                #[cfg(target_os = "linux")]
                 "lab_reset" => self.lab_reset(),
-                #[cfg(target_os = "linux")]
                 "zero" if self.lab.is_some() => self.lab_reset(),
                 "zero" => {
                     if self.zoom > 0. {
@@ -2030,19 +1871,12 @@ impl Desktop {
                         self.toast("Zoom 100%");
                     }
                 }
-                #[cfg(target_os = "linux")]
                 "lab_swap" => self.lab_swap()?,
-                #[cfg(target_os = "linux")]
                 "lab_close" => self.lab_close(),
-                #[cfg(target_os = "linux")]
                 "intro_find" => self.intro_find(),
-                #[cfg(target_os = "linux")]
                 "intro_chapter" => self.intro_from_chapter(),
-                #[cfg(target_os = "linux")]
                 "intro_use" => self.intro_use(),
-                #[cfg(target_os = "linux")]
                 "intro_clear" => self.intro_clear(),
-                #[cfg(target_os = "linux")]
                 "intro_cancel" => self.intro_cancel(),
                 "jump_chapter" => {
                     if let Some((t, _)) = self

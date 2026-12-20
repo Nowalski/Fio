@@ -97,6 +97,9 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
             .to_string()
     };
     unsafe {
+        #[cfg(target_os = "macos")]
+        let lib = Library::new("/usr/lib/libcurl.4.dylib").map_err(unavailable)?;
+        #[cfg(not(target_os = "macos"))]
         let lib = Library::new("libcurl.so.4").map_err(unavailable)?;
         let init = *lib
             .get::<unsafe extern "C" fn() -> Easy>(b"curl_easy_init")

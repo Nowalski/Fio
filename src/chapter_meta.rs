@@ -56,7 +56,7 @@ pub(crate) fn opening(
 /// most 20 minutes long. The end is the next chapter's start, so a scene
 /// after the credits stays reachable; without one, the credits run to the
 /// end of the file.
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, unix))]
 pub(crate) fn closing(
     chapters: &[(f64, String)],
     duration: f64,
@@ -90,7 +90,7 @@ pub(crate) fn closing(
 }
 
 /// Prefill a user-selected range, not an automatic intro classification.
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, unix))]
 pub(crate) fn current_range(
     rows: &[(f64, String)],
     at: f64,
@@ -170,7 +170,7 @@ mod tests {
         assert!(opening(&unordered, 22., reliable).is_none());
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, unix))]
     #[test]
     fn generic_chapter_can_prefill_but_does_not_classify_an_intro() {
         let rows = [
@@ -202,7 +202,7 @@ mod tests {
         assert!(opening(&[(19., "End Credits".into())], 22., reliable).is_none());
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, unix))]
     #[test]
     fn closing_credits_run_to_the_next_chapter_or_the_end() {
         let rows = [

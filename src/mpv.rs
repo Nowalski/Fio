@@ -340,18 +340,18 @@ impl Player {
     }
     /// Independent, audio-free, headless decoder for explicit timeline
     /// previews. Never shares a playback context, output device, or config.
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, unix))]
     pub fn new_preview(api: Arc<Api>) -> Result<Self, String> {
         Self::new_headless(
             api,
             "lavfi=[scale=256:144:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1]",
         )
     }
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, unix))]
     pub fn new_pq_probe(api: Arc<Api>) -> Result<Self, String> {
         Self::new_headless(api, crate::source_pq::FILTER)
     }
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, unix))]
     fn new_headless(api: Arc<Api>, filter: &str) -> Result<Self, String> {
         let raw = unsafe { (api.mpv_create)() };
         if raw.is_null() {
@@ -386,7 +386,7 @@ impl Player {
         this.api.check(unsafe { (this.api.mpv_initialize)(raw) })?;
         Ok(this)
     }
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, unix))]
     pub fn open_preview(&self, path: &Path, at: f64) -> Result<i64, String> {
         if !crate::media::path_in_scope(path) || !at.is_finite() || at < 0. {
             return Err("Invalid preview request.".into());
@@ -402,7 +402,7 @@ impl Player {
     }
     /// Own just the useful BGR0 picture pixels. VO margins still determine
     /// cursor geometry, but are not retained with the scope sample.
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, unix))]
     pub fn scope_picture(&self, bounds: crate::scopes::Bounds, out: &mut Vec<u8>) -> Option<()> {
         let (w, h) = (bounds.width, bounds.height);
         if w < 2 || h < 2 || w.checked_mul(h)? > crate::scopes::MAX_VIEW_PIXELS {
@@ -426,7 +426,7 @@ impl Player {
         let data = node.item("data")?.preview_bytes(stride.checked_mul(h)?)?;
         bounds.picture_rows_into(data, stride, out)
     }
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, unix))]
     pub fn preview_picture(&self) -> Result<(i32, i32, Vec<u8>), String> {
         let mut result: Node = unsafe { std::mem::zeroed() };
         self.command_inner(&["screenshot-raw", "video", "bgr0"], Some(&mut result))?;
@@ -458,6 +458,41 @@ impl Player {
             out.extend_from_slice(&row[..w * 4]);
         }
         Ok((w as i32, h as i32, out))
+    }
+    /// The picture shown now as tightly packed BGR0 rows, for the
+    /// clipboard. `what` is mpv's screenshot mode ("video" or "subtitles").
+    #[cfg(any(windows, unix))]
+    pub fn frame_bgr0(&self, what: &str) -> Result<(usize, usize, Vec<u8>), String> {
+        let unreadable = || "Couldn't read the current frame.".to_string();
+        let mut result: Node = unsafe { std::mem::zeroed() };
+        self.command_inner(&["screenshot-raw", what, "bgr0"], Some(&mut result))
+            .map_err(|_| unreadable())?;
+        let result = OwnedNode(&self.api, result);
+        let node = &result.1;
+        let field = |key| usize::try_from(node.item(key)?.integer()?).ok();
+        let (w, h, stride) = (
+            field("w").ok_or_else(unreadable)?,
+            field("h").ok_or_else(unreadable)?,
+            field("stride").ok_or_else(unreadable)?,
+        );
+        if node.item("format").and_then(Node::as_str) != Some("bgr0")
+            || w == 0
+            || h == 0
+            || w.checked_mul(h)
+                .is_none_or(|n| n > crate::letterbox::MAX_PIXELS)
+            || !(w * 4..=w * 4 + 4096).contains(&stride)
+        {
+            return Err(unreadable());
+        }
+        let data = node
+            .item("data")
+            .and_then(|d| d.preview_bytes(stride.checked_mul(h)?))
+            .ok_or_else(unreadable)?;
+        let mut out = Vec::with_capacity(w * h * 4);
+        for row in data.chunks_exact(stride) {
+            out.extend_from_slice(&row[..w * 4]);
+        }
+        Ok((w, h, out))
     }
     /// Measure black bars in the decoded picture currently shown. Rotated
     /// pictures are refused (see `letterbox::source_crop`).
@@ -512,7 +547,7 @@ impl Player {
         let profile = crate::letterbox::Profile::measure(data, w, h, stride).ok_or(unreadable)?;
         Ok(crate::letterbox::Measured { profile, geometry })
     }
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, unix))]
     pub fn with_pq_picture<T>(
         &self,
         w: usize,

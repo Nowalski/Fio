@@ -1,4 +1,4 @@
-//! Linux: a FIFO inside a freshly created owner-only (0700) directory. Only
+//! Linux and macOS: a FIFO inside a freshly created owner-only (0700) directory. Only
 //! this process knows the random name; nothing is written to disk, and the
 //! directory is removed when the pipe is dropped.
 use super::{
@@ -19,7 +19,19 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+// The flag values differ between kernels (and Linux architectures).
+#[cfg(target_os = "macos")]
+const O_NONBLOCK: i32 = 0x4;
+#[cfg(target_os = "macos")]
+const O_NOFOLLOW: i32 = 0x100;
+#[cfg(target_os = "linux")]
 const O_NONBLOCK: i32 = 0o4000;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
 const O_NOFOLLOW: i32 = 0o400000;
 
 unsafe extern "C" {

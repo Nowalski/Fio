@@ -311,6 +311,7 @@ fn media_action(id: usize) -> bool {
             id,
             PLAY | GO_START
                 | SCREENSHOT
+                | COPY_FRAME
                 | COMPARE
                 | STOP_COMPARE
                 | ADD_AUDIO

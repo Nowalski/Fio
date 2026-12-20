@@ -9,6 +9,9 @@
 - Windows: Open export folder says so when it can't, and the whisper settings file is replaced safely.
 - Linux: bookmarks, scene markers and resume points survive a network share being mounted again or USB drives changing order (the key no longer includes the device number; existing ones carry over). Saving the resume point no longer checks the file on disk every 30 seconds.
 - Windows and Linux: a temporary file left by a crash no longer blocks saving scene markers or Linux preferences.
+- Windows and Linux: **Ctrl+C** (or **Copy video frame** in the menu) copies the picture on screen to the clipboard, ready to paste into a chat, document or image editor.
+- Linux shortcuts now match Windows: **B** compares files in Frame Lab (bookmarks are **Ctrl+B**, as on Windows), **I** shows the live decode readout, and **Alt+M**, **Shift+F10**, the Menu key or **Ctrl+,** open the menu. Windows: **Ctrl+Q** closes Fio, as on Linux.
+- macOS preview: now has every Linux tool: Frame Lab compare and notes, scene markers, intro scan, A-B loop, viewing look and brightness, scopes, timeline zoom, HDR inspector, live decode badge, compact audio window, dialogue boost, second subtitle, separate audio, whisper subtitles, hardware decoding and the update check. The display stays awake while a video plays (via macOS `caffeinate`), and Show file in folder selects the file in Finder. Still untested on a real Mac.
 
 - Windows and Linux: **Shift+Page Up / Page Down** go to the previous or next chapter, and **1** to **9** jump to 10% to 90% of the file.
 - Linux: fixed the queue's **Move up**, **Move down** and **Shuffle** buttons, which did nothing when clicked.
