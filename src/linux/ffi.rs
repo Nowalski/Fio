@@ -54,6 +54,8 @@ unsafe extern "C" {
     pub fn gtk_builder_get_object(b: Ptr, name: Str) -> Ptr;
     pub fn gtk_builder_get_objects(b: Ptr) -> *mut List;
     pub fn gtk_widget_get_accessible(w: Ptr) -> Ptr;
+    pub fn gtk_scrolled_window_get_vadjustment(w: Ptr) -> Ptr;
+    pub fn gtk_container_set_focus_vadjustment(w: Ptr, adjustment: Ptr);
     pub fn gtk_widget_get_tooltip_text(w: Ptr) -> *mut c_char;
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn gtk_widget_trigger_tooltip_query(w: Ptr);

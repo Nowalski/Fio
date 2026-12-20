@@ -84,6 +84,9 @@ struct Desktop {
     queue_view: Vec<usize>,
     source: Option<Source>,
     pending: Option<mpsc::Receiver<Scan>>,
+    pending_append: bool,
+    /// A message held until the first file has loaded.
+    startup_note: Option<String>,
     target: Option<i64>,
     playback: Option<i64>,
     loaded: bool,
@@ -276,6 +279,8 @@ pub fn run() -> Result<(), String> {
         queue_view: vec![],
         source: None,
         pending: None,
+        pending_append: false,
+        startup_note: None,
         target: None,
         playback: None,
         loaded: false,
@@ -396,6 +401,19 @@ pub fn run() -> Result<(), String> {
     app.player.set("sub-color", &app.caption_color.option())?;
     app.sub_ui();
     app.empty();
+    #[cfg(target_os = "linux")]
+    if let Some(kept) = model::take_notes_recovery(private) {
+        let note = format!(
+            "Review notes you didn't export last time are in {}",
+            kept.display()
+        );
+        // Opening a file clears messages; say it once that file plays.
+        if paths.is_empty() {
+            app.toast(&note);
+        } else {
+            app.startup_note = Some(note);
+        }
+    }
     if !paths.is_empty() {
         app.scan(paths, false);
     }
@@ -658,6 +676,7 @@ impl Desktop {
         }
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
+        self.pending_append = append;
         std::thread::spawn(move || {
             let (files, skipped) = model::files(paths);
             let _ = tx.send(Scan {
@@ -688,7 +707,10 @@ impl Desktop {
             self.open_index(0, pause)?;
         }
         if scan.skipped > 0 {
-            self.toast(&format!("Skipped {} unavailable entries.", scan.skipped));
+            self.toast(&format!(
+                "Skipped {}.",
+                model::count(scan.skipped, "unavailable entry", "unavailable entries")
+            ));
         }
         Ok(())
     }
@@ -704,6 +726,10 @@ impl Desktop {
         self.resume_save();
         #[cfg(target_os = "linux")]
         self.lab_close();
+        // Clear the last file's message first: the sleep timer may say
+        // it was cancelled.
+        self.ui.show("toast", false);
+        self.toast_until = None;
         self.sleep_file_changed();
         #[cfg(target_os = "linux")]
         self.decode_file_changed();
@@ -725,7 +751,11 @@ impl Desktop {
             self.lab_pending = None;
         }
         self.cues_forget();
-        self.pending = None;
+        // An Add to queue scan still running belongs to the queue, not to
+        // this file; an Open scan is replaced by this pick.
+        if !self.pending_append {
+            self.pending = None;
+        }
         self.target = None;
         self.playback = None;
         self.source = None;
@@ -740,7 +770,6 @@ impl Desktop {
         #[cfg(target_os = "linux")]
         self.autosub_forget();
         self.paused = true;
-        self.ui.show("toast", false);
         self.empty();
         self.subs_forget();
         self.picture_reset();
@@ -785,7 +814,12 @@ impl Desktop {
                 }
                 7 if !e.data.is_null() => {
                     let end = unsafe { &*e.data.cast::<EndFile>() };
-                    if Some(end.entry) == self.target && end.reason == 4 {
+                    // 4 = error; 5 = mpv expanded a playlist Fio didn't
+                    // ask for (a stream URL serving one). Both end the open.
+                    if Some(end.entry) == self.target && matches!(end.reason, 4 | 5) {
+                        if end.reason == 5 {
+                            let _ = self.player.command(&["stop"]);
+                        }
                         // Say which file failed and why, as Windows does.
                         let message = match &self.source {
                             Some(Source::File(p)) => format!(
@@ -800,11 +834,17 @@ impl Desktop {
                         self.target = None;
                         self.source = None;
                         self.empty();
+                        // The start screen needs the full window back.
+                        #[cfg(target_os = "linux")]
+                        self.mini_sync();
                         self.toast(&message);
                     }
                 }
                 8 if self.target.is_some() && self.target == self.playback => {
                     self.loaded = true;
+                    if let Some(note) = self.startup_note.take() {
+                        self.toast(&note);
+                    }
                     refresh = true;
                     self.ended = false;
                     self.mark_file = match &self.source {
@@ -1005,12 +1045,12 @@ impl Desktop {
         };
         self.ui.choices("items", &list, active);
         let count = if self.queue_view.len() == self.queue.len() {
-            format!("{} local items", self.queue.len())
+            model::count(self.queue.len(), "local item", "local items")
         } else {
             format!(
-                "{} of {} local items",
+                "{} of {}",
                 self.queue_view.len(),
-                self.queue.len()
+                model::count(self.queue.len(), "local item", "local items")
             )
         };
         self.ui.label("queue_count", &count);
@@ -1531,7 +1571,10 @@ impl Desktop {
         match action {
             Action::Close | Action::Click("quit") => {
                 #[cfg(target_os = "linux")]
-                self.resume_save();
+                {
+                    self.resume_save();
+                    self.notes_recover();
+                }
                 self.levels_save();
                 return Ok(true);
             }
@@ -1581,11 +1624,9 @@ impl Desktop {
                         self.ui.dismiss();
                     }
                 }
-                "bookmarks" => {
-                    if let Some(t) = self.marks.get(i) {
-                        self.seek(*t as f64 / 1000.)?;
-                    }
-                }
+                // Picking a bookmark only selects it: Go jumps, Delete
+                // removes it without moving playback first.
+                "bookmarks" => {}
                 "aspect" => {
                     if let Some(v) = ASPECT.get(i) {
                         self.player.set("video-aspect-override", v)?;
@@ -1627,6 +1668,11 @@ impl Desktop {
                 "start_open" => self.ui.file_dialog("open"),
                 // Ctrl+S reaches here even while the button is disabled.
                 "screenshot" if !(self.loaded && self.tracks.video) => {}
+                // L reaches here even while the button is disabled.
+                #[cfg(target_os = "linux")]
+                "compare" if !self.lab_ready() => {
+                    self.toast("Open a video first, then compare it with another.");
+                }
                 "open" | "folder" | "append" | "save" | "screenshot" | "add_sub" | "compare"
                 | "scene_import" | "scene_export" | "export_notes" | "add_audio" => {
                     self.ui.file_dialog(op)
@@ -1770,7 +1816,7 @@ impl Desktop {
                     self.sleep_repeat_changed();
                 }
                 "sleep_badge" => self.sleep_cancel(true),
-                "sleep_menu" => self.ui.pop("more"),
+                "sleep_menu" => self.ui.pop_sleep(),
                 "crop_detect" => self.crop_detect(),
                 "crop_apply" => self.crop_apply()?,
                 "crop_reset" => self.crop_reset()?,
@@ -1796,6 +1842,36 @@ impl Desktop {
                 "back" => self.seek(self.position - 5.)?,
                 "forward" => self.seek(self.position + 5.)?,
                 "home" => self.seek(0.)?,
+                "chapter_prev" | "chapter_next" if self.can_seek() => {
+                    let forward = op == "chapter_next";
+                    if self.tracks.chapters.is_empty() {
+                        self.toast("This file has no chapters.");
+                    } else {
+                        match crate::chapter_meta::step(
+                            &self.tracks.chapters,
+                            self.position,
+                            forward,
+                        ) {
+                            Some((at, name)) => {
+                                let name = name.trim();
+                                let label = if name.is_empty() {
+                                    model::clock(at)
+                                } else {
+                                    name.to_owned()
+                                };
+                                self.seek(at)?;
+                                self.toast(&format!("Chapter: {label}"));
+                            }
+                            None if forward => self.toast("This is the last chapter."),
+                            None => self.seek(0.)?,
+                        }
+                    }
+                }
+                tenth if tenth.starts_with("tenth") && self.can_seek() => {
+                    if let Ok(n) = tenth[5..].parse::<u8>() {
+                        self.seek(self.duration * f64::from(n) / 10.)?;
+                    }
+                }
                 #[cfg(target_os = "linux")]
                 "reveal" => {
                     if let Some(file) = self.local().map(Path::to_path_buf) {
@@ -1820,7 +1896,9 @@ impl Desktop {
                 "skip" if self.next_up => {
                     self.next_up = false;
                     self.ui.show("skip", false);
-                    self.open_index(self.current.map_or(0, |i| i + 1), false)?;
+                    if let Some(next) = self.current.and(self.neighbor(true)) {
+                        self.open_index(next, false)?;
+                    }
                 }
                 "skip" => {
                     if let Some(end) = self.intro {

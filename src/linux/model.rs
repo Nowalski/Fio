@@ -8,6 +8,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// "1 file", "3 files".
+pub fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
 pub fn clock(secs: f64) -> String {
     let s = secs.clamp(0., 359_999_999.) as u64;
     if s > 3599 {
@@ -325,6 +329,21 @@ fn save_state(private: bool, name: &str, data: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(&temp);
     }
     result
+}
+/// Review notes still in memory at quit, as Markdown (Windows writes a
+/// recovery file too).
+#[cfg(target_os = "linux")]
+pub fn save_notes_recovery(private: bool, text: &str) -> io::Result<()> {
+    save_state(private, "notes-recovery.md", text.as_bytes())
+}
+/// Moves last session's recovered notes aside so they are mentioned once,
+/// and returns where they are now.
+#[cfg(target_os = "linux")]
+pub fn take_notes_recovery(private: bool) -> Option<PathBuf> {
+    let dir = state_root(private)?;
+    let kept = dir.join("notes-recovered.md");
+    fs::rename(dir.join("notes-recovery.md"), &kept).ok()?;
+    Some(kept)
 }
 /// An opt-in switch stored as "on" or "off"; off when missing.
 #[cfg(target_os = "linux")]

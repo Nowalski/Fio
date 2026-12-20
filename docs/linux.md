@@ -59,7 +59,7 @@ versions or CPUs is implied.
 - **Ctrl+O** opens files, **Ctrl+U** a direct HTTP(S) stream, **Q** the queue.
   No automatic URL loading from dropped text, playlists or command-line input.
   HLS, DASH and DRM are outside the supported set.
-- **Space** pauses, **Left/Right** seek, **Shift+Left/Right** seek 30 seconds, **Ctrl+Left/Right** jump to the previous or next subtitle line,
+- **Space** pauses, **Left/Right** seek, **Shift+Left/Right** seek 30 seconds, **Ctrl+Left/Right** jump to the previous or next subtitle line, **Shift+Page Up/Down** to the previous or next chapter, **1** to **9** to 10% to 90% of the file,
   **comma/period** step frames, **F** toggles fullscreen, **Esc** exits
   fullscreen, **Up/Down** adjust volume, **M** mutes, and holding **D** plays at 2× until you let go. The volume control
   is per-player, starts at 75% and is remembered between launches (a launch never starts above 100%). It can exceed 100%, which can clip, and changing it unmutes.
@@ -158,7 +158,7 @@ versions or CPUs is implied.
   local video as B. A keeps the audio and timeline; B is muted, follows A and
   shows the exact frame while paused. **W** switches between side by side and
   a wipe with a movable divider; Shift+Left / Shift+Right move the divider.
-  Minus / plus shift B by 10 ms, Shift+minus / Shift+plus by one frame, and
+  Minus / = nudge B by 10 ms, Shift+minus / Shift+= (+) by one frame, and
   0 or **Reset** puts it back. **Swap** exchanges A and B and **Close B** leaves Frame
   Lab. Where A + offset falls outside B's length, B goes dark instead of
   holding a stale frame. **N** (or **Note** in the

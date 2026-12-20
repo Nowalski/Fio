@@ -107,8 +107,36 @@ pub(crate) fn current_range(
         .then_some((from, until))
 }
 
+/// Previous or next chapter from `at`, as Shift+Page Up/Down. Back goes to
+/// the start of the current chapter unless it began under two seconds ago.
+pub(crate) fn step(chapters: &[(f64, String)], at: f64, forward: bool) -> Option<(f64, &str)> {
+    if forward {
+        chapters
+            .iter()
+            .find(|(t, _)| *t > at + 0.5)
+            .map(|(t, name)| (*t, name.as_str()))
+    } else {
+        chapters
+            .iter()
+            .rev()
+            .find(|(t, _)| *t < at - 2.)
+            .map(|(t, name)| (*t, name.as_str()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn steps_between_chapters() {
+        let c = vec![(0., "A".to_string()), (60., "B".into()), (120., "C".into())];
+        assert_eq!(super::step(&c, 30., true), Some((60., "B")));
+        assert_eq!(super::step(&c, 59.8, true), Some((120., "C")));
+        assert_eq!(super::step(&c, 130., true), None);
+        assert_eq!(super::step(&c, 61., false), Some((0., "A")));
+        assert_eq!(super::step(&c, 70., false), Some((60., "B")));
+        assert_eq!(super::step(&c, 1., false), None);
+    }
+
     use super::*;
 
     #[test]

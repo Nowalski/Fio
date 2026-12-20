@@ -575,6 +575,7 @@ impl App {
             VK_DOWN => self.volume_to(self.state.volume - 5.),
             VK_OEM_COMMA => self.action(BACK),
             VK_OEM_PERIOD => self.action(FORWARD),
+            VK_PRIOR | VK_NEXT if shift => self.chapter_step(k == VK_NEXT),
             VK_PRIOR => self.action(PREV),
             VK_NEXT => self.action(NEXT),
             VK_SPACE => self.action(PLAY),
@@ -594,6 +595,7 @@ impl App {
             VK_OEM_PLUS | VK_ADD => self.action(OFFSET_PLUS),
             VK_OEM_2 | VK_F1 => self.action(HELP),
             hold_speed::KEY if !shift => self.hold_start(key_data & (1 << 30) != 0),
+            0x31..=0x39 if !shift => self.seek_tenth((k - 0x30) as u8),
             _ => self.action(match c {
                 'L' => LAB,
                 'F' => FULL,

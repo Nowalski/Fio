@@ -39,6 +39,7 @@ thread_local! {
     static NATIVE:Cell<Ptr>=const{Cell::new(null_mut())};
     /// The next "marks" popup puts the cursor in the note field.
     static NOTE_FOCUS:Cell<bool>=const{Cell::new(false)};
+    static SLEEP_FOCUS:Cell<bool>=const{Cell::new(false)};
     /// The box that holds the picture, for zoom and pan coordinates.
     static FILMS:Cell<Ptr>=const{Cell::new(null_mut())};
     /// Set while the picture is zoomed, so a left drag pans it.
@@ -133,8 +134,15 @@ unsafe fn error(e: *mut Error) -> String {
         text
     }
 }
+/// 1 to 9 jump to 10% to 90%.
+const TENTHS: [&str; 9] = [
+    "tenth1", "tenth2", "tenth3", "tenth4", "tenth5", "tenth6", "tenth7", "tenth8", "tenth9",
+];
 const CLICKS: &[&str] = &[
     "goto_go",
+    "queue_shuffle",
+    "queue_up",
+    "queue_down",
     "reveal",
     "queue_repeat",
     "open",
@@ -248,6 +256,24 @@ const MAC_LATER: &[&str] = &[
     "subs2",
     "autosub",
     "reveal",
+    "help_hold",
+    "help_hold_key",
+    "help_note",
+    "help_note_key",
+    "help_scopes",
+    "help_scopes_key",
+    "help_lab",
+    "help_lab_key",
+    "help_wipe",
+    "help_wipe_key",
+    "help_nudge",
+    "help_nudge_key",
+    "help_tzoom",
+    "help_tzoom_key",
+    "help_tpan",
+    "help_tpan_key",
+    "help_twhole",
+    "help_twhole_key",
 ];
 /// As `MAC_LATER`, but hides the row that holds each control.
 #[cfg(not(target_os = "linux"))]
@@ -293,9 +319,6 @@ const FILES: &[&str] = &[
     "whisper_model",
     "export_notes",
     "add_audio",
-    "queue_shuffle",
-    "queue_up",
-    "queue_down",
 ];
 unsafe extern "C" fn clicked(_: Ptr, d: Ptr) {
     emit(Action::Click(CLICKS[d as usize]));
@@ -638,6 +661,9 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         103 => "goto",
         91 => "speed_down",
         93 => "speed_up",
+        0xff55 if shift => "chapter_prev",
+        0xff56 if shift => "chapter_next",
+        49..=57 if !shift => TENTHS[(lower - 49) as usize],
         0x1008ff16 | 0xff55 => "prev",
         0x1008ff17 | 0xff56 => "next",
         _ => return 0,
@@ -1078,7 +1104,7 @@ impl Ui {
         self.dismiss();
         POP.set(target);
         unsafe {
-            if matches!(id, "more" | "marks") {
+            if matches!(id, "more" | "marks" | "captions" | "help") {
                 // Keep the whole menu reachable in short windows.
                 let room = gtk_widget_get_allocated_height(self.w("window")) - 110;
                 gtk_scrolled_window_set_max_content_height(
@@ -1095,6 +1121,13 @@ impl Ui {
                 gtk_widget_grab_focus(self.w("cue_query"));
             } else if id == "marks" && NOTE_FOCUS.replace(false) {
                 gtk_widget_grab_focus(self.w("note_text"));
+            } else if id == "more" && SLEEP_FOCUS.replace(false) {
+                // Scrolls the menu to the focused row in short windows.
+                gtk_container_set_focus_vadjustment(
+                    self.w("more_box"),
+                    gtk_scrolled_window_get_vadjustment(self.w("more_scroll")),
+                );
+                gtk_widget_grab_focus(self.w("sleep"));
             }
         }
     }
@@ -1102,6 +1135,11 @@ impl Ui {
     pub fn pop_note(&self) {
         NOTE_FOCUS.set(true);
         self.pop("marks");
+    }
+    /// The menu, with the Sleep timer focused (Z).
+    pub fn pop_sleep(&self) {
+        SLEEP_FOCUS.set(true);
+        self.pop("more");
     }
     pub fn dismiss(&self) {
         let p = POP.replace(null_mut());
@@ -1165,6 +1203,17 @@ impl Ui {
         }
     }
     #[cfg(target_os = "linux")]
+    pub fn preview_move(&self, x: i32, time: &str) {
+        let rect = Rect {
+            x,
+            y: 0,
+            width: 1,
+            height: 1,
+        };
+        unsafe { gtk_popover_set_pointing_to(self.w("preview_popup"), &rect) };
+        self.label("preview_time", time);
+    }
+    #[cfg(target_os = "linux")]
     pub fn preview_hide(&self) {
         unsafe {
             gtk_widget_hide(self.w("preview_popup"));
@@ -1222,11 +1271,16 @@ impl Ui {
             gtk_widget_set_tooltip_text(
                 self.w("repeat"),
                 if on {
-                    c"Repeat on · R to turn off"
+                    c"Repeat on  ·  R to turn off"
                 } else {
-                    c"Repeat off · R to turn on"
+                    c"Repeat off  ·  R to turn on"
                 }
                 .as_ptr(),
+            );
+            // Screen readers keep the name taken at startup; say the state.
+            atk_object_set_name(
+                gtk_widget_get_accessible(self.w("repeat")),
+                if on { c"Repeat on" } else { c"Repeat off" }.as_ptr(),
             );
         }
     }

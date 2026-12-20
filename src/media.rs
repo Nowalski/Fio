@@ -248,14 +248,16 @@ pub fn parse_time(text: &str) -> Option<f64> {
     }
     let mut secs = 0.;
     for (i, x) in p.iter().enumerate() {
+        let last = i == p.len() - 1;
         if x.is_empty()
             || (!x
                 .bytes()
-                .all(|b| b.is_ascii_digit() || (b == b'.' && i == p.len() - 1)))
+                .all(|b| b.is_ascii_digit() || (matches!(b, b'.' | b',') && last)))
         {
             return None;
         }
-        let part = x.parse::<f64>().ok()?;
+        // "00:00:05,250" as copied from an SRT file.
+        let part = x.replace(',', ".").parse::<f64>().ok()?;
         if !part.is_finite() || part < 0. || (i > 0 && part >= 60.) {
             return None;
         }
@@ -352,10 +354,8 @@ fn decode_list(data: Vec<u8>) -> io::Result<String> {
     let bad = || io::Error::other("Use a UTF-8 or UTF-16 local playlist.");
     if data.starts_with(&[0xff, 0xfe]) || data.starts_with(&[0xfe, 0xff]) {
         let little = data[0] == 0xff;
-        let (items, rest) = data[2..].as_chunks::<2>();
-        if !rest.is_empty() {
-            return Err(bad());
-        }
+        // A stray odd byte at the end is dropped, as the subtitle reader does.
+        let (items, _) = data[2..].as_chunks::<2>();
         return String::from_utf16(
             &items
                 .iter()
@@ -393,6 +393,12 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
         return Err(io::Error::other("Playlist file is too large."));
     }
     let text = decode_list(data)?;
+    // Old Mac tools end lines with CR alone.
+    let text = if text.contains('\r') {
+        text.replace("\r\n", "\n").replace('\r', "\n")
+    } else {
+        text
+    };
     if text.contains('\0')
         || text
             .lines()
@@ -402,8 +408,10 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
     }
     let pls = extension(path, &["pls"]);
     let mut lines: Vec<(usize, &str)> = Vec::new();
+    let mut bad = 0;
     for l in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        if l.starts_with(['#', ';']) {
+        // `;` starts a comment only in PLS (INI); in M3U it can start a name.
+        if l.starts_with('#') || (pls && l.starts_with(';')) {
             continue;
         }
         if pls {
@@ -411,8 +419,11 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
                 continue;
             };
             let key = k.trim().to_ascii_lowercase();
-            if let Some(n) = key.strip_prefix("file").and_then(|x| x.parse().ok()) {
-                lines.push((n, v.trim()));
+            if let Some(n) = key.strip_prefix("file") {
+                match n.parse() {
+                    Ok(n) => lines.push((n, v.trim())),
+                    Err(_) => bad += 1,
+                }
             }
         } else {
             lines.push((lines.len(), l));
@@ -426,7 +437,6 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
     }
     let folder = path.parent().unwrap_or(path);
     let mut found = Vec::new();
-    let mut bad = 0;
     for (_, entry) in lines {
         let entry = entry
             .strip_prefix('"')
@@ -449,6 +459,20 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
                 continue;
             }
             None => Path::new(entry),
+        };
+        // A list made on Windows names `sub\a.mp3`; elsewhere a backslash
+        // is part of a name, so it is a fallback only.
+        let swapped;
+        let file = if cfg!(not(windows))
+            && from_url.is_none()
+            && entry.contains('\\')
+            && !file.is_absolute()
+            && !folder.join(file).is_file()
+        {
+            swapped = entry.replace('\\', "/");
+            Path::new(&swapped)
+        } else {
+            file
         };
         let p = if file.is_absolute() {
             file.to_owned()
@@ -489,7 +513,9 @@ mod tests {
         assert_eq!(parse_time("1:02:03"), Some(3723.));
         assert_eq!(parse_time(" 12:30 "), Some(750.));
         assert_eq!(parse_time("90"), Some(90.));
-        for bad in ["", "1:60", "-5", "1:2:3:4", "a", "1.5:00"] {
+        assert_eq!(parse_time("0:05,25"), Some(5.25));
+        assert_eq!(parse_time("00:00:05,250"), Some(5.25));
+        for bad in ["", "1:60", "-5", "1:2:3:4", "a", "1.5:00", "1,5:00"] {
             assert_eq!(parse_time(bad), None, "{bad}");
         }
     }
@@ -591,7 +617,12 @@ mod tests {
         assert_eq!(decode_list(vec![0xff, 0xfe, 0x17, 0x01]).unwrap(), "ė");
         assert_eq!(decode_list(vec![0xfe, 0xff, 0x01, 0x17]).unwrap(), "ė");
         assert_eq!(decode_list(vec![0xef, 0xbb, 0xbf, b'a']).unwrap(), "a");
-        assert!(decode_list(vec![0xff, 0xfe, b'x']).is_err());
+        // A stray trailing byte is dropped; an unpaired surrogate is not text.
+        assert_eq!(
+            decode_list(vec![0xff, 0xfe, 0x61, 0x00, b'\n']).unwrap(),
+            "a"
+        );
+        assert!(decode_list(vec![0xff, 0xfe, 0x00, 0xd8]).is_err());
     }
     #[test]
     fn playlist_order_and_scope() {
@@ -633,6 +664,37 @@ mod tests {
             playlist(&m3u, &m3u.metadata().unwrap()).unwrap(),
             (vec![b.clone()], 2)
         );
+        // CR-only line ends; a name starting with `;` in M3U.
+        std::fs::write(&m3u, b"#EXTM3U\rb.mkv\r;x.mkv\ra.flac\r").unwrap();
+        assert_eq!(
+            playlist(&m3u, &m3u.metadata().unwrap()).unwrap(),
+            (vec![b.clone(), a.clone()], 1)
+        );
+        // A PLS key that isn't FileN with a number is reported, not dropped.
+        std::fs::write(
+            &p,
+            b"[playlist]\nFile1=b.mkv\nFile99999999999999999999999=a.flac\n",
+        )
+        .unwrap();
+        assert_eq!(
+            playlist(&p, &p.metadata().unwrap()).unwrap(),
+            (vec![b.clone()], 1)
+        );
+        // A list written on Windows with a backslash subfolder.
+        #[cfg(not(windows))]
+        {
+            let sub = root.join("sub");
+            std::fs::create_dir_all(&sub).unwrap();
+            let c = sub.join("c.mkv");
+            std::fs::write(&c, b"fixture").unwrap();
+            std::fs::write(&m3u, b"sub\\c.mkv\n..\\b.mkv\n").unwrap();
+            assert_eq!(
+                playlist(&m3u, &m3u.metadata().unwrap()).unwrap(),
+                (vec![c.clone()], 1)
+            );
+            std::fs::remove_file(&c).unwrap();
+            std::fs::remove_dir(&sub).unwrap();
+        }
         std::fs::write(&m3u, b"caf\xe9.flac\nb.mkv\n").unwrap();
         assert_eq!(
             playlist(&m3u, &m3u.metadata().unwrap()).unwrap(),

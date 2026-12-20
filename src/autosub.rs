@@ -4,7 +4,7 @@
 //! writes an SRT beside it, and both are deleted when the job is dropped.
 use std::{
     fs,
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Read},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
@@ -232,7 +232,13 @@ fn run(
                 // page, and stopping at a non-UTF-8 line would close the pipe.
                 let mut reader = BufReader::new(err);
                 let mut buf = Vec::new();
-                while reader.read_until(b'\n', &mut buf).is_ok_and(|n| n > 0) {
+                // A line is read at most 4 KiB at a time, so a tool that
+                // never prints a newline can't grow memory without end.
+                while (&mut reader)
+                    .take(4096)
+                    .read_until(b'\n', &mut buf)
+                    .is_ok_and(|n| n > 0)
+                {
                     if let Some(n) = progress(String::from_utf8_lossy(&buf).trim_end()) {
                         let shown = 10 + (u16::from(n) * 9 / 10) as u8;
                         if percent.swap(shown, Ordering::Relaxed) != shown {

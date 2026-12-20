@@ -159,7 +159,12 @@ impl App {
                     items.extend([
                         separator(),
                         normal(ADD_AUDIO, "Add an audio file…"),
-                        normal(AUDIO_SYNC_MENU, "Audio synchronization"),
+                        (
+                            AUDIO_SYNC_MENU,
+                            "Audio synchronization".into(),
+                            self.info.audio_tracks.iter().any(|t| t.selected),
+                            false,
+                        ),
                     ]);
                 }
                 items
@@ -242,8 +247,18 @@ impl App {
                     false,
                 ),
                 separator(),
-                normal(DELAY_DOWN, "Earlier by 100 ms"),
-                normal(DELAY_UP, "Later by 100 ms"),
+                (
+                    DELAY_DOWN,
+                    "Earlier by 100 ms".into(),
+                    self.info.subs.iter().any(|t| t.selected),
+                    false,
+                ),
+                (
+                    DELAY_UP,
+                    "Later by 100 ms".into(),
+                    self.info.subs.iter().any(|t| t.selected),
+                    false,
+                ),
                 (
                     CAPTION_DELAY_RESET,
                     "Reset subtitle delay".into(),
@@ -287,8 +302,18 @@ impl App {
                         false,
                         false,
                     ),
-                    normal(DUAL_EARLY, "Earlier by 100 ms"),
-                    normal(DUAL_LATE, "Later by 100 ms"),
+                    (
+                        DUAL_EARLY,
+                        "Earlier by 100 ms".into(),
+                        self.info.subs.iter().any(|t| t.secondary),
+                        false,
+                    ),
+                    (
+                        DUAL_LATE,
+                        "Later by 100 ms".into(),
+                        self.info.subs.iter().any(|t| t.secondary),
+                        false,
+                    ),
                     (
                         TOP_DELAY_RESET,
                         "Reset top subtitle delay".into(),
@@ -795,7 +820,7 @@ impl App {
                 // Fullscreen shouldn't pin over other applications. Keep the
                 // windowed choice so Escape can restore it along with geometry.
                 if self.pin_window && !self.apply_window_pin(false) {
-                    self.notify("Turn off Keep on top before entering fullscreen.");
+                    self.notify("Windows couldn't take the player off Keep on top, so fullscreen didn't start.");
                     return;
                 }
                 self.full = Some(original);
@@ -862,6 +887,38 @@ impl App {
             {
                 self.layout();
             }
+        }
+    }
+    /// Shift+Page Up/Down.
+    pub(super) fn chapter_step(&mut self, forward: bool) {
+        if !self.timeline_enabled() {
+            return;
+        }
+        if self.info.chapters.is_empty() {
+            self.notify("This file has no chapters.");
+            return;
+        }
+        match crate::chapter_meta::step(&self.info.chapters, self.state.position, forward) {
+            Some((at, name)) => {
+                let name = name.trim();
+                let label = if name.is_empty() {
+                    stamp(at, true)
+                } else {
+                    name.to_owned()
+                };
+                self.seek(at);
+                self.notify(format!("Chapter: {label}"));
+            }
+            None if forward => self.notify("This is the last chapter."),
+            None => self.seek(0.),
+        }
+    }
+    /// 1 to 9: jump to 10% to 90% of the file.
+    pub(super) fn seek_tenth(&mut self, n: u8) {
+        if self.timeline_enabled()
+            && let Some(span) = self.seek_span()
+        {
+            self.seek(span * f64::from(n) / 10.);
         }
     }
     pub(super) fn seek(&mut self, to: f64) {

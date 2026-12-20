@@ -203,6 +203,11 @@ impl Desktop {
         self.preview.hover = Some((ms, x, since));
         if let Some(frame) = self.preview_cached(ms) {
             self.preview_present(ms, x, &frame);
+        } else if self.preview.shown.is_some() {
+            // Keep the last frame while the new one decodes, but at the
+            // pointer and with the time under it.
+            let caption = self.hover_caption(ms as f64 / 1000.);
+            self.ui.preview_move(x, &caption);
         }
     }
 
@@ -260,7 +265,14 @@ impl Desktop {
                         self.preview.never = true;
                         self.preview_hover(None);
                     }
-                    Outcome::Miss => self.preview.missed = Some(ms),
+                    Outcome::Miss => {
+                        self.preview.missed = Some(ms);
+                        // Don't leave another time's frame up.
+                        if self.preview.hover.is_some_and(|(m, _, _)| m == ms) {
+                            self.preview.shown = None;
+                            self.ui.preview_hide();
+                        }
+                    }
                 }
             }
         }

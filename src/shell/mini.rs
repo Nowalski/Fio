@@ -99,7 +99,11 @@ impl App {
             PREF_COMPACT => self.settings.compact_audio = !self.settings.compact_audio,
             PREF_DARK => self.settings.dark_menus = !self.settings.dark_menus,
             PREF_NEXT => self.settings.auto_next = !self.settings.auto_next,
-            PREF_HW => self.settings.hardware = !self.settings.hardware,
+            PREF_HW => {
+                // Decoding follows the setting read at startup.
+                self.settings.hardware = !self.settings.hardware;
+                self.notify("Hardware decoding changes apply the next time Fio starts. Live decode switches now.");
+            }
             PREF_AUTO_INTRO if !self.private => self.toggle_automatic_intro(),
             PREF_HISTORY if !self.private => {
                 self.settings.history = !self.settings.history;

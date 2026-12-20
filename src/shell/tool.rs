@@ -2597,6 +2597,8 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Home", "Restart from the beginning"),
     ("↑  /  ↓  /  M", "Volume up / down / mute"),
     ("Page Up  /  Down", "Previous or next file"),
+    ("Shift+Page Up  /  Down", "Previous or next chapter"),
+    ("1  …  9", "Jump to 10% … 90%"),
     ("[  /  ]", "Decrease or increase speed"),
     ("R", "Repeat this file"),
     ("Ctrl+I", "Video scopes and HDR inspector"),
