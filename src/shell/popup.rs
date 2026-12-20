@@ -62,6 +62,8 @@ fn is_branch(id: usize) -> bool {
             | CAPTION_TUNING
             | AUDIO_SYNC_MENU
             | SLEEP_MENU
+            | ALANG_MENU
+            | SLANG_MENU
     )
 }
 fn menu_label(text: &str, branch: bool) -> (&str, &str) {

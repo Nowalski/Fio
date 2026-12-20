@@ -201,7 +201,7 @@ manage their own caches and file chooser state.
 
 ## Build and verify
 
-Use an official Rust 1.90+ toolchain that supplies
+Use an official Rust 1.91+ toolchain that supplies
 its standard-library notices under `share/doc/rust/COPYRIGHT-library.html`,
 Python 3.11+, and Debian 13 development packages:
 

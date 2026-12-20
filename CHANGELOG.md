@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Windows and Linux: choose a **preferred audio language** and **preferred subtitle language** (Windows: Audio and Subtitles menus; Linux: Audio and subtitles panel). Fio picks those tracks first from the next file on, and remembers the choice.
 - Windows: pressing ← or → several times quickly now adds up (three presses move 15 seconds), and arrow-key seeks while paused no longer decode the picture twice.
 - Windows: the taskbar button shows playback progress (yellow while paused), and the Windows media flyout has a seek bar plus fast-forward and rewind (5 seconds), as Linux media widgets already did.
 - Windows and Linux: **Ctrl+[** and **Ctrl+]** move subtitles 100 ms earlier or later and say the new delay. The subtitle timing menu items on Windows say it too.
@@ -9,6 +10,9 @@
 - Windows: Open export folder says so when it can't, and the whisper settings file is replaced safely.
 - Linux: bookmarks, scene markers and resume points survive a network share being mounted again or USB drives changing order (the key no longer includes the device number; existing ones carry over). Saving the resume point no longer checks the file on disk every 30 seconds.
 - Windows and Linux: a temporary file left by a crash no longer blocks saving scene markers or Linux preferences.
+- Windows installer: Fio is listed under Settings › Apps › Default apps, so it can be made the default player; media files show Fio's icon, and more formats (VOB, MXF, RealMedia, APE, WavPack, AC-3, DTS and others) plus M3U and PLS playlists offer Fio under Open with.
+- Debian package: software centres show Fio's name, summary and links (AppStream), the package lists its installed size, and `dpkg --verify` can check its files.
+- Releases: a new Nightly is uploaded before the previous one is replaced, so a failed upload never leaves the Nightly track empty. The homepage is checked in a browser before each deploy, and the link update refuses to go back to an older version. Building from source now needs Rust 1.91, the version the Linux and Mac builds use.
 - Windows: resume points kept beyond the 50 recent files are no longer dropped when Fio starts, the same film opened with a different letter case (`D:\Films` vs `d:\films`) keeps its resume point and one Recent row, and films on FAT32 USB sticks and SD cards still resume after the clocks change for daylight saving.
 - Windows: the Recent submenu can no longer open the wrong file when the once-a-minute save lands while it is open, and a paused seek in an audio file with cover art no longer steps back a frame.
 - Windows: screen readers now hear every message Fio shows (a polite live region), read queue and note rows by name, Tab moves through the buttons in the order they are drawn, and **F6** switches between the player and an open tool panel. Tooltips are dark and wrap.

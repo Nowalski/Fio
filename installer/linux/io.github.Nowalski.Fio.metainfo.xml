@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Software centres read this. @VERSION@ and @DATE@ are filled in by
+     tools/build-linux-release.py. -->
+<component type="desktop-application">
+  <id>io.github.Nowalski.Fio</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Fio Player</name>
+  <summary>Watch movies, play music and return to your favorite frames</summary>
+  <description>
+    <p>Fio is a local-first media player for Windows and Linux. It plays local
+    video and music and direct HTTP(S) media, with track and chapter choice,
+    bookmarks, resume, subtitle search and a sleep timer.</p>
+    <p>Frame Lab compares two videos side by side or with a wipe, and review
+    notes, scene markers and intro skipping help when you watch closely.</p>
+  </description>
+  <launchable type="desktop-id">io.github.Nowalski.Fio.desktop</launchable>
+  <url type="homepage">https://nowalski.github.io/Fio/</url>
+  <url type="bugtracker">https://github.com/Nowalski/Fio/issues</url>
+  <url type="vcs-browser">https://github.com/Nowalski/Fio</url>
+  <developer id="io.github.nowalski">
+    <name>Fio contributors</name>
+  </developer>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Player</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>fio-player</binary>
+  </provides>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

@@ -152,7 +152,7 @@ The test PC ran Windows 11 on a Ryzen 7 9800X3D with an RTX 5080, using syntheti
 **Windows.** You need:
 
 - 64-bit Windows and PowerShell
-- [Rust 1.90+ with the MSVC toolchain](https://www.rust-lang.org/tools/install)
+- [Rust 1.91+ with the MSVC toolchain](https://www.rust-lang.org/tools/install)
 - [Visual Studio C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the Windows SDK
 - an x64 `libmpv-2.dll` with client API 2.6 or later, from a trusted source, with its own notices and any companion libraries it requires
 

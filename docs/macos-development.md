@@ -20,7 +20,7 @@ media directory. No XQuartz or second Rust application is required.
 
 ## Local build and smoke test
 
-Use a logged-in Mac desktop, Xcode command-line tools, Rust 1.90 or newer,
+Use a logged-in Mac desktop, Xcode command-line tools, Rust 1.91 or newer,
 Python 3.9+, Homebrew and a shell running the native architecture. The primary
 target is Apple Silicon in the standard Homebrew prefix. The x86_64 code path
 expects its own native dependencies in /usr/local; it is not a promise of Intel
