@@ -1165,6 +1165,7 @@ impl App {
                     | HELP_ABOUT
                     | OPEN_LICENSES
                     | ABOUT_UPDATES
+                    | FRAME_FROM_PICTURE
             ) && self.drawer != Drawer::None;
             match id {
                 HELP | HELP_SHORTCUTS => self.open_tool(Drawer::Shortcuts),

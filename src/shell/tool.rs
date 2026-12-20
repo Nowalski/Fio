@@ -903,6 +903,7 @@ impl App {
                 (Drawer::Help, Drawer::About) => HELP_ABOUT,
                 (Drawer::About, Drawer::Licenses) => OPEN_LICENSES,
                 (Drawer::About, Drawer::Updates) => ABOUT_UPDATES,
+                (Drawer::Picture, Drawer::Framing) => FRAME_FROM_PICTURE,
                 (Drawer::Preferences | Drawer::About, Drawer::Help) => HELP_CENTER_BUTTON,
                 _ => 0,
             };
