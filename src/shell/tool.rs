@@ -12,12 +12,15 @@ const ROW_BASE: u32 = 0x161d28;
 const ROW_ALT: u32 = 0x18212d;
 const MARGIN: i32 = 18;
 const HEADER_H: i32 = 68;
+const PANEL_W: i32 = 540;
 const SCENE_NAME_Y: i32 = 283;
 const SCENE_RANGE_Y: i32 = 347;
 const SCENE_TARGET_Y: i32 = 393;
 const SCENE_PREVIEW_Y: i32 = 432;
 const SCENE_STATUS_Y: i32 = 470;
 const SCENE_SAVE_Y: i32 = 505;
+const HELP_LINKS_Y: i32 = 112;
+const ABOUT_LINKS_Y: i32 = 236;
 
 fn scene_list_height(window_height: i32) -> i32 {
     (window_height - 466).clamp(74, 112)
@@ -26,13 +29,15 @@ fn scene_list_height(window_height: i32) -> i32 {
 fn scene_shift(window_height: i32) -> i32 {
     scene_list_height(window_height) - 112
 }
-// Keep the system caption for dragging and resizing. Our larger native
-// Close button in the client header replaces the tool-window's tiny glyph.
-const STYLE: u32 = WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_CLIPCHILDREN;
+// No system caption: the painted header (title, Back, Close) is the whole
+// frame, so the panel reads as part of the player rather than a second app
+// window. The header drags it, its edges resize it (see `hit`).
+const STYLE: u32 = WS_POPUP | WS_THICKFRAME | WS_CLIPCHILDREN;
 const EX: u32 = WS_EX_TOOLWINDOW | WS_EX_CONTROLPARENT;
 const LISTS: [usize; 5] = [LIST, NOTES, SHORTCUT_LIST, SCENE_ROWS, CUE_ROWS];
-const EDITS: [usize; 9] = [
+const EDITS: [usize; 10] = [
     SEARCH,
+    PREF_SEARCH,
     TIME,
     ENTRY,
     URL_FIELD,
@@ -59,6 +64,14 @@ pub(super) struct Tool {
     returning: HWND,
     doctor_painted: std::cell::Cell<Option<std::time::Instant>>,
     positions: [Option<Position>; 20],
+    /// Pages this one was reached from, for the header's Back button.
+    trail: Vec<Drawer>,
+    /// Sits over the player's top-right corner and follows it, until the
+    /// user drags or resizes it away.
+    docked: bool,
+    /// Set by a page link inside the panel just before it opens the next
+    /// page; anything else (toolbar, menu, keys) starts a fresh trail.
+    pub(super) link: bool,
 }
 
 impl Drawer {
@@ -140,29 +153,31 @@ impl Drawer {
         }
     }
 
+    /// One width for every page, so moving between pages doesn't jump;
+    /// Picture, Sound and Captions also share a height, as tabs.
     fn size(self) -> (i32, i32) {
         match self {
-            Self::Queue => (456, 556),
-            Self::Lab => (510, 602),
-            Self::Doctor => (474, 524),
-            Self::Preferences => (522, 573),
-            Self::Help => (490, 433),
-            Self::About => (455, 372),
-            Self::Licenses => (685, 600),
-            Self::ReviewExit => (496, 270),
-            Self::Network => (460, 344),
-            Self::Updates => (462, 411),
-            Self::Shortcuts => (510, 540),
-            Self::Picture => (450, 415),
-            Self::Sound => (452, 461),
-            Self::Framing => (442, 381),
-            Self::Captions => (456, 474),
-            Self::Scenes => (594, 583),
-            Self::Scopes => (528, 710),
-            Self::Decode => (546, 488),
-            Self::Transcript => (520, 600),
-            Self::Crop => (456, 392),
-            Self::None => (436, 420),
+            Self::Queue => (PANEL_W, 556),
+            Self::Lab => (PANEL_W, 602),
+            Self::Doctor => (PANEL_W, 524),
+            Self::Preferences => (PANEL_W, 573),
+            Self::Help => (PANEL_W, 344),
+            Self::About => (PANEL_W, 436),
+            Self::Licenses => (PANEL_W, 600),
+            Self::ReviewExit => (PANEL_W, 270),
+            Self::Network => (PANEL_W, 344),
+            Self::Updates => (PANEL_W, 411),
+            Self::Shortcuts => (PANEL_W, 540),
+            Self::Picture => (PANEL_W, 480),
+            Self::Sound => (PANEL_W, 480),
+            Self::Framing => (PANEL_W, 381),
+            Self::Captions => (PANEL_W, 480),
+            Self::Scenes => (PANEL_W, 583),
+            Self::Scopes => (PANEL_W, 710),
+            Self::Decode => (PANEL_W, 488),
+            Self::Transcript => (PANEL_W, 600),
+            Self::Crop => (PANEL_W, 392),
+            Self::None => (PANEL_W, 420),
         }
     }
 
@@ -187,6 +202,7 @@ impl Drawer {
             ],
             Self::Doctor => &[COPY],
             Self::Preferences => &[
+                PREF_SEARCH,
                 PREF_COMPACT,
                 PREF_DARK,
                 PREF_NEXT,
@@ -198,8 +214,8 @@ impl Drawer {
                 HELP_CENTER_BUTTON,
             ],
             Self::Help => &[HELP_SHORTCUTS, HELP_DOCTOR, HELP_ABOUT],
-            Self::About => &[OPEN_LICENSES, HELP_CENTER_BUTTON],
-            Self::Licenses => &[ABOUT_LICENSE, ABOUT_NOTICES, LEGAL_TEXT, LEGAL_BACK],
+            Self::About => &[OPEN_LICENSES, ABOUT_UPDATES, HELP_CENTER_BUTTON],
+            Self::Licenses => &[ABOUT_LICENSE, ABOUT_NOTICES, LEGAL_TEXT],
             Self::ReviewExit => &[REVIEW_KEEP, REVIEW_DISCARD, REVIEW_SAVE],
             Self::Network => &[URL_FIELD, CONNECT_STREAM],
             Self::Updates => &[
@@ -211,6 +227,9 @@ impl Drawer {
             ],
             Self::Shortcuts => &[SHORTCUT_LIST],
             Self::Picture => &[
+                TAB_PICTURE,
+                TAB_SOUND,
+                TAB_CAPTIONS,
                 PICTURE_ORIGINAL,
                 PICTURE_CINEMA,
                 BRIGHTNESS,
@@ -218,6 +237,9 @@ impl Drawer {
                 FRAME_FROM_PICTURE,
             ],
             Self::Sound => &[
+                TAB_PICTURE,
+                TAB_SOUND,
+                TAB_CAPTIONS,
                 VOLUME_SLIDER,
                 SOUND_RESET,
                 SOUND_MUTE,
@@ -256,6 +278,9 @@ impl Drawer {
                 SCENE_SAVE_MARKER,
             ],
             Self::Captions => &[
+                TAB_PICTURE,
+                TAB_SOUND,
+                TAB_CAPTIONS,
                 CAPTION_SIZE,
                 CAPTION_POSITION,
                 CAPTION_SECOND_POSITION,
@@ -343,6 +368,8 @@ pub(super) unsafe fn create(owner: HWND, module: HINSTANCE) -> Option<Tool> {
         (DWMWA_CAPTION_COLOR, rgb(BG)),
         (DWMWA_TEXT_COLOR, rgb(TEXT)),
         (DWMWA_BORDER_COLOR, rgb(LINE)),
+        // Rounded like a Windows 11 flyout; ignored on Windows 10.
+        (DWMWA_WINDOW_CORNER_PREFERENCE, 2),
     ] {
         DwmSetWindowAttribute(hwnd, id as u32, (&raw const val).cast(), 4);
     }
@@ -355,6 +382,9 @@ pub(super) unsafe fn create(owner: HWND, module: HINSTANCE) -> Option<Tool> {
         returning: null_mut(),
         doctor_painted: Default::default(),
         positions: Default::default(),
+        trail: Vec::new(),
+        docked: true,
+        link: false,
     })
 }
 
@@ -595,6 +625,7 @@ impl App {
                 (SCENE_UNTIL, "Ending at (mm:ss.fff)"),
                 (SCENE_TARGET, "Jump to (mm:ss.fff)"),
                 (CUE_QUERY, "Search words in subtitle lines"),
+                (PREF_SEARCH, "Search preferences"),
             ] {
                 let h = CreateWindowExW(
                     0,
@@ -618,7 +649,7 @@ impl App {
                     match id {
                         TIME | SCENE_FROM | SCENE_UNTIL | SCENE_TARGET => 24,
                         SCENE_LABEL => 80,
-                        CUE_QUERY => 120,
+                        CUE_QUERY | PREF_SEARCH => 120,
                         URL_FIELD => 4096,
                         _ => 512,
                     },
@@ -706,6 +737,7 @@ impl App {
                 self.remember_tool_position();
             }
             if changed {
+                self.tool_trail(next);
                 if self.drawer == Drawer::Scopes {
                     self.stop_scopes();
                     self.hdr_cancel();
@@ -720,6 +752,9 @@ impl App {
             }
             if changed && next == Drawer::Scopes {
                 self.scopes.mode = SCOPE_QUAD;
+            }
+            if changed && next == Drawer::Preferences {
+                SetWindowTextW(self.ctrl(PREF_SEARCH), wide("").as_ptr());
             }
             self.layout_tool();
             if changed && next == Drawer::Transcript {
@@ -759,7 +794,13 @@ impl App {
             let desired = self.ctrl(focus);
             if !desired.is_null() && IsWindowEnabled(desired) != 0 && IsWindowVisible(desired) != 0
             {
+                if !EDITS.contains(&focus) {
+                    // Keep focus here for Tab, Space and screen readers, but
+                    // like Windows Settings, no ring until a key moves it.
+                    SetPropW(desired, w!("FioPointer"), 1 as _);
+                }
                 SetFocus(desired);
+                InvalidateRect(desired, null(), 0);
             } else {
                 SetFocus(hwnd);
             }
@@ -803,11 +844,17 @@ impl App {
             self.hdr_cancel();
         }
         self.drawer = Drawer::None;
+        self.tool.trail.clear();
+        // A panel dragged aside stays there while it is open; the next one
+        // opens attached to the player again.
+        self.tool.positions = Default::default();
+        self.tool.docked = true;
         unsafe {
             ShowWindow(self.tool.hwnd, SW_HIDE);
             if restore_focus && active {
                 SetActiveWindow(self.hwnd);
                 let former = self.tool.returning;
+                self.tool.trail.clear();
                 let valid = !former.is_null()
                     && (former == self.hwnd || IsChild(self.hwnd, former) != 0)
                     && IsWindowEnabled(former) != 0
@@ -833,7 +880,67 @@ impl App {
         }
     }
 
+    /// Going to a page already in the trail is going back to it; anything
+    /// else reached from an open page can come back here.
+    fn tool_trail(&mut self, next: Drawer) {
+        let from = self.drawer;
+        let link = std::mem::take(&mut self.tool.link);
+        if from == Drawer::ReviewExit || next == Drawer::ReviewExit {
+            // Review prompts keep their own way back.
+        } else if let Some(at) = self.tool.trail.iter().position(|&d| d == next) {
+            self.tool.trail.truncate(at);
+        } else if !link || from == Drawer::None {
+            self.tool.trail.clear();
+        } else {
+            self.tool.trail.push(from);
+            if self.tool.trail.len() > 8 {
+                self.tool.trail.remove(0);
+            }
+        }
+    }
+
+    /// Where the header's Back button goes, if anywhere.
+    pub(super) fn tool_back_target(&self) -> Option<Drawer> {
+        if self.drawer == Drawer::ReviewExit {
+            return None;
+        }
+        self.tool.trail.last().copied().or(match self.drawer {
+            Drawer::Licenses => Some(Drawer::About),
+            _ => None,
+        })
+    }
+
+    pub(super) fn tool_back(&mut self) {
+        let from = self.drawer;
+        if let Some(target) = self.tool_back_target() {
+            self.open_tool(target);
+            // Land on the link that led forward, like a browser.
+            let link = match (target, from) {
+                (Drawer::Help, Drawer::Shortcuts) => HELP_SHORTCUTS,
+                (Drawer::Help, Drawer::Doctor) => HELP_DOCTOR,
+                (Drawer::Help, Drawer::About) => HELP_ABOUT,
+                (Drawer::About, Drawer::Licenses) => OPEN_LICENSES,
+                (Drawer::About, Drawer::Updates) => ABOUT_UPDATES,
+                (Drawer::Picture, Drawer::Framing) => FRAME_FROM_PICTURE,
+                (Drawer::Preferences | Drawer::About, Drawer::Help) => HELP_CENTER_BUTTON,
+                _ => 0,
+            };
+            if link != 0 && self.drawer == target {
+                unsafe {
+                    let h = self.ctrl(link);
+                    if IsWindowVisible(h) != 0 && IsWindowEnabled(h) != 0 {
+                        SetPropW(h, w!("FioPointer"), 1 as _);
+                        SetFocus(h);
+                    }
+                }
+            }
+        }
+    }
+
     fn remember_tool_position(&mut self) {
+        if self.tool.docked {
+            return;
+        }
         if let Some(i) = self.drawer.index() {
             unsafe {
                 let mut rect = RECT::default();
@@ -866,12 +973,15 @@ impl App {
                 return;
             }
             let old = self.tool.positions[i];
+            self.tool.docked = old.is_none();
             let Some(work) = screen_work(self.hwnd, old.as_ref().map(|p| &p.rect)) else {
                 return;
             };
             let mut owner = RECT::default();
             GetWindowRect(self.hwnd, &mut owner);
             let dpi = GetDpiForWindow(self.hwnd).max(96) as i32;
+            let (width, height) = self.drawer.size();
+            let docked = self.dock_frame(dpi, width, height);
             let frame = if let Some(last) = old {
                 // When the saved screen remains connected the cached rect is already
                 // physical; if it went away, re-fit at the owner's current scale.
@@ -885,10 +995,12 @@ impl App {
                     (dw, dh)
                 };
                 fit(f.left, f.top, w, h, work)
+            } else if let Some(frame) = docked {
+                fit_suggested(frame, work)
             } else {
-                let (width, height) = self.drawer.size();
-                let mut outer = rect(dpi, 0, 0, width, height);
-                AdjustWindowRectExForDpi(&mut outer, STYLE, 0, EX, dpi as u32);
+                // The player is too small to hold the panel (the compact
+                // audio window): sit beside it instead.
+                let outer = rect(dpi, 0, 0, width, height);
                 let width = outer.right - outer.left;
                 let height = outer.bottom - outer.top;
                 let gap = px(16, dpi);
@@ -902,6 +1014,99 @@ impl App {
                 fit(x, owner.top + px(38, dpi), width, height, work)
             };
             place(hwnd, frame);
+        }
+    }
+
+    /// Focus a panel control without painting the keyboard ring.
+    pub(super) fn focus_quiet(&self, id: usize) {
+        unsafe {
+            let h = self.ctrl(id);
+            if !h.is_null() && IsWindowVisible(h) != 0 && IsWindowEnabled(h) != 0 {
+                SetPropW(h, w!("FioPointer"), 1 as _);
+                SetFocus(h);
+                InvalidateRect(h, null(), 0);
+            }
+        }
+    }
+
+    fn pref_query(&self) -> String {
+        if self.tool.hwnd.is_null() {
+            return String::new();
+        }
+        text(self.ctrl(PREF_SEARCH)).trim().to_string()
+    }
+
+    /// The panel's place over the player's top-right corner, under the top
+    /// bar, or None when the player window is too small to hold it.
+    fn dock_frame(&self, dpi: i32, width: i32, height: i32) -> Option<RECT> {
+        unsafe {
+            let mut client = RECT::default();
+            if GetClientRect(self.hwnd, &mut client) == 0 || IsIconic(self.hwnd) != 0 {
+                return None;
+            }
+            MapWindowPoints(self.hwnd, null_mut(), (&raw mut client).cast(), 2);
+            let (w, h) = (px(width, dpi), px(height, dpi));
+            let top = if self.full.is_some() {
+                px(12, dpi)
+            } else {
+                px(super::layout::TOP + 8, dpi)
+            };
+            let room_w = client.right - client.left - px(24, dpi);
+            // Stay above the playback bar, so the panel never hides play,
+            // the timeline or volume.
+            let room_h = client.bottom - client.top - top - px(super::layout::FOOT + 8, dpi);
+            // Keep some picture visible to the left; a panel that covers the
+            // whole player is better off beside it.
+            if room_w < w + px(160, dpi) || room_h < px(300, dpi) {
+                return None;
+            }
+            let h = h.min(room_h.max(px(300, dpi)));
+            let right = client.right - px(12, dpi);
+            Some(RECT {
+                left: right - w,
+                top: client.top + top,
+                right,
+                bottom: client.top + top + h,
+            })
+        }
+    }
+
+    /// The player moved or resized: a docked panel moves with it.
+    pub(super) fn follow_player(&mut self) {
+        if self.drawer == Drawer::None
+            || !self.tool.docked
+            || self.tool.hwnd.is_null()
+            || unsafe { IsWindowVisible(self.tool.hwnd) == 0 }
+        {
+            return;
+        }
+        let dpi = unsafe { GetDpiForWindow(self.hwnd).max(96) as i32 };
+        let (width, height) = self.drawer.size();
+        let Some(frame) = self.dock_frame(dpi, width, height) else {
+            // The player shrank (compact audio window): sit beside it.
+            self.fit_tool(false);
+            return;
+        };
+        {
+            let work = screen_work(self.hwnd, Some(&frame));
+            let frame = work.map_or(frame, |work| fit_suggested(frame, work));
+            unsafe {
+                let mut now = RECT::default();
+                GetWindowRect(self.tool.hwnd, &mut now);
+                if (now.left, now.top, now.right, now.bottom)
+                    != (frame.left, frame.top, frame.right, frame.bottom)
+                {
+                    place(self.tool.hwnd, frame);
+                }
+            }
+        }
+    }
+
+    /// Double-clicking the header puts a dragged panel back in its place.
+    fn redock_tool(&mut self) {
+        if let Some(i) = self.drawer.index() {
+            self.tool.positions[i] = None;
+            self.fit_tool(false);
         }
     }
 
@@ -972,11 +1177,29 @@ impl App {
             self.close_tool(true);
             return true;
         }
+        if ((alt && key == VK_LEFT) || (!alt && key == VK_BACK && !EDITS.contains(&id)))
+            && self.tool_back_target().is_some()
+        {
+            self.tool_back();
+            return true;
+        }
         if alt {
             return false;
         }
         if key == VK_ESCAPE {
+            if id == PREF_SEARCH && !self.pref_query().is_empty() {
+                SetWindowTextW(from, wide("").as_ptr());
+                return true;
+            }
             self.close_tool(true);
+            return true;
+        }
+        if ctrl && key == u16::from(b'F') && self.drawer == Drawer::Preferences {
+            let search = self.ctrl(PREF_SEARCH);
+            if IsWindowVisible(search) != 0 {
+                SetFocus(search);
+                SendMessageW(search, EM_SETSEL, 0, -1);
+            }
             return true;
         }
         if key == VK_F6 {
@@ -992,7 +1215,7 @@ impl App {
                 .tab()
                 .iter()
                 .copied()
-                .chain([CLOSE])
+                .chain([LEGAL_BACK, CLOSE])
                 .map(|id| self.ctrl(id))
                 .filter(|&h| !h.is_null() && IsWindowEnabled(h) != 0 && IsWindowVisible(h) != 0)
                 .collect();
@@ -1070,6 +1293,9 @@ impl App {
             (Drawer::Queue, SEARCH) => Some((MARGIN, 236, width)),
             (Drawer::Network, URL_FIELD) => Some((MARGIN, 110, width)),
             (Drawer::Transcript, CUE_QUERY) => Some((MARGIN, 104, width)),
+            (Drawer::Preferences, PREF_SEARCH) if self.tool.height >= 520 => {
+                Some((MARGIN, 74, width))
+            }
             (Drawer::Lab, TIME) => Some((MARGIN, 200, width - 75)),
             (Drawer::Lab, ENTRY) => Some((MARGIN, 261, width - 75)),
             (Drawer::Scenes, SCENE_LABEL) => Some((MARGIN, SCENE_NAME_Y + shift, width - 154)),
@@ -1172,6 +1398,21 @@ impl App {
             let y = h - 61;
             if self.drawer != Drawer::ReviewExit {
                 put(CLOSE, w - MARGIN - 82, 16, 82, 35, true);
+            }
+            if matches!(
+                self.drawer,
+                Drawer::Picture | Drawer::Sound | Drawer::Captions
+            ) {
+                for (i, id) in [TAB_PICTURE, TAB_SOUND, TAB_CAPTIONS]
+                    .into_iter()
+                    .enumerate()
+                {
+                    put(id, x + i as i32 * 100, 16, 96, 35, true);
+                }
+            }
+            if let Some(back) = self.tool_back_target() {
+                self.name(LEGAL_BACK, &format!("Back to {}  (Alt+Left)", back.title()));
+                put(LEGAL_BACK, w - MARGIN - 82 - 8 - 82, 16, 82, 35, true);
             }
             match self.drawer {
                 Drawer::Queue => {
@@ -1312,7 +1553,15 @@ impl App {
                 Drawer::Doctor => put(COPY, x, y, a, 34, self.loaded),
                 Drawer::Preferences => {
                     let prefs = prefs_geometry(h);
+                    let query = self.pref_query();
+                    if h >= 520 {
+                        put(PREF_SEARCH, x, 74, a, 32, true);
+                    }
+                    let mut found = 0;
                     for (i, (id, label)) in mini::PREF_ROWS.iter().enumerate() {
+                        if i < 7 && !query.is_empty() && !pref_matches(*id, label, &query) {
+                            continue;
+                        }
                         self.name(
                             *id,
                             &if *id == PREF_CLEAR {
@@ -1328,6 +1577,11 @@ impl App {
                             *id,
                             x,
                             match i {
+                                // Searching: the matches in one list, no groups.
+                                0..=6 if !query.is_empty() => {
+                                    found += 1;
+                                    prefs.groups[0] + 19 + (found - 1) * (prefs.row + 3)
+                                }
                                 0..=1 => prefs.groups[0] + 19 + i as i32 * (prefs.row + 3),
                                 2..=4 => prefs.groups[1] + 19 + (i as i32 - 2) * (prefs.row + 3),
                                 5..=6 => prefs.groups[2] + 19 + (i as i32 - 5) * (prefs.row + 3),
@@ -1355,20 +1609,26 @@ impl App {
                     );
                 }
                 Drawer::Help => {
-                    put(HELP_SHORTCUTS, x + 12, 143, a - 24, 33, true);
-                    put(HELP_DOCTOR, x + 12, 228, a - 24, 33, true);
-                    put(HELP_ABOUT, x + 12, 313, a - 24, 33, true);
+                    for (i, id) in [HELP_SHORTCUTS, HELP_DOCTOR, HELP_ABOUT]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        put(id, x, HELP_LINKS_Y + i as i32 * 62, a, 54, true);
+                    }
                 }
                 Drawer::About => {
-                    put(OPEN_LICENSES, x, 246, a, 36, true);
-                    put(HELP_CENTER_BUTTON, x, 291, a, 33, true);
+                    for (i, id) in [OPEN_LICENSES, ABOUT_UPDATES, HELP_CENTER_BUTTON]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        put(id, x, ABOUT_LINKS_Y + i as i32 * 62, a, 54, true);
+                    }
                 }
                 Drawer::Licenses => {
                     let col = (a - 8) / 2;
                     put(ABOUT_LICENSE, x, 83, col, 36, true);
                     put(ABOUT_NOTICES, x + col + 8, 83, a - col - 8, 36, true);
-                    put(LEGAL_TEXT, x, 131, a, h - 206, true);
-                    put(LEGAL_BACK, x, h - 44, 143, 30, true);
+                    put(LEGAL_TEXT, x, 131, a, h - 175, true);
                 }
                 Drawer::ReviewExit => {
                     self.name(
@@ -1862,13 +2122,24 @@ impl App {
         } else {
             self.drawer.eyebrow()
         };
-        p.mono([x, 8, a - 38, 23], eyebrow, 11, ACCENT, LEFT);
+        let tabs = matches!(
+            self.drawer,
+            Drawer::Picture | Drawer::Sound | Drawer::Captions
+        );
+        // The tab row replaces the eyebrow and title, level with Close.
+        if !tabs {
+            p.mono([x, 8, a - 38, 23], eyebrow, 11, ACCENT, LEFT);
+        }
         p.label(
             [
                 x,
                 28,
-                if self.drawer == Drawer::ReviewExit {
+                if tabs {
+                    0
+                } else if self.drawer == Drawer::ReviewExit {
                     a
+                } else if self.tool_back_target().is_some() {
+                    a - 184
                 } else {
                     a - 94
                 },
@@ -2037,46 +2308,65 @@ impl App {
             }
             Drawer::Preferences => {
                 let prefs = prefs_geometry(h);
-                for (i, label) in ["PLAYER WINDOW", "PLAYBACK", "HISTORY & PRIVACY"]
-                    .into_iter()
-                    .enumerate()
-                {
-                    let top = prefs.groups[i];
-                    p.mono([x, top, a, 16], label, 11, ACCENT, LEFT);
+                let query = self.pref_query();
+                if query.is_empty() {
+                    for (i, label) in ["PLAYER WINDOW", "PLAYBACK", "HISTORY & PRIVACY"]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let top = prefs.groups[i];
+                        p.mono([x, top, a, 16], label, 11, ACCENT, LEFT);
+                        p.fill(x, top + 17, a, 1, LINE);
+                    }
+                } else {
+                    let top = prefs.groups[0];
+                    let n = mini::PREF_ROWS[..7]
+                        .iter()
+                        .filter(|(id, label)| pref_matches(*id, label, &query))
+                        .count();
+                    p.mono([x, top, a, 16], "MATCHES", 11, ACCENT, LEFT);
                     p.fill(x, top + 17, a, 1, LINE);
+                    if n == 0 {
+                        p.label(
+                            [x, top + 26, a, 24],
+                            "No preference matches. Clear the search to see all.",
+                            13,
+                            450,
+                            MUTED,
+                            LEFT,
+                        );
+                    }
                 }
-                if h >= 520 {
+                if h >= 495 && self.toast.is_none() {
                     let (message, badge) = if self.private {
                         ("Changes last only for this session.", "PRIVATE")
                     } else {
-                        ("Preferences stay on this PC.", "LOCAL")
+                        ("Preferences stay on this PC.  ·  Esc closes.", "LOCAL")
                     };
-                    p.fill(x, 76, a, 28, ROW_ALT);
-                    p.label([x + 9, 76, a - 97, 28], message, 13, 450, TEXT, LEFT);
-                    p.mono([x + a - 86, 76, 77, 28], badge, 11, ACCENT, RIGHT);
-                }
-                if h >= 495 && self.toast.is_none() {
-                    text(prefs.footer + 34, "Esc closes Preferences.");
+                    p.label(
+                        [x, prefs.footer + 34, a - 80, 21],
+                        message,
+                        13,
+                        400,
+                        MUTED,
+                        LEFT,
+                    );
+                    p.mono(
+                        [x + a - 80, prefs.footer + 34, 80, 21],
+                        badge,
+                        11,
+                        ACCENT,
+                        RIGHT,
+                    );
                 }
             }
             Drawer::Help => {
                 text(82, "Open a file with Ctrl+O, or drop it onto the player.");
-                for (y, kicker, summary) in [
-                    (111, "GET AROUND", "Playback, timeline and review commands"),
-                    (
-                        196,
-                        "CHECK A FILE",
-                        "See the active decoder, tracks and output signal",
-                    ),
-                    (
-                        281,
-                        "ABOUT THIS BUILD",
-                        "Version, release track and open-source notices",
-                    ),
-                ] {
-                    p.fill(x, y, a, 78, ROW_BASE);
-                    p.mono([x + 11, y + 3, a / 2, 25], kicker, 11, ACCENT, LEFT);
-                    p.label([x + 14, y + 62, a - 28, 16], summary, 11, 450, MUTED, LEFT);
+                if h >= HELP_LINKS_Y + 3 * 62 + 30 {
+                    text(
+                        HELP_LINKS_Y + 3 * 62 + 4,
+                        "Press F1 anywhere for the shortcut list.",
+                    );
                 }
             }
             Drawer::About => {
@@ -2105,22 +2395,14 @@ impl App {
                     MUTED,
                     LEFT,
                 );
-                text(201, "GPL-3.0-or-later · Playback powered by libmpv.");
-                text(
-                    222,
-                    if crate::update::configured() {
-                        "Release checks are manual. Nothing installs itself."
-                    } else {
-                        "Check for updates here. Fio verifies release approval before installing."
-                    },
-                );
+                text(197, "GPL-3.0-or-later · Playback powered by libmpv.");
             }
             Drawer::Licenses => {
                 let show = format!("Packaged file: {}", self.legal_tab.file());
-                p.mono([x, h - 68, a, 21], &show, 11, MUTED, LEFT);
+                p.mono([x, h - 36, a, 21], &show, 11, MUTED, LEFT);
                 if a >= 415 {
                     p.mono(
-                        [x + 165, h - 44, a - 165, 30],
+                        [x + 200, h - 36, a - 200, 21],
                         "Select text with your mouse or Ctrl+A.",
                         11,
                         MUTED,
@@ -2458,13 +2740,13 @@ impl App {
                 Drawer::Decode => {
                     "Decode choices apply to this session. The active decoder is shown above."
                 }
-                Drawer::Queue => "Enter plays the selected item   ·   Esc closes this window",
+                Drawer::Queue => "Enter plays the selected item   ·   Esc closes this panel",
                 Drawer::Transcript => "Enter plays the selected line   ·   ↓ moves to results",
                 Drawer::Lab if self.compare.is_some() => {
                     "A is the audio source   ·   Space toggles both clips"
                 }
                 Drawer::Lab => "Notes stay in this session until exported.",
-                Drawer::Doctor => "Esc closes this window",
+                Drawer::Doctor => "Esc closes this panel",
                 Drawer::Preferences
                 | Drawer::Network
                 | Drawer::Help
@@ -2613,7 +2895,8 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+K", "Open bookmarks for the current video"),
     ("Alt+M", "More commands"),
     ("Shift+F10", "Context menu"),
-    ("F6", "Switch between the player and an open tool"),
+    ("F6", "Switch between the player and an open panel"),
+    ("Alt+←  /  Backspace", "Back to the previous panel page"),
     ("F1  /  ?", "Keyboard shortcuts"),
     ("Ctrl+Q", "Close Fio"),
     ("", "PLAYBACK"),
@@ -2651,7 +2934,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("", "ACCESSIBILITY"),
     ("Tab  /  Shift+Tab", "Next or previous control"),
     ("Enter", "Activate a control or current row"),
-    ("Esc", "Close a tool or leave fullscreen"),
+    ("Esc", "Close a panel or leave fullscreen"),
 ];
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isize {
@@ -2730,8 +3013,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 Drawer::Updates => (350, 360),
                 Drawer::Lab => (424, 505),
                 Drawer::Preferences => (364, 399),
-                Drawer::Help => (385, 410),
-                Drawer::About => (380, 365),
+                Drawer::Help => (385, 318),
+                Drawer::About => (380, 432),
                 Drawer::Licenses => (420, 365),
                 Drawer::ReviewExit => (392, 260),
                 Drawer::Picture => (352, 377),
@@ -2745,8 +3028,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 Drawer::Crop => (380, 380),
                 _ => (343, 363),
             };
-            let mut r = rect(dpi, 0, 0, client_min.0, client_min.1);
-            AdjustWindowRectExForDpi(&mut r, STYLE, 0, EX, dpi as u32);
+            let r = rect(dpi, 0, 0, client_min.0, client_min.1);
             let size = (r.right - r.left, r.bottom - r.top);
             let work = screen_work(hwnd, None);
             m.ptMinTrackSize = POINT {
@@ -2761,6 +3043,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 .map_or(suggested, |work| fit_suggested(suggested, work));
             place(hwnd, frame);
             PostMessageW(hwnd, RELAYOUT, 0, 0);
+            mutate(App::follow_player);
             return 0;
         }
         WM_SIZE => {
@@ -2771,8 +3054,65 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             mutate(App::layout_tool);
             return 0;
         }
-        WM_DISPLAYCHANGE | WM_EXITSIZEMOVE => {
+        WM_NCCALCSIZE if w != 0 => {
+            // The client covers the whole window; `hit` keeps the edges
+            // resizable and the header draggable.
+            return 0;
+        }
+        WM_NCACTIVATE => {
+            // Nothing non-client to repaint; -1 stops Windows 10 flashing
+            // a frame on activation.
+            return DefWindowProcW(hwnd, msg, w, -1);
+        }
+        WM_NCHITTEST => {
+            let mut pt = POINT {
+                x: l as i16 as i32,
+                y: (l >> 16) as i16 as i32,
+            };
+            ScreenToClient(hwnd, &mut pt);
+            let mut r = RECT::default();
+            GetClientRect(hwnd, &mut r);
+            let dpi = GetDpiForWindow(hwnd).max(96) as i32;
+            return hit(pt.x, pt.y, r.right, r.bottom, dpi) as isize;
+        }
+        WM_NCLBUTTONDBLCLK if w == HTCAPTION as usize => {
+            mutate(App::redock_tool);
+            return 0;
+        }
+        WM_EXITSIZEMOVE => {
+            mutate(|a| {
+                // Dragged or resized by hand: it stays where it was put, for
+                // this page, until the header is double-clicked.
+                let mut now = RECT::default();
+                GetWindowRect(a.tool.hwnd, &mut now);
+                let dpi = GetDpiForWindow(a.hwnd).max(96) as i32;
+                let (width, height) = a.drawer.size();
+                let home = a.dock_frame(dpi, width, height);
+                if !home.is_some_and(|h| {
+                    (h.left, h.top, h.right, h.bottom) == (now.left, now.top, now.right, now.bottom)
+                }) {
+                    a.tool.docked = false;
+                }
+                a.fit_tool(true);
+                a.remember_tool_position();
+            });
+        }
+        WM_DISPLAYCHANGE => {
             mutate(|a| a.fit_tool(true));
+        }
+        // The mouse's Back button (APPCOMMAND_BROWSER_BACKWARD).
+        WM_APPCOMMAND if ((l >> 16) as u16 & 0x0fff) == 1 => {
+            if mutate(|a| {
+                let back = a.tool_back_target().is_some();
+                if back {
+                    a.tool_back();
+                }
+                back
+            })
+            .unwrap_or(false)
+            {
+                return 1;
+            }
         }
         WM_LBUTTONDOWN => {
             let dpi = GetDpiForWindow(hwnd).max(96) as i32;
@@ -2848,6 +3188,11 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 }
                 return 0;
             }
+            if id == PREF_SEARCH && note == EN_CHANGE {
+                mutate(App::layout_tool);
+                InvalidateRect(hwnd, null(), 0);
+                return 0;
+            }
             if matches!(id, SCENE_LABEL | SCENE_FROM | SCENE_UNTIL | SCENE_TARGET)
                 && note == EN_CHANGE
             {
@@ -2887,9 +3232,72 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
     DefWindowProcW(hwnd, msg, w, l)
 }
 
+/// Words people may search Preferences with, beyond each row's title.
+fn pref_matches(id: usize, label: &str, query: &str) -> bool {
+    let extra = match id {
+        PREF_COMPACT => "mini player music audio small",
+        PREF_DARK => "theme dark menus light colours colors",
+        PREF_NEXT => "queue auto advance continue playlist",
+        PREF_HW => "gpu hardware decoding performance speed battery",
+        PREF_AUTO_INTRO => "intro skip opening episodes",
+        PREF_HISTORY => "history recent privacy",
+        PREF_RESUME => "resume continue position history",
+        _ => "",
+    };
+    let hay = format!("{label} {extra}").to_lowercase();
+    query
+        .split_whitespace()
+        .all(|word| hay.contains(&word.to_lowercase()))
+}
+
+/// Edges resize, the header drags, everything else is client.
+fn hit(x: i32, y: i32, w: i32, h: i32, dpi: i32) -> u32 {
+    let edge = px(6, dpi);
+    let (left, right, top, bottom) = (x < edge, x >= w - edge, y < edge, y >= h - edge);
+    match (left, right, top, bottom) {
+        (true, _, true, _) => HTTOPLEFT,
+        (_, true, true, _) => HTTOPRIGHT,
+        (true, _, _, true) => HTBOTTOMLEFT,
+        (_, true, _, true) => HTBOTTOMRIGHT,
+        (true, ..) => HTLEFT,
+        (_, true, ..) => HTRIGHT,
+        (_, _, true, _) => HTTOP,
+        (.., true) => HTBOTTOM,
+        _ if y < px(HEADER_H, dpi) => HTCAPTION,
+        _ => HTCLIENT,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preference_search_matches_titles_and_plain_words() {
+        assert!(pref_matches(PREF_HW, "Hardware decoding", "gpu"));
+        assert!(pref_matches(PREF_HW, "Hardware decoding", "Hardware DEC"));
+        assert!(pref_matches(
+            PREF_RESUME,
+            "Resume from saved time",
+            "saved time"
+        ));
+        assert!(!pref_matches(PREF_DARK, "Dark menus", "gpu"));
+        assert!(!pref_matches(
+            PREF_NEXT,
+            "Play next automatically",
+            "next gpu"
+        ));
+    }
+
+    #[test]
+    fn header_drags_and_edges_resize() {
+        assert_eq!(hit(200, 30, 500, 600, 96), HTCAPTION);
+        assert_eq!(hit(200, 300, 500, 600, 96), HTCLIENT);
+        assert_eq!(hit(2, 300, 500, 600, 96), HTLEFT);
+        assert_eq!(hit(498, 598, 500, 600, 96), HTBOTTOMRIGHT);
+        assert_eq!(hit(2, 2, 500, 600, 96), HTTOPLEFT);
+        assert_eq!(hit(200, 2, 500, 600, 96), HTTOP);
+    }
 
     #[test]
     fn preferences_fit_seven_switches_and_the_status_line() {

@@ -217,6 +217,8 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn atk_object_set_name(o: Ptr, name: Str);
     pub fn atk_object_get_name(o: Ptr) -> Str;
+    pub fn atk_object_set_role(o: Ptr, role: i32);
+    pub fn atk_object_notify_state_change(o: Ptr, state: u64, value: i32);
 }
 #[link(name = "gio-2.0")]
 unsafe extern "C" {

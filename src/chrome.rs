@@ -151,10 +151,16 @@ pub const CROP_APPLY: usize = 236;
 pub const CROP_RESET: usize = 237;
 pub const SOUND_DIALOGUE: usize = 238;
 pub const SOUND_OUTPUT: usize = 239;
-pub const LAST_TOOL_CONTROL: usize = SOUND_OUTPUT;
+pub const ABOUT_UPDATES: usize = 240;
+pub const PREF_SEARCH: usize = 241;
+/// Picture, Sound and Captions share one panel with these tabs.
+pub const TAB_PICTURE: usize = 242;
+pub const TAB_SOUND: usize = 243;
+pub const TAB_CAPTIONS: usize = 244;
+pub const LAST_TOOL_CONTROL: usize = TAB_CAPTIONS;
 /// A player-window control outside the tool range. Shown only while a sleep
 /// timer is armed; activating it cancels the timer.
-pub const SLEEP_BADGE: usize = 240;
+pub const SLEEP_BADGE: usize = 245;
 pub const LAST_CONTROL: usize = SLEEP_BADGE;
 pub const BUTTONS: &[(usize, &str)] = &[
     (OPEN, "Open media  (Ctrl+O)"),
@@ -236,7 +242,11 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (ABOUT_NOTICES, "Third-party notices"),
     (HELP_CENTER_BUTTON, "Help and guides"),
     (OPEN_LICENSES, "Licenses and notices"),
-    (LEGAL_BACK, "Back to About"),
+    (ABOUT_UPDATES, "Updates and release track"),
+    (TAB_PICTURE, "Picture  (P)"),
+    (TAB_SOUND, "Sound  (V)"),
+    (TAB_CAPTIONS, "Captions"),
+    (LEGAL_BACK, "Back  (Alt+Left)"),
     (REVIEW_KEEP, "Keep editing"),
     (REVIEW_DISCARD, "Discard"),
     (REVIEW_SAVE, "Save all"),

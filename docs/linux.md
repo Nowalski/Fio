@@ -126,6 +126,10 @@ versions or CPUs is implied.
   then returns to its earlier size when video plays. It leaves maximized and
   fullscreen windows alone. Turn it off in the playback menu; the choice is
   remembered outside private playback.
+- **Preferences** in the playback menu, as on Windows: **Play next
+  automatically** (continue through the queue), **Remember recent files**
+  (turning it off clears the list) and **Resume from saved time**. Private
+  playback keeps no history.
 - **Viewing look** in the playback menu adds the Cinema grade and a brightness
   trim (−30 to +30) to local Rec.709 SDR movies, as on Windows. **Original**
   turns both off. HDR files, streams and Frame Lab always show original

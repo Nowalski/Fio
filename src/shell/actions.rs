@@ -1156,6 +1156,17 @@ impl App {
             return;
         }
         unsafe {
+            // Page links inside the panel can come back with Back.
+            self.tool.link = matches!(
+                id,
+                HELP_SHORTCUTS
+                    | HELP_CENTER_BUTTON
+                    | HELP_DOCTOR
+                    | HELP_ABOUT
+                    | OPEN_LICENSES
+                    | ABOUT_UPDATES
+                    | FRAME_FROM_PICTURE
+            ) && self.drawer != Drawer::None;
             match id {
                 HELP | HELP_SHORTCUTS => self.open_tool(Drawer::Shortcuts),
                 HELP_CENTER | HELP_CENTER_BUTTON => self.open_tool(Drawer::Help),
@@ -1167,7 +1178,8 @@ impl App {
                         self.select_license(legal::Tab::Fio);
                     }
                 }
-                LEGAL_BACK => self.open_tool(Drawer::About),
+                LEGAL_BACK => self.tool_back(),
+                ABOUT_UPDATES => self.open_tool(Drawer::Updates),
                 ABOUT_LICENSE | ABOUT_NOTICES if self.drawer == Drawer::Licenses => {
                     self.select_license(if id == ABOUT_LICENSE {
                         legal::Tab::Fio
@@ -1188,6 +1200,15 @@ impl App {
                 DECODE_GPU | DECODE_CPU => self.choose_decode(id == DECODE_GPU),
                 DECODE_OVERLAY => self.toggle_decode_overlay(),
                 CAPTIONS_WINDOW => self.open_tool(Drawer::Captions),
+                TAB_PICTURE | TAB_SOUND | TAB_CAPTIONS => {
+                    self.open_tool(match id {
+                        TAB_PICTURE => Drawer::Picture,
+                        TAB_SOUND => Drawer::Sound,
+                        _ => Drawer::Captions,
+                    });
+                    // Stay on the tab, as a tab strip does.
+                    self.focus_quiet(id);
+                }
                 CAPTIONS_RESET => self.apply_captions(core::Captions::default()),
                 CAPTION_COLOR_CHOICE if self.drawer == Drawer::Captions => self.popup(id),
                 _ if self.drawer == Drawer::Captions

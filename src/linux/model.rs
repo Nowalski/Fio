@@ -481,6 +481,28 @@ pub fn compact_audio(private: bool) -> bool {
 pub fn save_compact_audio(private: bool, on: bool) -> io::Result<()> {
     save_state_flag(private, "compact-audio-off", !on)
 }
+/// Preferences shared with Windows: on unless the viewer turned them off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Prefs {
+    pub auto_next: bool,
+    pub history: bool,
+    pub resume: bool,
+}
+pub fn prefs(private: bool) -> Prefs {
+    Prefs {
+        auto_next: !state_flag(private, "auto-next-off"),
+        history: !private && !state_flag(private, "history-off"),
+        resume: !private && !state_flag(private, "resume-off"),
+    }
+}
+pub fn save_prefs(private: bool, p: Prefs) -> io::Result<()> {
+    save_state_flag(private, "auto-next-off", !p.auto_next)?;
+    if !private {
+        save_state_flag(private, "history-off", !p.history)?;
+        save_state_flag(private, "resume-off", !p.resume)?;
+    }
+    Ok(())
+}
 /// Dialogue boost; off unless the viewer turned it on.
 pub fn dialogue_boost(private: bool) -> bool {
     state_flag(private, "dialogue-boost")

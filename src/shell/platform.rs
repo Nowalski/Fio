@@ -1015,6 +1015,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 if msg == WM_MOVE {
                     a.hide_readout();
                     a.sync_decode_view();
+                    a.follow_player();
                 }
             });
             if msg == WM_MOVE && GetWindowLongPtrW(hwnd, GWL_STYLE) as u32 & WS_POPUP != 0 {
@@ -1241,6 +1242,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 a.preview_cancel(false);
                 a.layout();
                 a.scope_tick();
+                a.follow_player();
             })
             .is_none()
             {
