@@ -154,6 +154,7 @@ pub const LAST_TOOL_CONTROL: usize = SOUND_DIALOGUE;
 /// A player-window control outside the tool range. Shown only while a sleep
 /// timer is armed; activating it cancels the timer.
 pub const SLEEP_BADGE: usize = 239;
+pub const SOUND_OUTPUT: usize = 240;
 pub const LAST_CONTROL: usize = SLEEP_BADGE;
 pub const BUTTONS: &[(usize, &str)] = &[
     (OPEN, "Open media  (Ctrl+O)"),
@@ -218,6 +219,7 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (SOUND_RESET, "Reset to 100%"),
     (SOUND_MUTE, "Mute"),
     (SOUND_RECONNECT, "Reconnect audio output"),
+    (SOUND_OUTPUT, "Sound output"),
     (SOUND_DIALOGUE, "Dialogue boost"),
     (PREF_AUTO_INTRO, "Find intros automatically"),
     (FRAME_FROM_PICTURE, "Matte framing"),

@@ -396,6 +396,9 @@ pub enum Command {
     Letterbox(u64),
     Shot(PathBuf, bool),
     CopyFrame,
+    /// Use this sound output (empty: the system default) if it is
+    /// connected, then report the outputs.
+    AudioDevice(Option<String>),
     Quit,
     Wake,
     Render(Feedback),
@@ -411,6 +414,8 @@ pub enum Notice {
     Shot(PathBuf),
     /// The current frame as BGR0 rows, for the clipboard.
     Frame(Result<(usize, usize, Vec<u8>), String>),
+    /// Sound outputs, the one in use, and whether the asked one was missing.
+    AudioDevices(Vec<(String, String)>, String, bool),
     PictureRejected(&'static str),
     LiveDecode(u64, crate::playback_stats::Sample),
     DecodeMode(u64, bool, bool),
@@ -551,7 +556,17 @@ const OBSERVERS: &[(&str, bool)] = &[
     ("video-rotate", false),
     ("deinterlace", false),
     ("track-list", true),
+    // Sound outputs: sent on their own, without a full inspect().
+    ("audio-device-list", false),
+    ("audio-device", false),
 ];
+fn is_device_observer(userdata: u64) -> bool {
+    usize::try_from(userdata)
+        .ok()
+        .and_then(|id| id.checked_sub(1))
+        .and_then(|i| OBSERVERS.get(i))
+        .is_some_and(|o| o.0.starts_with("audio-device"))
+}
 fn changes_info(userdata: u64) -> bool {
     usize::try_from(userdata)
         .ok()
@@ -958,6 +973,25 @@ fn drive(
                     ui(Notice::Frame(p.frame_bgr0("video")));
                     Ok(())
                 }
+                Command::AudioDevice(want) => {
+                    let list = p.audio_devices();
+                    let mut missing = false;
+                    if let Some(name) = want {
+                        let name = if name.is_empty() {
+                            "auto".to_owned()
+                        } else {
+                            name
+                        };
+                        missing = !list.iter().any(|(n, _)| *n == name)
+                            || p.set("audio-device", &name).is_err();
+                        if missing {
+                            // Never stay on an output the viewer moved away from.
+                            let _ = p.set("audio-device", "auto");
+                        }
+                    }
+                    ui(Notice::AudioDevices(list, p.get("audio-device"), missing));
+                    Ok(())
+                }
                 Command::Render(Feedback::Grabbed(p)) => {
                     ui(Notice::Shot(p));
                     Ok(())
@@ -1043,6 +1077,13 @@ fn drive(
                     static_state_changed = true;
                     if changes_info(ev.userdata) {
                         info = true;
+                    }
+                    if is_device_observer(ev.userdata) {
+                        ui(Notice::AudioDevices(
+                            p.audio_devices(),
+                            p.get("audio-device"),
+                            false,
+                        ));
                     }
                 }
                 24 => {

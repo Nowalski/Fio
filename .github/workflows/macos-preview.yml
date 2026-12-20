@@ -112,12 +112,18 @@ jobs:
           macOS 15 runner and passed Fio's automatic playback checks there
           with muted, synthetic media. Everything it needs is inside the app.
 
+          It needs macOS 15 (Sequoia) or later on Apple Silicon.
+
           It is not signed with an Apple Developer ID or notarized, so macOS
-          asks before the first launch:
-          1. Move the app to Applications.
-          2. Control-click the app and choose Open.
-          3. If macOS still blocks it, open System Settings > Privacy &
-             Security and choose Open Anyway.
+          blocks the first launch:
+          1. Move the app to Applications and open it once. When macOS says
+             it can't check it, click Done.
+          2. Open System Settings > Privacy & Security, scroll down and click
+             Open Anyway next to Fio, then confirm with your password.
+          After that it opens normally.
+
+          To open a file, drag it onto Fio's window. Double-clicking a file in
+          Finder doesn't open it in Fio yet.
 
           Please report problems at https://github.com/Nowalski/Fio/issues
           and say which Mac and macOS version you used.

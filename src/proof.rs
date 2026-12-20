@@ -58,6 +58,7 @@ impl Harness {
                 }
                 Notice::Shot(_) => "shot",
                 Notice::Frame(_) => "frame",
+                Notice::AudioDevices(..) => "devices",
                 Notice::PictureRejected(e) => return Err(e.into()),
                 Notice::Loaded(..) => "loaded",
                 Notice::LiveDecode(..)

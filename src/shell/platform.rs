@@ -226,6 +226,12 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         shape: Default::default(),
         aspect: Default::default(),
         captions_hidden: false,
+        audio_devices: Vec::new(),
+        audio_device: String::new(),
+        device_menu: Default::default(),
+        tracks_pending: false,
+        tracks_auto: None,
+        tracks_saved: Default::default(),
         aspect_sent: Default::default(),
         viewing: Default::default(),
         scopes: Default::default(),
@@ -559,7 +565,10 @@ impl App {
                 self.layout();
                 self.notify("Scan cancelled");
             } else if self.drawer != Drawer::None {
-                self.close_tool(false);
+                // Unsaved scene-marker edits ask first, as the close button does.
+                if self.drawer != Drawer::Scenes || self.scene_can_leave() {
+                    self.close_tool(false);
+                }
             } else if self.compare.is_some() {
                 self.end_compare();
             } else {

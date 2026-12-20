@@ -14,6 +14,11 @@ pub(super) struct Loop {
     pub(super) resume: bool,
     /// When the resume time was last written while playing.
     saved_at: Option<std::time::Instant>,
+    /// Track memory: waiting for the first track list, the file's own
+    /// choice as it opened, and what is saved for it now.
+    pub(super) tracks_pending: bool,
+    tracks_auto: Option<crate::track_memory::Tracks>,
+    tracks_saved: std::cell::RefCell<crate::track_memory::Tracks>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -37,11 +42,24 @@ impl Desktop {
         if !self.loaded || self.live {
             return;
         }
+        self.tracks_save();
         // Keyed from the identity read once at load: no file check here,
         // which could hang on a stalled network share.
         let Some(path) = self.mark_file.as_deref().and_then(model::resume_for) else {
             return;
         };
+        // The start screen's Continue reads this from the Recent list.
+        if let Some(Source::File(p)) = &self.source {
+            let mut recent = self.recent.borrow_mut();
+            if let Some(first) = recent.first_mut().filter(|r| r.path == *p) {
+                let pos = media::safe_resume(self.position, self.duration).unwrap_or_default();
+                if (first.pos - pos).abs() > 0.5 || first.length != self.duration {
+                    first.pos = pos;
+                    first.length = self.duration;
+                    let _ = model::save_recent(self.private, &recent);
+                }
+            }
+        }
         match media::safe_resume(self.position, self.duration) {
             Some(position) => {
                 let saved = Saved {
@@ -79,6 +97,107 @@ impl Desktop {
     /// Ask for a resume check once this file reports its duration.
     pub(super) fn resume_arm(&mut self) {
         self.ab.resume = true;
+        self.ab.tracks_pending = true;
+        self.ab.tracks_auto = None;
+        self.ab.tracks_saved.take();
+    }
+
+    // ----- Per-file tracks and timing ---------------------------------
+
+    /// The audio and subtitle choice and timing in use now.
+    fn tracks_now(&self) -> crate::track_memory::Tracks {
+        use crate::track_memory::Pick;
+        let pick = |list: &[model::Track]| {
+            let rows: Vec<(i64, &str)> = list.iter().map(|t| (t.id, t.label.as_str())).collect();
+            if rows.is_empty() {
+                None
+            } else {
+                Pick::of(&rows, list.iter().find(|t| t.selected).map(|t| t.id))
+            }
+        };
+        crate::track_memory::Tracks {
+            audio: pick(&self.tracks.audio).filter(|p| !p.off),
+            subtitles: pick(&self.tracks.subs),
+            audio_delay: self.player.number("audio-delay").unwrap_or_default(),
+            sub_delay: self.player.number("sub-delay").unwrap_or_default(),
+        }
+        .bounded()
+    }
+
+    /// Keep what the viewer changed from the file's own choice; going back
+    /// to it removes the entry.
+    fn tracks_save(&self) {
+        let Some(auto) = &self.ab.tracks_auto else {
+            return;
+        };
+        let Some(path) = self.mark_file.as_deref().and_then(model::tracks_for) else {
+            return;
+        };
+        let keep = self.tracks_now().changes_from(auto);
+        if keep == *self.ab.tracks_saved.borrow() {
+            return;
+        }
+        let done = if keep.is_empty() {
+            match std::fs::remove_file(&path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            }
+        } else {
+            serde_json::to_vec(&keep)
+                .map_err(std::io::Error::other)
+                .and_then(|bytes| model::write_private(&path, &bytes))
+        };
+        if done.is_ok() {
+            self.ab.tracks_saved.replace(keep);
+        }
+    }
+
+    /// Put back this file's saved tracks and timing, once per open.
+    pub(super) fn tracks_restore(&mut self) {
+        self.ab.tracks_pending = false;
+        let saved = self
+            .mark_file
+            .as_deref()
+            .and_then(model::tracks_for)
+            .and_then(|path| std::fs::read(path).ok())
+            .filter(|b| b.len() < 4096)
+            .and_then(|b| serde_json::from_slice::<crate::track_memory::Tracks>(&b).ok())
+            .map(crate::track_memory::Tracks::bounded)
+            .filter(|t| !t.is_empty());
+        self.ab.tracks_auto = Some(crate::track_memory::Tracks {
+            audio_delay: 0.,
+            sub_delay: 0.,
+            ..self.tracks_now()
+        });
+        let Some(saved) = saved else {
+            return;
+        };
+        let find = |pick: &Option<crate::track_memory::Pick>, list: &[model::Track]| {
+            let rows: Vec<(i64, &str)> = list.iter().map(|t| (t.id, t.label.as_str())).collect();
+            pick.as_ref().and_then(|p| p.find(&rows))
+        };
+        if let Some(Some(id)) = find(&saved.audio, &self.tracks.audio) {
+            let _ = self.player.set("aid", &id.to_string());
+        }
+        match find(&saved.subtitles, &self.tracks.subs) {
+            Some(Some(id)) => {
+                let _ = self.player.set("sid", &id.to_string());
+            }
+            Some(None) => {
+                let _ = self.player.set("sid", "no");
+            }
+            None => {}
+        }
+        for (name, value) in [
+            ("audio-delay", saved.audio_delay),
+            ("sub-delay", saved.sub_delay),
+        ] {
+            if value != 0. {
+                let _ = self.player.set(name, &format!("{value:.3}"));
+            }
+        }
+        self.ab.tracks_saved.replace(saved);
+        self.offsets_ui();
     }
 
     /// Continue from the saved time when it still fits this exact file.

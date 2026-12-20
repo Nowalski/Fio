@@ -264,6 +264,9 @@ const ALANG_MENU: usize = 446;
 const SLANG_MENU: usize = 447;
 const ALANG: usize = 2000;
 const SLANG: usize = 2050;
+/// Sound output submenu and its rows (at most 64).
+const DEVICE_MENU: usize = 448;
+const DEVICE: usize = 2100;
 
 const ETIP: usize = 1;
 const TIMER_CLOSE: usize = 2;
@@ -292,6 +295,17 @@ struct App {
     shape: presentation::Shape,
     aspect: presentation::Shape,
     captions_hidden: bool,
+    /// Sound outputs (mpv name, description) and the one in use.
+    audio_devices: Vec<(String, String)>,
+    audio_device: String,
+    /// The outputs as the open menu listed them: the list can change while
+    /// a menu is open, and a row must pick what it showed.
+    device_menu: std::cell::RefCell<Vec<(String, String)>>,
+    /// Per-file track memory: waiting for the first track list, the
+    /// file's own choice as it opened, and what is saved for it now.
+    tracks_pending: bool,
+    tracks_auto: Option<crate::track_memory::Tracks>,
+    tracks_saved: crate::track_memory::Tracks,
     aspect_sent: presentation::Shape,
     viewing: viewing_ui::Viewing,
     scopes: scopes_ui::Scopes,

@@ -272,6 +272,60 @@ pub fn languages(private: bool) -> Languages {
 pub fn save_languages(private: bool, langs: Languages) -> io::Result<()> {
     save_state(private, "languages.json", &serde_json::to_vec(&langs)?)
 }
+/// Recent local files, newest first, as on Windows. Never in a private
+/// window.
+pub const RECENT: usize = 50;
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct RecentItem {
+    pub path: PathBuf,
+    /// Where it stopped, for the start screen's Continue. The resume
+    /// file still decides where it really starts.
+    pub pos: f64,
+    pub length: f64,
+}
+pub fn recent(private: bool) -> Vec<RecentItem> {
+    let Some(path) = state_root(private).map(|d| d.join("recent.json")) else {
+        return Vec::new();
+    };
+    let mut data = Vec::new();
+    if File::open(path)
+        .and_then(|f| f.take(262_145).read_to_end(&mut data))
+        .is_err()
+        || data.len() > 262_144
+    {
+        return Vec::new();
+    }
+    let mut list: Vec<RecentItem> = serde_json::from_slice(&data).unwrap_or_default();
+    list.retain(|r| r.path.is_absolute() && crate::media::path_in_scope(&r.path));
+    list.truncate(RECENT);
+    list
+}
+pub fn save_recent(private: bool, list: &[RecentItem]) -> io::Result<()> {
+    save_state(private, "recent.json", &serde_json::to_vec(list)?)
+}
+/// mpv's name for the chosen sound output; empty follows the system.
+pub fn audio_device(private: bool) -> String {
+    let Some(path) = state_root(private).map(|d| d.join("audio-device.json")) else {
+        return String::new();
+    };
+    let mut data = Vec::new();
+    if File::open(path)
+        .and_then(|f| f.take(1025).read_to_end(&mut data))
+        .is_ok()
+        && data.len() < 1025
+    {
+        serde_json::from_slice::<String>(&data)
+            .ok()
+            .filter(|s| s.len() <= 512 && !s.chars().any(char::is_control))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    }
+}
+pub fn save_audio_device(private: bool, name: &str) -> io::Result<()> {
+    save_state(private, "audio-device.json", &serde_json::to_vec(name)?)
+}
 /// Volume and caption size the viewer left Fio with, as on Windows.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -442,7 +496,7 @@ pub fn marks_path(p: &Path, private: bool) -> Option<PathBuf> {
     // share is mounted again or USB drives come up in another order. Carry
     // a file's bookmarks, scene markers and resume point over once.
     let old = format!("{:x}-{name}", m.dev());
-    for kind in ["bookmarks", "scene-markers-v2", "resume-v1"] {
+    for kind in ["bookmarks", "scene-markers-v2", "resume-v1", "tracks-v1"] {
         let (from, to) = (dir.join(kind).join(&old), dir.join(kind).join(&name));
         if !to.exists() && from.exists() {
             let _ = fs::rename(from, to);
@@ -469,6 +523,15 @@ pub fn resume_for(marks: &Path) -> Option<PathBuf> {
         marks
             .parent()?
             .with_file_name("resume-v1")
+            .join(marks.file_name()?),
+    )
+}
+/// Audio and subtitle choices and timing for a file, keyed like bookmarks.
+pub fn tracks_for(marks: &Path) -> Option<PathBuf> {
+    Some(
+        marks
+            .parent()?
+            .with_file_name("tracks-v1")
             .join(marks.file_name()?),
     )
 }

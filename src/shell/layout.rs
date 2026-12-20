@@ -524,7 +524,7 @@ impl App {
         self.name(
             REJOIN_LIVE,
             if self.rejoining_live() {
-                "Rejoining..."
+                "Rejoining…"
             } else {
                 "Rejoin live"
             },

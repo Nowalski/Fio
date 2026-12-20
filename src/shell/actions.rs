@@ -8,6 +8,17 @@ fn separator() -> MenuItem {
     (0, String::new(), false, false)
 }
 impl App {
+    /// The sound output in use, as the menu names it.
+    pub(super) fn device_name(&self) -> &str {
+        match self
+            .audio_devices
+            .iter()
+            .find(|(n, _)| *n == self.audio_device)
+        {
+            Some((name, about)) if name != "auto" => about,
+            _ => "System default",
+        }
+    }
     fn pin_menu_item(&self) -> MenuItem {
         let label = if self.full.is_some() {
             "Keep on top (windowed only)"
@@ -52,7 +63,7 @@ impl App {
                 separator(),
                 (
                     PICTURE_WINDOW,
-                    "Picture and LUT…\tP".into(),
+                    "Picture and viewing look…\tP".into(),
                     self.info.motion_video(),
                     false,
                 ),
@@ -70,7 +81,7 @@ impl App {
                 ),
                 (
                     PLAYBACK_MENU,
-                    "Playback options  >".into(),
+                    "Playback options  ›".into(),
                     self.loaded,
                     false,
                 ),
@@ -157,6 +168,12 @@ impl App {
                 }
                 items.extend([
                     separator(),
+                    (
+                        DEVICE_MENU,
+                        format!("Sound output: {}", self.device_name()),
+                        self.audio_devices.len() > 1,
+                        false,
+                    ),
                     normal(
                         ALANG_MENU,
                         &format!("Preferred language: {}", self.settings.audio_lang.name()),
@@ -238,6 +255,25 @@ impl App {
                     ),
                 ]);
                 items
+            }
+            DEVICE_MENU => {
+                self.device_menu.replace(self.audio_devices.clone());
+                self.audio_devices
+                    .iter()
+                    .take(64)
+                    .enumerate()
+                    .map(|(i, (name, about))| {
+                        toggle(
+                            DEVICE + i,
+                            if name == "auto" {
+                                "System default"
+                            } else {
+                                about
+                            },
+                            *name == self.audio_device,
+                        )
+                    })
+                    .collect()
             }
             ALANG_MENU | SLANG_MENU => {
                 let (base, now) = if id == ALANG_MENU {
@@ -635,7 +671,7 @@ impl App {
                     self.loaded && !self.info.still,
                     self.repeat,
                 ),
-                normal(QUEUE_ORDER_MENU, "Queue and playback order  >"),
+                normal(QUEUE_ORDER_MENU, "Queue and playback order  ›"),
                 (
                     MARK_A,
                     "Set loop start here".into(),
@@ -739,7 +775,7 @@ impl App {
                     normal(MEDIA_MENU, "Folders, queues and recent files  ›"),
                     normal(PLAYBACK_MENU, "Playback options  ›"),
                     separator(),
-                    normal(REVIEW_MENU, "Review and snapshots  >"),
+                    normal(REVIEW_MENU, "Review and snapshots  ›"),
                     self.pin_menu_item(),
                     separator(),
                     normal(PREFERENCES, "Preferences\tCtrl+,"),
@@ -1166,6 +1202,7 @@ impl App {
                 SOUND_RESET => self.reset_sound(),
                 SOUND_DIALOGUE => self.toggle_dialogue(),
                 SOUND_MUTE => self.action(VOL),
+                SOUND_OUTPUT => self.popup(DEVICE_MENU),
                 SOUND_RECONNECT if self.can_reconnect_audio() => {
                     let tag = self.source_generation;
                     self.audio_reconnect = Some(tag);
@@ -1267,7 +1304,7 @@ impl App {
                 SUB | SPEED | AUDIO | MORE | RECENT | CHAPTERS | DUAL_MENU | TIMELINE_MENU
                 | MEDIA_MENU | PLAYBACK_MENU | REVIEW_MENU | QUEUE_ORDER_MENU | CAPTION_TUNING
                 | AUDIO_SYNC_MENU | BOOKMARKS_MENU | SCENE_MENU | ASPECT_MENU | SLEEP_MENU
-                | ALANG_MENU | SLANG_MENU => self.popup(id),
+                | ALANG_MENU | SLANG_MENU | DEVICE_MENU => self.popup(id),
                 SLEEP_OFF | SLEEP_END | SLEEP_EXTEND | SLEEP_BADGE => self.sleep_action(id),
                 _ if (SLEEP_PRESET..SLEEP_PRESET + sleep::PRESETS.len()).contains(&id) => {
                     self.sleep_action(id)
@@ -1600,6 +1637,7 @@ impl App {
                 COPY_FRAME if self.loaded && self.info.width > 0 => {
                     self.engine.send(Command::CopyFrame)
                 }
+                COPY_FRAME | SCREENSHOT => self.notify("Open a video to copy or save a frame."),
                 SHOW_IN_FOLDER => {
                     if let Some(file) = self.playing_file() {
                         // Explorer opens the folder with the file selected.
@@ -1733,6 +1771,25 @@ impl App {
                     self.hold_speed = None;
                     self.set("speed", &SPEEDS[id - RATE].to_string())
                 }
+                _ if (DEVICE..DEVICE + 64).contains(&id) => {
+                    let Some((name, about)) = self.device_menu.borrow().get(id - DEVICE).cloned()
+                    else {
+                        return;
+                    };
+                    let name = if name == "auto" { String::new() } else { name };
+                    self.engine.send(Command::AudioDevice(Some(name.clone())));
+                    self.settings.audio_device = name.clone();
+                    let label = if name.is_empty() {
+                        "the system default"
+                    } else {
+                        &about
+                    };
+                    if !self.private && self.settings.write().is_err() {
+                        self.notify("Changed for this session. Couldn't save preferences.");
+                    } else {
+                        self.notify(format!("Sound plays through {label}"));
+                    }
+                }
                 _ if (ALANG..ALANG + crate::languages::Lang::COUNT).contains(&id)
                     || (SLANG..SLANG + crate::languages::Lang::COUNT).contains(&id) =>
                 {
@@ -1751,11 +1808,7 @@ impl App {
                     if !self.private && self.settings.write().is_err() {
                         self.notify("Changed for this session. Couldn't save preferences.");
                     } else {
-                        self.notify(format!(
-                            "{} prefer {} from the next file",
-                            if audio { "Audio tracks" } else { "Subtitles" },
-                            lang.name()
-                        ));
+                        self.notify(lang.chosen_message(audio));
                     }
                 }
                 _ if (AUD..AUD + self.info.audio_tracks.len()).contains(&id) => {

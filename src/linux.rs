@@ -112,6 +112,14 @@ struct Desktop {
     subpos: f64,
     caption_color: Color,
     languages: model::Languages,
+    /// Sound outputs as (mpv name, description), refreshed on opening
+    /// the Audio and subtitles panel.
+    audio_devices: Vec<(String, String)>,
+    /// Recent local files, newest first (none in a private window).
+    /// Shared with the resume save, which notes where the film stopped.
+    recent: std::cell::RefCell<Vec<model::RecentItem>>,
+    /// A Recent entry being opened, to drop it if it is gone.
+    recent_try: Option<PathBuf>,
     toast_until: Option<Instant>,
     captions_hidden: bool,
     preview: preview::Preview,
@@ -276,6 +284,9 @@ pub fn run() -> Result<(), String> {
         subpos: 100.,
         caption_color: model::caption_color(private),
         languages: model::languages(private),
+        audio_devices: Vec::new(),
+        recent: model::recent(private).into(),
+        recent_try: None,
         toast_until: None,
         captions_hidden: false,
         preview: Default::default(),
@@ -343,6 +354,18 @@ pub fn run() -> Result<(), String> {
         .choices("slang", &names, Some(app.languages.subtitles.index()));
     app.player.set("alang", app.languages.audio.mpv())?;
     app.player.set("slang", app.languages.subtitles.mpv())?;
+    let device = model::audio_device(private);
+    if !device.is_empty() {
+        if app.player.audio_devices().iter().any(|(n, _)| *n == device) {
+            app.player.set("audio-device", &device)?;
+        } else {
+            app.toast(
+                "Your chosen sound output isn't connected. Playing through the system default.",
+            );
+        }
+    }
+    app.devices_ui();
+    app.recent_ui();
     app.sub_ui();
     app.empty();
     if let Some(kept) = model::take_notes_recovery(private) {
@@ -491,6 +514,7 @@ impl Desktop {
         self.ui.show("splash", true);
         self.ui.show("start_actions", true);
         self.ui.show("hint", true);
+        self.recent_ui();
         self.ui.show("skip", false);
         self.ui.show("seek", true);
         self.ui.show("rejoin", false);
@@ -627,8 +651,19 @@ impl Desktop {
     }
     fn load_scan(&mut self, scan: Scan, pause: bool) -> Result<(), String> {
         if scan.files.is_empty() {
+            // A Recent entry that was moved or deleted leaves the list.
+            if let Some(gone) = self.recent_try.take() {
+                self.recent.borrow_mut().retain(|r| r.path != gone);
+                let _ = model::save_recent(self.private, &self.recent.borrow());
+                self.recent_ui();
+                return Err(format!(
+                    "{} is no longer there, so it was removed from Recent.",
+                    file_title(&gone)
+                ));
+            }
             return Err("No playable local media in this selection.".into());
         }
+        self.recent_try = None;
         // Also after a file failed to play (no source): keep the queue.
         if scan.append && !self.queue.is_empty() {
             let first_new = self.queue.len();
@@ -787,6 +822,27 @@ impl Desktop {
                         Some(Source::File(p)) => model::marks_path(p, self.private),
                         _ => None,
                     };
+                    if let Some(Source::File(p)) = &self.source
+                        && !self.private
+                    {
+                        let p = p.clone();
+                        {
+                            let mut recent = self.recent.borrow_mut();
+                            let kept = recent
+                                .iter()
+                                .position(|old| old.path == p)
+                                .map(|i| recent.remove(i))
+                                .unwrap_or(model::RecentItem {
+                                    path: p,
+                                    ..Default::default()
+                                });
+                            recent.insert(0, kept);
+                            recent.truncate(model::RECENT);
+                            let _ = model::save_recent(self.private, &recent);
+                        }
+                        self.recent_try = None;
+                        self.recent_ui();
+                    }
                     self.marks = self
                         .mark_file
                         .as_deref()
@@ -843,6 +899,12 @@ impl Desktop {
     }
     fn metadata(&mut self) {
         self.tracks = model::info(&self.player);
+        if self.ab.tracks_pending && self.mark_file.is_some() {
+            self.tracks_restore();
+            self.tracks = model::info(&self.player);
+        } else if self.ab.tracks_pending {
+            self.ab.tracks_pending = false;
+        }
         let t = &self.tracks;
         if !t.video && !t.audio.is_empty() {
             self.ui.show("splash", true);
@@ -874,7 +936,8 @@ impl Desktop {
                 audio
             }
             .as_slice(),
-            Some(t.audio.iter().position(|n| n.selected).unwrap_or(0)),
+            // Audio turned off selects no row rather than the first.
+            t.audio.iter().position(|n| n.selected),
         );
         let subtitles = std::iter::once("Off".to_owned())
             .chain(t.subs.iter().map(|n| n.label.clone()))
@@ -1091,7 +1154,17 @@ impl Desktop {
             self.ui
                 .enable(key, !self.tracks.chapters.is_empty() && self.can_seek());
         }
-        self.ui.enable("captions", self.loaded);
+        // Preferred languages and the sound output are set before a file.
+        self.ui.enable("captions", true);
+        for id in [
+            "add_audio",
+            "add_sub",
+            "search_subs",
+            "sub_earlier",
+            "sub_later",
+        ] {
+            self.ui.enable(id, self.loaded && self.tracks.video);
+        }
         self.ui.enable("audio", !self.tracks.audio.is_empty());
         self.ui.enable("subs", !self.tracks.subs.is_empty());
         for id in ["turn", "aspect", "reset", "screenshot", "copy_frame"] {
@@ -1306,6 +1379,90 @@ impl Desktop {
         }
         Ok(())
     }
+    /// The Recent files list and the start screen's Continue button.
+    fn recent_ui(&mut self) {
+        let recent = self.recent.borrow().clone();
+        let mut names = vec!["Open a recent file…".to_owned()];
+        names.extend(recent.iter().map(|r| {
+            let p = &r.path;
+            let folder = p
+                .parent()
+                .and_then(|d| d.file_name())
+                .map(|d| d.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let title = model::file_title(p);
+            if folder.is_empty() {
+                title
+            } else {
+                format!("{title}  ·  {folder}")
+            }
+        }));
+        self.ui.choices("recent", &names, Some(0));
+        self.ui.enable("recent", !recent.is_empty());
+        self.ui.enable("clear_recent", !recent.is_empty());
+        self.ui.show("recent_heading", !self.private);
+        self.ui.show("recent_row", !self.private);
+        // As on Windows: the newest file with a place to continue from.
+        match recent
+            .iter()
+            .find_map(|r| media::safe_resume(r.pos, r.length).map(|at| (at, r)))
+        {
+            Some((at, r)) => {
+                let full = model::file_title(&r.path);
+                let mut title: String = full.chars().take(40).collect();
+                if full.chars().count() > 40 {
+                    title.push('…');
+                }
+                self.ui.button_label(
+                    "start_continue",
+                    &format!(
+                        "Continue at {}  ·  {title}",
+                        crate::review_notes::stamp(at, false)
+                    ),
+                );
+                self.ui.show("start_continue", true);
+            }
+            None => self.ui.show("start_continue", false),
+        }
+    }
+    fn recent_open(&mut self, i: usize) -> Result<(), String> {
+        let Some(p) = self.recent.borrow().get(i).map(|r| r.path.clone()) else {
+            return Ok(());
+        };
+        self.ui.dismiss();
+        self.recent_try = Some(p.clone());
+        self.files("open", vec![p])
+    }
+    fn recent_continue(&mut self) -> Result<(), String> {
+        let at = self
+            .recent
+            .borrow()
+            .iter()
+            .position(|r| media::safe_resume(r.pos, r.length).is_some());
+        match at {
+            Some(i) => self.recent_open(i),
+            None => Ok(()),
+        }
+    }
+    /// Fill the Sound output list; "auto" reads as the system default.
+    fn devices_ui(&mut self) {
+        self.audio_devices = self.player.audio_devices();
+        let now = self.player.get("audio-device");
+        let names: Vec<&str> = self
+            .audio_devices
+            .iter()
+            .map(|(n, d)| {
+                if n == "auto" {
+                    "System default"
+                } else {
+                    d.as_str()
+                }
+            })
+            .collect();
+        let at = self.audio_devices.iter().position(|(n, _)| *n == now);
+        self.ui.choices("audio_device", &names, at);
+        self.ui.enable("audio_device", self.audio_devices.len() > 1);
+    }
     fn sub_ui(&self) {
         self.ui.value("size", self.size);
         self.ui.label("size_text", &format!("{:.0}%", self.size));
@@ -1499,6 +1656,7 @@ impl Desktop {
                 // B's picture must go while the window still exists.
                 self.lab_close();
                 self.levels_save();
+                clip::keep();
                 return Ok(true);
             }
             Action::Move => self.motion(),
@@ -1525,6 +1683,32 @@ impl Desktop {
                 _ => (),
             },
             Action::Select(name, i) => match name {
+                "recent" => {
+                    if i > 0 {
+                        self.ui.choose("recent", 0);
+                        self.recent_open(i - 1)?;
+                    }
+                }
+                "audio_device" => {
+                    if let Some((device, about)) = self.audio_devices.get(i).cloned() {
+                        let label = if device == "auto" {
+                            "the system default".to_owned()
+                        } else {
+                            about
+                        };
+                        if self.player.set("audio-device", &device).is_err() {
+                            self.toast("Couldn't switch to that sound output.");
+                            self.devices_ui();
+                        } else {
+                            let keep = if device == "auto" { "" } else { &device };
+                            if model::save_audio_device(self.private, keep).is_err() {
+                                self.toast("Changed for this session. Could not save it.");
+                            } else {
+                                self.toast(&format!("Sound plays through {label}."));
+                            }
+                        }
+                    }
+                }
                 "alang" | "slang" => {
                     if let Some(lang) = crate::languages::Lang::from_index(i) {
                         let audio = name == "alang";
@@ -1539,11 +1723,7 @@ impl Desktop {
                             if model::save_languages(self.private, self.languages).is_err() {
                                 self.toast("Changed for this session. Could not save it.");
                             } else {
-                                self.toast(&format!(
-                                    "{} prefer {} from the next file.",
-                                    if audio { "Audio tracks" } else { "Subtitles" },
-                                    lang.name()
-                                ));
+                                self.toast(&format!("{}.", lang.chosen_message(audio)));
                             }
                         }
                     }
@@ -1604,6 +1784,16 @@ impl Desktop {
                 "escape" if self.fullscreen => self.fullscreen(),
                 "full" => self.fullscreen(),
                 "start_open" => self.ui.file_dialog("open"),
+                "start_continue" => self.recent_continue()?,
+                "clear_recent" => {
+                    self.recent.borrow_mut().clear();
+                    if model::save_recent(self.private, &self.recent.borrow()).is_err() {
+                        self.toast("Could not clear recent files.");
+                    } else {
+                        self.toast("Recent files cleared.");
+                    }
+                    self.recent_ui();
+                }
                 // Ctrl+S and Ctrl+C reach here even while the button is disabled.
                 "screenshot" | "copy_frame" if !(self.loaded && self.tracks.video) => {}
                 "copy_frame" => {
@@ -1612,6 +1802,8 @@ impl Desktop {
                         .frame_bgr0("subtitles")
                         .and_then(|(w, h, px)| clip::copy_frame(w, h, &px));
                     match copied {
+                        // Frame Lab's B is a separate player.
+                        Ok(()) if self.lab.is_some() => self.toast("Video A's frame copied."),
                         Ok(()) => self.toast("Frame copied."),
                         Err(e) => self.toast(&e),
                     }
@@ -1686,7 +1878,10 @@ impl Desktop {
                     self.notes_ui();
                     self.ui.pop(op);
                 }
-                "captions" if self.loaded => self.ui.pop(op),
+                "captions" => {
+                    self.devices_ui();
+                    self.ui.pop(op);
+                }
                 "shift_left" | "shift_right" => {
                     let left = op == "shift_left";
                     // Shift+arrow moves the Frame Lab wipe, otherwise seeks

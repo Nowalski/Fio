@@ -40,6 +40,7 @@ unsafe extern "C" {
     pub fn gtk_disable_setlocale();
     pub fn gtk_clipboard_get(selection: Ptr) -> Ptr;
     pub fn gtk_clipboard_set_image(clipboard: Ptr, pixbuf: Ptr);
+    pub fn gtk_clipboard_store(clipboard: Ptr);
     pub fn gtk_widget_set_name(w: Ptr, text: Str);
     pub fn gtk_widget_set_tooltip_text(w: Ptr, text: Str);
     pub fn gtk_widget_set_has_tooltip(w: Ptr, has: i32);

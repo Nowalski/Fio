@@ -122,6 +122,9 @@ pub struct Recent {
     pub length: f64,
     #[serde(default)]
     pub identity: Option<Identity>,
+    /// Audio and subtitle choices and timing the viewer made in this file.
+    #[serde(default, skip_serializing_if = "crate::track_memory::Tracks::is_empty")]
+    pub tracks: crate::track_memory::Tracks,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Identity {
@@ -228,6 +231,8 @@ pub struct Settings {
     pub dialogue_boost: bool,
     pub audio_lang: crate::languages::Lang,
     pub sub_lang: crate::languages::Lang,
+    /// mpv's name for the chosen sound output; empty follows the system.
+    pub audio_device: String,
     pub captions: Captions,
     #[serde(deserialize_with = "crate::update::deserialize_channel")]
     pub update_channel: crate::update::Channel,
@@ -235,6 +240,8 @@ pub struct Settings {
     history_epoch: u64,
     #[serde(skip)]
     baseline: Option<Preferences>,
+    #[serde(skip)]
+    device_baseline: String,
     #[serde(skip)]
     recent_changes: Vec<Recent>,
     #[serde(skip)]
@@ -275,11 +282,13 @@ impl Default for Settings {
             dialogue_boost: false,
             audio_lang: Default::default(),
             sub_lang: Default::default(),
+            audio_device: String::new(),
             captions: Captions::default(),
             update_channel: crate::update::Channel::Stable,
             window: None,
             history_epoch: 0,
             baseline: None,
+            device_baseline: String::new(),
             recent_changes: Vec::new(),
             clear_on_save: false,
         }
@@ -343,9 +352,16 @@ impl Settings {
             s.recent.clear();
         }
         s.recent.retain(|r| crate::media::path_in_scope(&r.path));
+        for r in &mut s.recent {
+            r.tracks = std::mem::take(&mut r.tracks).bounded();
+        }
         // Keep resume points past the shown 50, as `remember` does.
         trim_recent(&mut s.recent);
+        if s.audio_device.len() > 512 || s.audio_device.chars().any(char::is_control) {
+            s.audio_device.clear();
+        }
         s.baseline = Some(s.saved_preferences());
+        s.device_baseline = s.audio_device.clone();
         s
     }
     pub fn clear_recent(&mut self) {
@@ -369,7 +385,9 @@ impl Settings {
             .create(true)
             .truncate(false)
             .open(p.with_extension("lock"))?;
-        let mut retries = 10;
+        // The other window holds the lock through a read, merge, sync and
+        // rename, which can pass 100 ms on a busy disk: wait up to 1.5 s.
+        let mut retries = 150;
         loop {
             match guard.try_lock() {
                 Ok(()) => break,
@@ -441,6 +459,9 @@ impl Settings {
         if self.captions.color != baseline.captions.color {
             disk.captions.color = self.captions.color;
         }
+        if self.audio_device != self.device_baseline {
+            disk.audio_device = self.audio_device.clone();
+        }
         if self.clear_on_save {
             disk.history_epoch = disk
                 .history_epoch
@@ -481,10 +502,14 @@ impl Settings {
         if self.clear_on_save {
             self.history_epoch = disk.history_epoch;
         }
+        for r in &mut disk.recent {
+            r.tracks = std::mem::take(&mut r.tracks).bounded();
+        }
         self.recent = disk.recent;
         self.recent_changes.clear();
         self.clear_on_save = false;
         self.baseline = Some(self.saved_preferences());
+        self.device_baseline = self.audio_device.clone();
         Ok(())
     }
     /// The saved position and the file identity it belongs to, without
@@ -562,11 +587,25 @@ impl Settings {
             } else {
                 0.
             };
+            // Track choices belong to these exact bytes, like the resume point.
+            let tracks = self
+                .recent
+                .iter()
+                .find(|old| {
+                    same_path(&old.path, path)
+                        && old
+                            .identity
+                            .zip(identity)
+                            .is_some_and(|(old, now)| now.resumes(&old))
+                })
+                .map(|old| old.tracks.clone())
+                .unwrap_or_default();
             let item = Recent {
                 path: path.to_path_buf(),
                 pos: safe_resume(pos, length).unwrap_or_default(),
                 length,
                 identity,
+                tracks,
             };
             self.recent.retain(|r| !same_path(&r.path, path));
             self.recent.insert(0, item.clone());
@@ -574,6 +613,41 @@ impl Settings {
             self.recent_changes.retain(|r| !same_path(&r.path, path));
             self.recent_changes.insert(0, item);
             trim_recent(&mut self.recent_changes);
+        }
+    }
+}
+impl Settings {
+    /// Track choices saved for this file, if its bytes are unchanged.
+    pub fn tracks_for(
+        &self,
+        path: &Path,
+        identity: Option<Identity>,
+    ) -> Option<crate::track_memory::Tracks> {
+        let now = identity?;
+        self.recent
+            .iter()
+            .find(|r| same_path(&r.path, path))
+            .filter(|r| r.identity.is_some_and(|saved| now.resumes(&saved)))
+            .map(|r| r.tracks.clone())
+            .filter(|t| !t.is_empty())
+    }
+    /// Keep track choices on the Recent row `remember_loaded` just wrote.
+    pub fn remember_tracks(&mut self, path: &Path, tracks: crate::track_memory::Tracks) {
+        if !self.history {
+            return;
+        }
+        let Some(row) = self.recent.iter_mut().find(|r| same_path(&r.path, path)) else {
+            return;
+        };
+        row.tracks = tracks;
+        let row = row.clone();
+        match self
+            .recent_changes
+            .iter_mut()
+            .find(|r| same_path(&r.path, path))
+        {
+            Some(change) => change.tracks = row.tracks,
+            None => self.recent_changes.insert(0, row),
         }
     }
 }
@@ -603,6 +677,7 @@ mod tests {
             pos,
             length: 3600.,
             identity: None,
+            tracks: Default::default(),
         };
         let mut list: Vec<_> = (0..60).map(|n| item(n, 0.)).collect();
         list.push(item(99, 600.));
@@ -756,6 +831,43 @@ mod tests {
         assert!(s.resume && s.compact_audio && s.dark_menus && !s.history && !s.auto_next);
         assert_eq!(s.volume, 42.);
         assert!(s.automatic_intros);
+    }
+    #[test]
+    fn sound_output_and_track_memory_survive_saves() {
+        let root = std::env::temp_dir().join(format!("fio-device-{}", std::process::id()));
+        let path = root.join("settings.json");
+        let film = root.join("film.mkv");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(&film, b"x").unwrap();
+        let mut s = Settings::load_from(Some(&path));
+        s.audio_device = "wasapi/{x}".into();
+        s.write_to(&path).unwrap();
+        // Back to the system default must be saved too.
+        s.audio_device.clear();
+        s.write_to(&path).unwrap();
+        assert_eq!(Settings::load_from(Some(&path)).audio_device, "");
+
+        let tracks = crate::track_memory::Tracks {
+            sub_delay: 0.5,
+            ..Default::default()
+        };
+        s.remember(&film, 0., 60.);
+        s.remember_tracks(&film, tracks.clone());
+        s.write_to(&path).unwrap();
+        let again = Settings::load_from(Some(&path));
+        assert_eq!(
+            again.tracks_for(&film, Identity::of(&film)),
+            Some(tracks.clone())
+        );
+        // A later save from a resume update keeps the choice.
+        let mut again = again;
+        again.remember(&film, 30., 60.);
+        again.write_to(&path).unwrap();
+        assert_eq!(
+            Settings::load_from(Some(&path)).tracks_for(&film, Identity::of(&film)),
+            Some(tracks)
+        );
+        std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn older_window_does_not_restore_history_or_override_other_preferences() {

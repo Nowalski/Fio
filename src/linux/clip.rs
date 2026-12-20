@@ -1,6 +1,15 @@
 //! Copy the current frame to the clipboard as an image.
 use super::ffi::*;
 
+/// Hands a copied frame to the desktop's clipboard manager before Fio
+/// quits. GTK does this only when gtk_main returns, which Fio's own loop
+/// never calls. Nothing happens if Fio doesn't own the clipboard.
+pub fn keep() {
+    unsafe {
+        gtk_clipboard_store(gtk_clipboard_get(gdk_atom_intern(c"CLIPBOARD".as_ptr(), 0)));
+    }
+}
+
 /// Puts tightly packed BGR0 rows on the clipboard. Cairo's RGB24 is the
 /// same byte order on little-endian machines, which every supported one is.
 pub fn copy_frame(w: usize, h: usize, bgr0: &[u8]) -> Result<(), String> {

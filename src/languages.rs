@@ -30,6 +30,15 @@ const CHOICES: &[(&str, &str, &str)] = &[
 pub struct Lang(u8);
 
 impl Lang {
+    /// What changes after picking this language, without a full stop.
+    pub fn chosen_message(self, audio: bool) -> String {
+        let what = if audio { "Audio tracks" } else { "Subtitles" };
+        if self.index() == 0 {
+            format!("{what} follow each file's own default from the next file")
+        } else {
+            format!("{what} prefer {} from the next file", self.name())
+        }
+    }
     #[cfg_attr(not(windows), allow(dead_code))]
     pub const COUNT: usize = CHOICES.len();
     pub fn all() -> impl Iterator<Item = Lang> {

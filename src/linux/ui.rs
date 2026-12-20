@@ -148,6 +148,8 @@ const CLICKS: &[&str] = &[
     "start_open",
     "stream",
     "start_stream",
+    "start_continue",
+    "clear_recent",
     "queue",
     "more",
     "prev",
@@ -238,6 +240,8 @@ const COMBOS: &[&str] = &[
     "subs2",
     "caption_color",
     "alang",
+    "audio_device",
+    "recent",
     "slang",
     "sleep",
     "cue_results",
@@ -797,6 +801,11 @@ impl Ui {
             #[cfg(target_os = "macos")]
             let layout = layout
                 .replace("Alt+M or Shift+F10", "⌘, or ⌥M")
+                // F1 and F11 are brightness and Show Desktop on a Mac.
+                .replace("F1 for shortcuts", "? for shortcuts")
+                .replace(">F or F11<", ">F or ⌃⌘F<")
+                .replace("Ctrl+Shift+", "⇧⌘")
+                .replace("Ctrl+wheel", "⌘+scroll")
                 .replace("Ctrl+", "⌘");
             if gtk_builder_add_from_string(
                 builder,

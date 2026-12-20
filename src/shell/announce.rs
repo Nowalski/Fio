@@ -50,6 +50,32 @@ pub(super) fn say(parent: HWND, text: &str) {
     }
 }
 
+/// Gives a control with a painted heading its accessible name.
+pub(super) fn name(control: HWND, text: &str) {
+    use windows::{
+        Win32::{
+            Foundation::HWND as Hwnd,
+            System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
+            UI::Accessibility::{CAccPropServices, IAccPropServices, PROPID_ACC_NAME},
+        },
+        core::PCWSTR,
+    };
+    let text = wide(text);
+    unsafe {
+        if let Ok(props) =
+            CoCreateInstance::<_, IAccPropServices>(&CAccPropServices, None, CLSCTX_INPROC_SERVER)
+        {
+            let _ = props.SetHwndPropStr(
+                Hwnd(control),
+                OBJID_CLIENT as u32,
+                CHILDID_SELF,
+                PROPID_ACC_NAME,
+                PCWSTR(text.as_ptr()),
+            );
+        }
+    }
+}
+
 fn polite(label: HWND) {
     use windows::Win32::{
         Foundation::HWND as Hwnd,

@@ -270,6 +270,15 @@
                           </object>
                         </child>
                         <child>
+                          <object class="GtkButton" id="start_continue">
+                            <property name="visible">False</property>
+                            <property name="label">Continue</property>
+                            <style>
+                              <class name="soft"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
                           <object class="GtkButton" id="start_stream">
                             <property name="visible">True</property>
                             <property name="label">Open stream</property>
@@ -1081,6 +1090,39 @@
         <property name="orientation">vertical</property>
         <property name="margin">14</property>
         <property name="width-request">290</property>
+        <child>
+          <object class="GtkLabel" id="recent_heading">
+            <property name="visible">True</property>
+            <property name="label">Recent files</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox" id="recent_row">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkComboBoxText" id="recent">
+                <property name="visible">True</property>
+                <property name="tooltip-text">Open a file you played recently</property>
+                <property name="hexpand">1</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="clear_recent">
+                <property name="visible">True</property>
+                <property name="label">Clear</property>
+                <property name="tooltip-text">Clear recent files</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
@@ -2023,6 +2065,23 @@
                 </style>
               </object>
             </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Sound output</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkComboBoxText" id="audio_device">
+            <property name="visible">True</property>
+            <property name="tooltip-text">Choose the speakers or headphones Fio plays through</property>
+            <property name="hexpand">1</property>
           </object>
         </child>
         <child>
