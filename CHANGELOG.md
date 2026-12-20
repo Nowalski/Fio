@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Windows: panels (Preferences, Queue, Help, Picture and the rest) open inside the player's top-right corner instead of as a separate window with its own title bar. They stay above the play bar, move with the player, and can still be dragged aside (double-click the header to put one back). Every page has the same width.
+- Windows: pages reached from another page (Preferences › Help › About › Licenses, About › Updates, Picture › Matte framing) have a **‹ Back** button in the header; the mouse back button, **Alt+←** and **Backspace** work too. Help and About entries are clear links, and About links to Updates.
+- Windows: no button is highlighted when a panel opens; the keyboard focus ring appears once you press Tab or another key.
+- Windows: Preferences has a search box (**Ctrl+F** in Preferences; Esc clears it), and Picture, Sound and Captions are tabs of one panel.
+- Linux and macOS preview: **Play next automatically**, **Remember recent files** and **Resume from saved time** can be turned off in the menu, as in Windows Preferences. Turning recent files off clears the list. Screen readers announce Fio's messages.
 - Windows and Linux: picking an audio or subtitle track in one file no longer carries its track number into the next file, so each file starts from your preferred languages.
 - Windows: the Sound tool (**V**) shows the sound output and opens the list of outputs. A chosen output that comes back (plugged in, switched on) is used again, and switching back to the system default is saved.
 - Windows: **Esc** in the scene marker editor asks before discarding unsaved edits, Ctrl+C and Ctrl+S say what to do when no video is open, screen readers name the queue, notes, shortcut, scene and subtitle lists, and settings saved while another Fio window is saving wait for it instead of failing.
