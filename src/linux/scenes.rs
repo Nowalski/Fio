@@ -300,7 +300,10 @@ impl Desktop {
         let count = ranges.len();
         self.scenes_replace(ranges)?;
         self.intro_restore(intro);
-        self.toast(&format!("Imported {count} scene markers."));
+        self.toast(&format!(
+            "Imported {}.",
+            super::model::count(count, "scene marker", "scene markers")
+        ));
         Ok(())
     }
 

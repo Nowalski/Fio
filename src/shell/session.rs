@@ -412,7 +412,7 @@ impl App {
         self.initial_b = None;
         self.remember();
         self.end_compare();
-        self.queue.current = None;
+        self.queue.clear_current();
         self.refresh_queue(None);
         self.refresh_notes();
         self.stream = Some(stream.clone());

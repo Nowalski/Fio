@@ -32,6 +32,14 @@ pub(super) struct Lab {
     tone: super::tone::Tone,
 }
 
+impl Drop for Lab {
+    /// libmpv aborts if a player is destroyed while its render context
+    /// lives, and fields drop in declaration order (player first).
+    fn drop(&mut self) {
+        self.surface = None;
+    }
+}
+
 /// Where B should be for A's position, kept inside B's length.
 pub(super) fn b_target(a: f64, offset: f64, b_duration: Option<f64>) -> (f64, bool) {
     let want = a + offset;
@@ -98,6 +106,11 @@ impl Desktop {
 
     fn lab_area(&self, wipe: bool) -> super::ffi::Ptr {
         self.ui.w(if wipe { "cpu_bw" } else { "cpu_b" })
+    }
+
+    /// Frame Lab compares a local video (A) with another file (B).
+    pub(super) fn lab_ready(&self) -> bool {
+        self.lab.is_some() || (self.loaded && self.tracks.video && !self.live)
     }
 
     pub(super) fn lab_close(&mut self) {

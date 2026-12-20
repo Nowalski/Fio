@@ -240,6 +240,12 @@ impl Queue {
         }
         Some(j)
     }
+    /// Nothing from the queue is playing (a stream took over).
+    pub fn clear_current(&mut self) {
+        self.current = None;
+        // There's no active position to anchor a shuffled pass anymore.
+        self.shuffle = None;
+    }
     pub fn remove_failed(&mut self, i: usize) -> bool {
         if self.current != Some(i) || i >= self.files.len() {
             return false;

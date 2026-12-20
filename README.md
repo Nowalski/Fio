@@ -145,7 +145,7 @@ The test PC ran Windows 11 on a Ryzen 7 9800X3D with an RTX 5080, using syntheti
 - **No account:** no sign-in, ads, analytics or paid tier. Recents, resume positions and preferences stay on your computer.
 - **Private mode:** `FioPlayer.exe --private` (or `fio-player --private`) plays without reading or saving those settings. Exports you ask for still create files.
 - **Nothing uploaded:** subtitle search, intro suggestions, scopes and Whisper subtitles all run on your machine. Fio ships no speech model; you choose your own whisper.cpp program and model.
-- **Updates on request:** the Windows updater looks for a release only when you ask, and never in a private session.
+- **Updates on request:** Fio looks for a release only when you ask, and never in a private session.
 
 ## Build from source
 
@@ -184,9 +184,14 @@ Cargo downloads the locked Rust dependencies on the first build. The script does
 | Frame Lab | <kbd>L</kbd> |
 | Compare a second file | <kbd>B</kbd> |
 | Step backward / forward | <kbd>,</kbd> / <kbd>.</kbd> |
+| Previous / next subtitle line | <kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>→</kbd> |
+| Previous / next chapter | <kbd>Shift</kbd>+<kbd>Page Up</kbd> / <kbd>Page Down</kbd> |
+| Jump to 10% … 90% | <kbd>1</kbd> … <kbd>9</kbd> |
 | Leave a timecoded note | <kbd>N</kbd> |
 | Preferences | <kbd>Ctrl</kbd>+<kbd>,</kbd> |
 | All shortcuts | <kbd>F1</kbd> |
+
+On Linux a few letters differ (B bookmarks, C chapters, L Frame Lab compare); see the [Linux guide](docs/linux.md).
 
 </details>
 

@@ -242,7 +242,16 @@ impl Player {
             ("input-media-keys", "no"),
             ("sub-auto", "exact"),
             // Release folders often keep subtitles in a Subs folder.
-            ("sub-file-paths", "subs:Subs:subtitles:Subtitles:sub:Sub"),
+            // A path list: `;` separates it on Windows (where folder names
+            // ignore case), `:` elsewhere.
+            (
+                "sub-file-paths",
+                if cfg!(windows) {
+                    "subs;subtitles;sub"
+                } else {
+                    "subs:Subs:subtitles:Subtitles:sub:Sub"
+                },
+            ),
             ("audio-file-auto", "no"),
             ("audio-display", "embedded-first"),
             ("cover-art-auto", "no"),

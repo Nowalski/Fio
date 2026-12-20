@@ -87,6 +87,11 @@ impl Desktop {
         if !self.ab.resume || !self.loaded || self.duration <= 0. {
             return;
         }
+        // A Frame Lab swap seeks to its own point.
+        if self.lab_pending.is_some() {
+            self.ab.resume = false;
+            return;
+        }
         self.ab.resume = false;
         // The first periodic save waits, so a seek still on its way can't
         // overwrite the saved time with the start of the file.

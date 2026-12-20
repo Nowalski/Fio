@@ -371,7 +371,7 @@
                 <property name="visible">False</property>
                 <property name="draw-value">False</property>
                 <property name="width-request">140</property>
-                <property name="tooltip-text">Wipe position (Shift+Left / Shift+Right)</property>
+                <property name="tooltip-text">Wipe position  ·  Shift+Left / Shift+Right</property>
               </object>
             </child>
             <child>
@@ -389,7 +389,7 @@
                       <object class="GtkButton" id="lab_mode">
                         <property name="visible">True</property>
                         <property name="label">Wipe</property>
-                        <property name="tooltip-text">Switch between side by side and a wipe with a movable divider (W)</property>
+                        <property name="tooltip-text">Switch between side by side and a wipe with a movable divider  ·  W</property>
                         <style>
                           <class name="soft"/>
                         </style>
@@ -427,7 +427,7 @@
                       <object class="GtkButton" id="lab_b_back">
                         <property name="visible">True</property>
                         <property name="label">−1 frame</property>
-                        <property name="tooltip-text">Show B one frame earlier relative to A (Shift+minus)</property>
+                        <property name="tooltip-text">Show B one frame earlier relative to A  ·  Shift+minus</property>
                         <style>
                           <class name="soft"/>
                         </style>
@@ -437,7 +437,7 @@
                       <object class="GtkButton" id="lab_b_fwd">
                         <property name="visible">True</property>
                         <property name="label">+1 frame</property>
-                        <property name="tooltip-text">Show B one frame later relative to A (Shift+plus)</property>
+                        <property name="tooltip-text">Show B one frame later relative to A  ·  Shift+= (+)</property>
                         <style>
                           <class name="soft"/>
                         </style>
@@ -447,7 +447,7 @@
                       <object class="GtkButton" id="lab_b_minus">
                         <property name="visible">True</property>
                         <property name="label">−10 ms</property>
-                        <property name="tooltip-text">Nudge B 10 ms earlier (minus)</property>
+                        <property name="tooltip-text">Nudge B 10 ms earlier  ·  minus</property>
                         <style>
                           <class name="soft"/>
                         </style>
@@ -457,7 +457,7 @@
                       <object class="GtkButton" id="lab_b_plus">
                         <property name="visible">True</property>
                         <property name="label">+10 ms</property>
-                        <property name="tooltip-text">Nudge B 10 ms later (plus)</property>
+                        <property name="tooltip-text">Nudge B 10 ms later  ·  =</property>
                         <style>
                           <class name="soft"/>
                         </style>
@@ -481,7 +481,7 @@
               <object class="GtkButton" id="lab_note">
                 <property name="visible">True</property>
                 <property name="label">Note</property>
-                <property name="tooltip-text">Add a timecoded review note (N)</property>
+                <property name="tooltip-text">Add a timecoded review note  ·  N</property>
                 <style>
                   <class name="soft"/>
                 </style>
@@ -648,7 +648,7 @@
                   <object class="GtkButton" id="repeat">
                     <property name="visible">True</property>
                     <property name="margin-start">10</property>
-                    <property name="tooltip-text">Repeat off · R to turn on</property>
+                    <property name="tooltip-text">Repeat off  ·  R to turn on</property>
                     <child>
                       <object class="GtkImage" id="repeat_icon">
                         <property name="visible">True</property>
@@ -822,7 +822,7 @@
               <object class="GtkButton" id="queue_up">
                 <property name="visible">True</property>
                 <property name="label">Move up</property>
-                <property name="tooltip-text">Play this file one place earlier</property>
+                <property name="tooltip-text">Move the playing file one place earlier in the queue</property>
                 <style>
                   <class name="soft"/>
                 </style>
@@ -832,7 +832,7 @@
               <object class="GtkButton" id="queue_down">
                 <property name="visible">True</property>
                 <property name="label">Move down</property>
-                <property name="tooltip-text">Play this file one place later</property>
+                <property name="tooltip-text">Move the playing file one place later in the queue</property>
                 <style>
                   <class name="soft"/>
                 </style>
@@ -1075,7 +1075,7 @@
         <property name="propagate-natural-height">True</property>
         <property name="max-content-height">560</property>
         <child>
-      <object class="GtkBox">
+      <object class="GtkBox" id="more_box">
         <property name="visible">True</property>
         <property name="spacing">8</property>
         <property name="orientation">vertical</property>
@@ -1288,7 +1288,7 @@
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
-            <property name="label">Sleep timer    Z</property>
+            <property name="label">Sleep timer  ·  Z</property>
             <property name="xalign">0</property>
             <style>
               <class name="subtle"/>
@@ -1959,6 +1959,13 @@
   <object class="GtkPopover" id="captions_popup">
     <property name="visible">False</property>
     <child>
+      <object class="GtkScrolledWindow" id="captions_scroll">
+        <property name="visible">True</property>
+        <property name="hscrollbar-policy">never</property>
+        <property name="propagate-natural-height">True</property>
+        <property name="propagate-natural-width">True</property>
+        <property name="max-content-height">560</property>
+        <child>
       <object class="GtkBox">
         <property name="visible">True</property>
         <property name="spacing">8</property>
@@ -2241,6 +2248,8 @@
           <class name="pcontent"/>
         </style>
       </object>
+        </child>
+      </object>
     </child>
   </object>
   <object class="GtkPopover" id="help_popup">
@@ -2262,7 +2271,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkScrolledWindow">
+          <object class="GtkScrolledWindow" id="help_scroll">
             <property name="visible">True</property>
             <property name="hscrollbar-policy">never</property>
             <property name="propagate-natural-height">True</property>
@@ -2274,6 +2283,62 @@
             <property name="row-spacing">5</property>
             <property name="column-spacing">28</property>
             <property name="margin-end">12</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Previous or next chapter</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">7</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Shift+Page Up / Down</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">7</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Jump to 10% … 90%</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">8</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">1 … 9</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">8</property>
+              </packing>
+            </child>
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
@@ -2481,7 +2546,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">7</property>
+                <property name="top-attach">9</property>
               </packing>
             </child>
             <child>
@@ -2495,11 +2560,11 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">7</property>
+                <property name="top-attach">9</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_hold">
                 <property name="visible">True</property>
                 <property name="label">Hold for 2×</property>
                 <property name="xalign">0</property>
@@ -2509,11 +2574,11 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">8</property>
+                <property name="top-attach">10</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_hold_key">
                 <property name="visible">True</property>
                 <property name="label">D</property>
                 <property name="xalign">1</property>
@@ -2523,7 +2588,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">8</property>
+                <property name="top-attach">10</property>
               </packing>
             </child>
             <child>
@@ -2537,7 +2602,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">9</property>
+                <property name="top-attach">11</property>
               </packing>
             </child>
             <child>
@@ -2551,7 +2616,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">9</property>
+                <property name="top-attach">11</property>
               </packing>
             </child>
             <child>
@@ -2565,7 +2630,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">10</property>
+                <property name="top-attach">12</property>
               </packing>
             </child>
             <child>
@@ -2579,7 +2644,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">10</property>
+                <property name="top-attach">12</property>
               </packing>
             </child>
             <child>
@@ -2593,7 +2658,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">11</property>
+                <property name="top-attach">13</property>
               </packing>
             </child>
             <child>
@@ -2607,7 +2672,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">11</property>
+                <property name="top-attach">13</property>
               </packing>
             </child>
             <child>
@@ -2621,7 +2686,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">12</property>
+                <property name="top-attach">14</property>
               </packing>
             </child>
             <child>
@@ -2635,7 +2700,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">12</property>
+                <property name="top-attach">14</property>
               </packing>
             </child>
             <child>
@@ -2649,7 +2714,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">13</property>
+                <property name="top-attach">15</property>
               </packing>
             </child>
             <child>
@@ -2663,7 +2728,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">13</property>
+                <property name="top-attach">15</property>
               </packing>
             </child>
             <child>
@@ -2677,7 +2742,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">14</property>
+                <property name="top-attach">16</property>
               </packing>
             </child>
             <child>
@@ -2691,7 +2756,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">14</property>
+                <property name="top-attach">16</property>
               </packing>
             </child>
             <child>
@@ -2705,7 +2770,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">15</property>
+                <property name="top-attach">17</property>
               </packing>
             </child>
             <child>
@@ -2719,7 +2784,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">15</property>
+                <property name="top-attach">17</property>
               </packing>
             </child>
             <child>
@@ -2733,7 +2798,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">16</property>
+                <property name="top-attach">18</property>
               </packing>
             </child>
             <child>
@@ -2747,7 +2812,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">16</property>
+                <property name="top-attach">18</property>
               </packing>
             </child>
             <child>
@@ -2761,7 +2826,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">17</property>
+                <property name="top-attach">19</property>
               </packing>
             </child>
             <child>
@@ -2775,7 +2840,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">17</property>
+                <property name="top-attach">19</property>
               </packing>
             </child>
             <child>
@@ -2789,7 +2854,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">18</property>
+                <property name="top-attach">20</property>
               </packing>
             </child>
             <child>
@@ -2803,7 +2868,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">18</property>
+                <property name="top-attach">20</property>
               </packing>
             </child>
             <child>
@@ -2817,7 +2882,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">19</property>
+                <property name="top-attach">21</property>
               </packing>
             </child>
             <child>
@@ -2831,7 +2896,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">19</property>
+                <property name="top-attach">21</property>
               </packing>
             </child>
             <child>
@@ -2845,7 +2910,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">20</property>
+                <property name="top-attach">22</property>
               </packing>
             </child>
             <child>
@@ -2859,11 +2924,11 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">20</property>
+                <property name="top-attach">22</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_note">
                 <property name="visible">True</property>
                 <property name="label">Note</property>
                 <property name="xalign">0</property>
@@ -2873,11 +2938,11 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">21</property>
+                <property name="top-attach">23</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_note_key">
                 <property name="visible">True</property>
                 <property name="label">N</property>
                 <property name="xalign">1</property>
@@ -2887,11 +2952,11 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">21</property>
+                <property name="top-attach">23</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_scopes">
                 <property name="visible">True</property>
                 <property name="label">Scopes</property>
                 <property name="xalign">0</property>
@@ -2901,11 +2966,11 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">22</property>
+                <property name="top-attach">24</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_scopes_key">
                 <property name="visible">True</property>
                 <property name="label">Ctrl+I</property>
                 <property name="xalign">1</property>
@@ -2915,11 +2980,11 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">22</property>
+                <property name="top-attach">24</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_lab">
                 <property name="visible">True</property>
                 <property name="label">Frame Lab</property>
                 <property name="xalign">0</property>
@@ -2929,11 +2994,11 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">23</property>
+                <property name="top-attach">25</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_lab_key">
                 <property name="visible">True</property>
                 <property name="label">L</property>
                 <property name="xalign">1</property>
@@ -2943,11 +3008,11 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">23</property>
+                <property name="top-attach">25</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_wipe">
                 <property name="visible">True</property>
                 <property name="label">Wipe</property>
                 <property name="xalign">0</property>
@@ -2957,11 +3022,11 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">24</property>
+                <property name="top-attach">26</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_wipe_key">
                 <property name="visible">True</property>
                 <property name="label">W</property>
                 <property name="xalign">1</property>
@@ -2971,13 +3036,13 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">24</property>
+                <property name="top-attach">26</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_nudge">
                 <property name="visible">True</property>
-                <property name="label">Shift B in Frame Lab</property>
+                <property name="label">Nudge B in Frame Lab</property>
                 <property name="xalign">0</property>
                 <style>
                   <class name="subtle"/>
@@ -2985,13 +3050,13 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">25</property>
+                <property name="top-attach">27</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_nudge_key">
                 <property name="visible">True</property>
-                <property name="label">− +  (Shift: one frame)</property>
+                <property name="label">−  =   ·   Shift: one frame</property>
                 <property name="xalign">1</property>
                 <style>
                   <class name="helpkey"/>
@@ -2999,11 +3064,11 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">25</property>
+                <property name="top-attach">27</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_tzoom">
                 <property name="visible">True</property>
                 <property name="label">Zoom timeline</property>
                 <property name="xalign">0</property>
@@ -3013,11 +3078,11 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">26</property>
+                <property name="top-attach">28</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_tzoom_key">
                 <property name="visible">True</property>
                 <property name="label">Wheel on seek bar</property>
                 <property name="xalign">1</property>
@@ -3027,11 +3092,11 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">26</property>
+                <property name="top-attach">28</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_tpan">
                 <property name="visible">True</property>
                 <property name="label">Pan timeline</property>
                 <property name="xalign">0</property>
@@ -3041,11 +3106,11 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">27</property>
+                <property name="top-attach">29</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_tpan_key">
                 <property name="visible">True</property>
                 <property name="label">Shift+wheel</property>
                 <property name="xalign">1</property>
@@ -3055,11 +3120,11 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">27</property>
+                <property name="top-attach">29</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_twhole">
                 <property name="visible">True</property>
                 <property name="label">Whole file</property>
                 <property name="xalign">0</property>
@@ -3069,11 +3134,11 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">28</property>
+                <property name="top-attach">30</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_twhole_key">
                 <property name="visible">True</property>
                 <property name="label">Ctrl+0</property>
                 <property name="xalign">1</property>
@@ -3083,7 +3148,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">28</property>
+                <property name="top-attach">30</property>
               </packing>
             </child>
             <child>
@@ -3097,7 +3162,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">29</property>
+                <property name="top-attach">31</property>
               </packing>
             </child>
             <child>
@@ -3111,7 +3176,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">29</property>
+                <property name="top-attach">31</property>
               </packing>
             </child>
             <child>
@@ -3125,7 +3190,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">30</property>
+                <property name="top-attach">32</property>
               </packing>
             </child>
             <child>
@@ -3139,7 +3204,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">30</property>
+                <property name="top-attach">32</property>
               </packing>
             </child>
             <child>
@@ -3153,7 +3218,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">31</property>
+                <property name="top-attach">33</property>
               </packing>
             </child>
             <child>
@@ -3167,7 +3232,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">31</property>
+                <property name="top-attach">33</property>
               </packing>
             </child>
             <child>
@@ -3181,7 +3246,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">32</property>
+                <property name="top-attach">34</property>
               </packing>
             </child>
             <child>
@@ -3195,7 +3260,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">32</property>
+                <property name="top-attach">34</property>
               </packing>
             </child>
             <child>
@@ -3209,7 +3274,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">33</property>
+                <property name="top-attach">35</property>
               </packing>
             </child>
             <child>
@@ -3223,7 +3288,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">33</property>
+                <property name="top-attach">35</property>
               </packing>
             </child>
             <child>
@@ -3237,7 +3302,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">34</property>
+                <property name="top-attach">36</property>
               </packing>
             </child>
             <child>
@@ -3251,7 +3316,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">34</property>
+                <property name="top-attach">36</property>
               </packing>
             </child>
             <child>
@@ -3265,7 +3330,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">35</property>
+                <property name="top-attach">37</property>
               </packing>
             </child>
             <child>
@@ -3279,7 +3344,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">35</property>
+                <property name="top-attach">37</property>
               </packing>
             </child>
             <child>
@@ -3293,7 +3358,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">36</property>
+                <property name="top-attach">38</property>
               </packing>
             </child>
             <child>
@@ -3307,7 +3372,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">36</property>
+                <property name="top-attach">38</property>
               </packing>
             </child>
             <child>
@@ -3321,7 +3386,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">37</property>
+                <property name="top-attach">39</property>
               </packing>
             </child>
             <child>
@@ -3335,7 +3400,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">37</property>
+                <property name="top-attach">39</property>
               </packing>
             </child>
             <child>
@@ -3349,7 +3414,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">38</property>
+                <property name="top-attach">40</property>
               </packing>
             </child>
             <child>
@@ -3363,7 +3428,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">38</property>
+                <property name="top-attach">40</property>
               </packing>
             </child>
           </object>

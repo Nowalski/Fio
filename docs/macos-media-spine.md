@@ -67,7 +67,6 @@ staged copies. A loader-relative static audit is followed by the native
 moving-pixel/audio/caption tests and ordinary clean Finder launch.
 Developer ID, notarization and Gatekeeper are subsequent owner-controlled
 steps, not a substitute for a reproducible closed runtime. See
-[the broader native runtime plan](macos-native-runtime-plan.md) and
 [the final Mac release gate](macos-distribution-gate.md).
 
 ## Reproduce the libplacebo generator failure without compiling C

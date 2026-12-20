@@ -92,7 +92,10 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
     const PROTOCOLS: c_int = 181;
     const REDIR_PROTOCOLS: c_int = 182;
     const HTTPS: c_long = 2;
-    let unavailable = |_| "Checking needs the system's libcurl (package libcurl4).".to_string();
+    let unavailable = |_| {
+        "Checking needs the system's libcurl (package libcurl4t64, or libcurl4 on older systems)."
+            .to_string()
+    };
     unsafe {
         let lib = Library::new("libcurl.so.4").map_err(unavailable)?;
         let init = *lib
@@ -134,6 +137,11 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
 
 impl Desktop {
     pub(super) fn update_click(&mut self) {
+        // As on Windows, a private window never contacts GitHub.
+        if self.private {
+            self.toast("Updates aren't checked in a private window.");
+            return;
+        }
         if let Some(url) = self.updates.offer.clone() {
             self.open_uri(&url);
             return;
@@ -173,12 +181,22 @@ impl Desktop {
                 self.toast(&format!("Fio is up to date. {v} is the latest stable."));
             }
             Ok(Found::Newer { version, deb }) => {
-                self.ui
-                    .button_label("update", &format!("Download Fio {version} (.deb)"));
-                self.updates.offer = Some(deb.unwrap_or_else(|| RELEASES.to_owned()));
-                self.toast(&format!(
-                    "Fio {version} is available. Download it, then install it with apt."
-                ));
+                if cfg!(target_os = "macos") {
+                    // The Mac preview has no .deb: offer the release page.
+                    self.ui
+                        .button_label("update", &format!("Get Fio {version} (release page)"));
+                    self.updates.offer = Some(RELEASES.to_owned());
+                    self.toast(&format!(
+                        "Fio {version} is available. The Mac preview zip is on the release page."
+                    ));
+                } else {
+                    self.ui
+                        .button_label("update", &format!("Download Fio {version} (.deb)"));
+                    self.updates.offer = Some(deb.unwrap_or_else(|| RELEASES.to_owned()));
+                    self.toast(&format!(
+                        "Fio {version} is available. Download it, then install it with apt."
+                    ));
+                }
             }
             Err(why) => {
                 self.ui.button_label("update", "Check for updates");

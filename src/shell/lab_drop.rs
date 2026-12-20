@@ -40,9 +40,9 @@ impl State {
         if let Some(error) = self.error {
             error
         } else if self.probe.is_some() {
-            "Checking video files..."
+            "Checking video files…"
         } else if self.waiting.is_some() {
-            "Opening split view..."
+            "Opening split view…"
         } else if !has_a {
             "Drop two videos together for a side-by-side comparison."
         } else if has_b {

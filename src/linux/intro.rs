@@ -79,8 +79,10 @@ impl Desktop {
         if end < self.duration - 1. {
             return Some((format!("Skip credits    {}", clock(end)), Some(end)));
         }
-        let next = self.current.map_or(0, |i| i + 1);
-        (next < self.queue.len()).then(|| ("Next episode".to_string(), None))
+        // Follows Next: wraps with Repeat queue, nothing for a stream.
+        self.current
+            .and(self.neighbor(true))
+            .map(|_| ("Next episode".to_string(), None))
     }
 
     /// A new file starts with no intro, no draft and no running scan.

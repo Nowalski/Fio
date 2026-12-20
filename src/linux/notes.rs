@@ -111,6 +111,27 @@ impl Desktop {
         }
     }
 
+    /// At quit, keeps notes nobody exported in the state folder.
+    pub(super) fn notes_recover(&self) {
+        let mut files: Vec<_> = self
+            .notes
+            .by_file
+            .iter()
+            .filter(|(_, n)| !n.is_empty())
+            .collect();
+        if files.is_empty() || self.private {
+            return;
+        }
+        files.sort_by(|a, b| a.0.cmp(b.0));
+        let mut text = String::from("# Fio review notes (not exported)\n");
+        for (file, notes) in files {
+            let body = export_notes(notes);
+            let body = body.split_once('\n').map_or("", |(_, rest)| rest);
+            text.push_str(&format!("\n## {}\n{body}", file.display()));
+        }
+        let _ = super::model::save_notes_recovery(self.private, &text);
+    }
+
     pub(super) fn notes_export(&mut self, dest: &std::path::Path) -> Result<(), String> {
         let notes = self.notes_here();
         if notes.is_empty() {

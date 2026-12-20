@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Windows and Linux: **Shift+Page Up / Page Down** go to the previous or next chapter, and **1** to **9** jump to 10% to 90% of the file.
+- Linux: fixed the queue's **Move up**, **Move down** and **Shuffle** buttons, which did nothing when clicked.
+- Linux: closing Frame Lab's B (Close B, Swap, opening another file or quitting) could crash Fio. B's picture is now released before its player.
+- Linux: a stream address that turns out to be a playlist no longer leaves Fio stuck on "Opening…".
+- Linux: an Add to queue scan still running when the next file starts is no longer thrown away, Swap in Frame Lab no longer flashes a "Resumed at…" message, and "Sleep timer cancelled" now shows when a different file opens.
+- Linux: review notes you didn't export are kept when you quit (in Fio's state folder), and Fio says where on the next start.
+- Linux: the Audio and subtitles menu scrolls in short windows, **Z** opens the menu at the Sleep timer, Frame Lab's compare button is off until a video is playing, choosing a bookmark selects it (Go jumps), and the seek preview no longer leaves another time's frame up.
+- Linux: "Next episode" on closing credits follows Next (it wraps with Repeat queue), the compact audio window grows back when a file fails, counts say "1 item", and screen readers hear the Repeat state.
+- Windows: subtitles in a `Subs`, `Subtitles` or `Sub` folder next to the video are now really found (the folder list used the Linux separator).
+- Windows: subtitle and audio timing menus are off when there is no subtitle or audio track to adjust, and changing Hardware decoding in Preferences says it applies on the next start.
+- Playlists: lists with old Mac (CR-only) line ends load, a name starting with `;` in M3U is kept, a Windows list with `sub\file.mkv` works on Linux, a UTF-16 list with a stray final byte loads, and bad PLS entries are counted.
+- Linux: **G** (go to time) accepts SRT-style times such as `00:01:05,250`.
+- Linux and macOS preview: a private window never checks for updates, and the Mac preview offers its release page instead of a .deb.
+
 - Windows and Linux: **Ctrl+←** and **Ctrl+→** jump to the previous or next subtitle line.
 - Windows and Linux: **Show file in folder** (in the More menu on Windows, the menu on Linux) opens the playing file's folder with the file selected.
 - Linux: hovering the seek bar names the time and chapter under the pointer, also for files without frame previews (HDR, audio).
