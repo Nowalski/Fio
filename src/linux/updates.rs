@@ -93,8 +93,12 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
     const REDIR_PROTOCOLS: c_int = 182;
     const HTTPS: c_long = 2;
     let unavailable = |_| {
-        "Checking needs the system's libcurl (package libcurl4t64, or libcurl4 on older systems)."
-            .to_string()
+        if cfg!(target_os = "macos") {
+            "Couldn't load the system's libcurl to check for updates.".to_string()
+        } else {
+            "Checking needs the system's libcurl (package libcurl4t64, or libcurl4 on older systems)."
+                .to_string()
+        }
     };
     unsafe {
         #[cfg(target_os = "macos")]

@@ -366,10 +366,11 @@ impl App {
                         can,
                     );
                 }
-                place(PREV, mid - 114, yy - 19, 38, 38, prev);
+                // One 6 DIP gap between transport buttons, and in the right group.
+                place(PREV, mid - 113, yy - 19, 38, 38, prev);
                 place(
                     BACK,
-                    mid - 70,
+                    mid - 69,
                     yy - 19,
                     38,
                     38,
@@ -385,26 +386,26 @@ impl App {
                 );
                 place(
                     FORWARD,
-                    mid + 32,
+                    mid + 31,
                     yy - 19,
                     38,
                     38,
                     can && self.info.motion_video(),
                 );
-                place(NEXT, mid + 76, yy - 19, 38, 38, next);
-                place(REPEAT, mid + 118, yy - 19, 34, 38, can && !self.info.still);
+                place(NEXT, mid + 75, yy - 19, 38, 38, next);
+                place(REPEAT, mid + 119, yy - 19, 38, 38, can && !self.info.still);
                 place(FULL, w - 54, yy - 19, 38, 38, can);
-                place(SPEED, w - 124, yy - 17, 60, 34, can && !self.info.still);
+                place(SPEED, w - 120, yy - 17, 60, 34, can && !self.info.still);
                 place(
                     SUB,
-                    w - 165,
+                    w - 164,
                     yy - 19,
                     38,
                     38,
                     can && self.info.motion_video(),
                 );
-                if w >= 737 {
-                    place(AUDIO, w - 205, yy - 19, 38, 38, can && !self.info.still);
+                if w >= 742 {
+                    place(AUDIO, w - 208, yy - 19, 38, 38, can && !self.info.still);
                 }
                 if dual {
                     place(STOP_COMPARE, view - 142, TOP + 4, 134, 30, true);

@@ -166,7 +166,17 @@ impl App {
             if list.is_null() {
                 return;
             }
-            SendMessageW(list, LB_SETCOUNT, self.queue.filtered.len(), 0);
+            let rows = self.queue.filtered.iter().map(|&idx| {
+                let name = title(&self.queue.files[idx]);
+                if self.queue.current != Some(idx) {
+                    name
+                } else if self.fail.is_some() {
+                    format!("{name}, unavailable")
+                } else {
+                    format!("{name}, playing")
+                }
+            });
+            set_rows(list, rows);
             if let Some(row) = select.and_then(|v| self.queue.row(v)) {
                 SendMessageW(list, LB_SETCURSEL, row, 0);
             } else {
@@ -183,7 +193,12 @@ impl App {
             if list.is_null() {
                 return;
             }
-            SendMessageW(list, LB_SETCOUNT, count, 0);
+            let rows = self
+                .journal
+                .get(self.queue.playing())
+                .iter()
+                .map(|n| format!("{}  {}", stamp(n.at, true), n.text));
+            set_rows(list, rows);
             if count == 0 && matches!(GetFocus(), f if f == list || f == self.ctrl(EXPORT)) {
                 SetFocus(self.tool.hwnd);
             }
@@ -676,6 +691,9 @@ impl App {
         if self.loaded
             && !self.state.paused
             && self.checkpoint_at.elapsed() >= std::time::Duration::from_secs(60)
+            // An open menu lists Recent files by position; don't reorder them
+            // under it.
+            && !super::popup::tracking()
         {
             self.checkpoint();
         }
@@ -743,7 +761,7 @@ impl App {
                     self.source_identity = identity;
                     // The worker skipped a saved time recorded for other bytes.
                     if let Some(saved) = self.resume_identity.take()
-                        && identity != Some(saved)
+                        && !identity.is_some_and(|now| now.resumes(&saved))
                         && self.resume_preloaded.take().is_some()
                     {
                         self.notify(
@@ -1012,4 +1030,24 @@ unsafe fn copy_frame(owner: HWND, w: usize, h: usize, mut px: Vec<u8>) -> Result
         }
     }
     Ok(())
+}
+/// Replaces an owner-drawn list's row texts, keeping its scroll position.
+unsafe fn set_rows(list: HWND, rows: impl Iterator<Item = String>) {
+    unsafe {
+        let top = SendMessageW(list, LB_GETTOPINDEX, 0, 0);
+        let picked = SendMessageW(list, LB_GETCURSEL, 0, 0);
+        SendMessageW(list, WM_SETREDRAW, 0, 0);
+        SendMessageW(list, LB_RESETCONTENT, 0, 0);
+        for row in rows {
+            let text = crate::chrome::wide(&row);
+            SendMessageW(list, LB_ADDSTRING, 0, text.as_ptr() as isize);
+        }
+        if picked >= 0 {
+            SendMessageW(list, LB_SETCURSEL, picked as usize, 0);
+        }
+        if top > 0 {
+            SendMessageW(list, LB_SETTOPINDEX, top as usize, 0);
+        }
+        SendMessageW(list, WM_SETREDRAW, 1, 0);
+    }
 }

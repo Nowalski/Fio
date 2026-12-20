@@ -1181,7 +1181,9 @@ fn drive(
                             if state.paused
                                 && t > 0.
                                 && state.position > t + 0.000_001
-                                && p.number("width").is_some() =>
+                                && p.number("width").is_some()
+                                // Not cover art or a still: no earlier picture.
+                                && inspected.as_ref().is_some_and(Info::motion_video) =>
                         {
                             // General path for unknown, fragmented and dense timelines.
                             // Correct to the preceding picture without a 1/fps guess.

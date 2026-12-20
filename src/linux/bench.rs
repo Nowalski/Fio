@@ -4,7 +4,17 @@
 use super::Desktop;
 use std::time::Instant;
 
-/// User plus system CPU time of this process, in clock ticks (Linux only).
+/// User plus system CPU time of this process, in 1/100 s clock ticks.
+#[cfg(target_os = "macos")]
+pub(super) fn cpu_ticks() -> u64 {
+    unsafe extern "C" {
+        fn clock() -> u64;
+    }
+    // CLOCKS_PER_SEC is 1,000,000 on macOS.
+    (unsafe { clock() }) / 10_000
+}
+/// User plus system CPU time of this process, in clock ticks.
+#[cfg(not(target_os = "macos"))]
 pub(super) fn cpu_ticks() -> u64 {
     std::fs::read_to_string("/proc/self/stat")
         .ok()
@@ -13,6 +23,7 @@ pub(super) fn cpu_ticks() -> u64 {
 }
 
 /// Fields 14 and 15 (utime, stime) follow the parenthesized command name.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn parse_ticks(stat: &str) -> Option<u64> {
     let rest = &stat[stat.rfind(')')? + 1..];
     let mut fields = rest.split_whitespace().skip(11);

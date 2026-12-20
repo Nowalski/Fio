@@ -189,7 +189,7 @@ impl App {
             ),
             row(
                 BOOKMARK_ADD,
-                "Bookmark this time",
+                "Bookmark here",
                 self.local_viewing() && !self.private,
             ),
             row(
@@ -223,7 +223,7 @@ impl App {
                 "Play selected loop",
                 ready && self.mark.1.is_some() && self.compare.is_none(),
             ),
-            row(REMOVE_LOOP, "Clear loop markers", self.mark.0.is_some()),
+            row(REMOVE_LOOP, "Clear loop", self.mark.0.is_some()),
             sep(),
             (
                 PREVIEW_TOGGLE,

@@ -130,6 +130,16 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         module,
         null(),
     );
+    if !tip.is_null() {
+        // Dark tooltips over the dark player, wrapping long ones.
+        windows_sys::Win32::UI::Controls::SetWindowTheme(tip, w!("DarkMode_Explorer"), null());
+        SendMessageW(
+            tip,
+            TTM_SETMAXTIPWIDTH,
+            0,
+            px(360, GetDpiForWindow(hwnd).max(96) as i32) as isize,
+        );
+    }
     if video.is_null() || video_b.is_null() {
         DestroyWindow(hwnd);
         return Err("Video host unavailable".into());
@@ -424,6 +434,63 @@ unsafe fn down(k: u16) -> bool {
     GetKeyState(k as i32) < 0
 }
 impl App {
+    /// The main window's keyboard stops in the order they are drawn, then
+    /// any other tab stop.
+    unsafe fn tab_order(&self) -> Vec<HWND> {
+        const ORDER: &[usize] = &[
+            OPEN,
+            QUEUE,
+            LAB,
+            PREFERENCES,
+            MORE,
+            START,
+            FOLDER,
+            CONTINUE,
+            SKIP_FILE,
+            RETRY_MEDIA,
+            RECENT_HOME,
+            DEMO,
+            WIPE,
+            OFFSET_MINUS,
+            OFFSET_PLUS,
+            STOP_COMPARE,
+            REJOIN_LIVE,
+            VOL,
+            CLOCK,
+            PREV,
+            BACK,
+            PLAY,
+            FORWARD,
+            NEXT,
+            REPEAT,
+            AUDIO,
+            SUB,
+            SPEED,
+            FULL,
+            SLEEP_BADGE,
+        ];
+        let usable = |c: HWND| !c.is_null() && IsWindowVisible(c) != 0 && IsWindowEnabled(c) != 0;
+        let mut order: Vec<HWND> = ORDER
+            .iter()
+            .map(|&id| self.ctrl(id))
+            .filter(|&c| usable(c))
+            .collect();
+        let first = GetNextDlgTabItem(self.hwnd, null_mut(), 0);
+        let mut at = first;
+        for _ in 0..256 {
+            if at.is_null() {
+                break;
+            }
+            if usable(at) && !order.contains(&at) {
+                order.push(at);
+            }
+            at = GetNextDlgTabItem(self.hwnd, at, 0);
+            if at == first {
+                break;
+            }
+        }
+        order
+    }
     unsafe fn key(&mut self, k: u16, alt: bool, h: HWND, key_data: isize) -> bool {
         let ctrl = down(VK_CONTROL);
         let shift = down(VK_SHIFT);
@@ -451,13 +518,29 @@ impl App {
             }
             return false;
         }
+        if k == VK_F6 && self.drawer != Drawer::None && !self.tool.hwnd.is_null() {
+            // Into the open tool; F6 there comes back.
+            SetForegroundWindow(self.tool.hwnd);
+            let first = self
+                .drawer
+                .tab()
+                .iter()
+                .map(|&id| self.ctrl(id))
+                .find(|&c| !c.is_null() && IsWindowVisible(c) != 0 && IsWindowEnabled(c) != 0);
+            SetFocus(first.unwrap_or(self.tool.hwnd));
+            return true;
+        }
         if k == VK_TAB {
             self.hud_reveal(true);
-            let next = GetNextDlgTabItem(
-                self.hwnd,
-                if h == self.hwnd { null_mut() } else { h },
-                shift as i32,
-            );
+            // Visual order, left to right and top to bottom; z-order (what
+            // GetNextDlgTabItem follows) changes when the HUD is raised.
+            let order = self.tab_order();
+            let next = match order.iter().position(|&c| c == h) {
+                Some(i) if shift => order[(i + order.len() - 1) % order.len()],
+                Some(i) => order[(i + 1) % order.len()],
+                None if shift => order.last().copied().unwrap_or(null_mut()),
+                None => order.first().copied().unwrap_or(null_mut()),
+            };
             if !next.is_null() {
                 SetFocus(next);
             }
@@ -1119,7 +1202,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 if a.drawer == Drawer::Updates {
                     a.layout_tool();
                 } else {
-                    a.notify("Update status is ready in More → Updates.");
+                    a.notify("Update status is ready. Open More → Check for updates….");
                 }
             });
             if done.is_none() {

@@ -341,8 +341,18 @@ pub fn save_notes_recovery(private: bool, text: &str) -> io::Result<()> {
 /// and returns where they are now.
 pub fn take_notes_recovery(private: bool) -> Option<PathBuf> {
     let dir = state_root(private)?;
-    let kept = dir.join("notes-recovered.md");
-    fs::rename(dir.join("notes-recovery.md"), &kept).ok()?;
+    let from = dir.join("notes-recovery.md");
+    if !from.is_file() {
+        return None;
+    }
+    // Never replace notes recovered earlier that are still there.
+    let kept = (0..100)
+        .map(|n| match n {
+            0 => dir.join("notes-recovered.md"),
+            n => dir.join(format!("notes-recovered-{n}.md")),
+        })
+        .find(|p| !p.exists())?;
+    fs::rename(from, &kept).ok()?;
     Some(kept)
 }
 /// An opt-in switch stored as "on" or "off"; off when missing.

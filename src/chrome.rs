@@ -156,10 +156,10 @@ pub const LAST_TOOL_CONTROL: usize = SOUND_DIALOGUE;
 pub const SLEEP_BADGE: usize = 239;
 pub const LAST_CONTROL: usize = SLEEP_BADGE;
 pub const BUTTONS: &[(usize, &str)] = &[
-    (OPEN, "Open files  (Ctrl+O)"),
+    (OPEN, "Open media  (Ctrl+O)"),
     (QUEUE, "Play queue  (Q)"),
     (LAB, "Frame Lab  (L)"),
-    (MORE, "More options  (Alt+M)"),
+    (MORE, "More commands  (Alt+M)"),
     (START, "Open media"),
     (FOLDER, "Open folder"),
     (PREV, "Previous file  (PgUp)"),
@@ -194,7 +194,7 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (PREF_DARK, "Dark menus"),
     (PREF_NEXT, "Play next automatically"),
     (PREF_HW, "Hardware decoding"),
-    (PREF_HISTORY, "Remember playback"),
+    (PREF_HISTORY, "Remember recent files"),
     (PREF_CLEAR, "Clear recent files"),
     (REPEAT, "Repeat off  (R)"),
     (CONTINUE, "Continue watching"),
@@ -791,7 +791,7 @@ pub unsafe fn create_button(parent: HWND, tip: HWND, id: usize, title: &str) -> 
     SetWindowSubclass(b, Some(hover), id, 0);
     {
         let mut tip_text = if id == CLOCK {
-            wide("Windowed: jump to time. Fullscreen: toggle remaining.")
+            wide("Go to a time (G). In fullscreen, switch between time played and time left.")
         } else {
             std::mem::take(&mut name)
         };

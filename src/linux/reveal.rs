@@ -29,26 +29,31 @@ fn uri(path: &Path) -> Option<CString> {
 /// Returns false when neither the file manager nor the folder opened.
 pub fn show(file: &Path, window: Ptr) -> bool {
     #[cfg(target_os = "macos")]
-    if std::process::Command::new("/usr/bin/open")
+    if let Ok(mut finder) = std::process::Command::new("/usr/bin/open")
         .arg("-R")
         .arg(file)
         .spawn()
-        .is_ok()
     {
+        // Reap it, so no finished process lingers.
+        std::thread::spawn(move || finder.wait());
         return true;
     }
     let Some(file_uri) = uri(file) else {
         return false;
     };
+    #[cfg(target_os = "linux")]
     if select(&file_uri) {
         return true;
     }
+    #[cfg(not(target_os = "linux"))]
+    let _ = &file_uri;
     let Some(folder) = file.parent().and_then(uri) else {
         return false;
     };
     unsafe { gtk_show_uri_on_window(window, folder.as_ptr(), 0, null_mut()) != 0 }
 }
 
+#[cfg(target_os = "linux")]
 fn select(file_uri: &CStr) -> bool {
     unsafe {
         let mut err = null_mut();
