@@ -1407,7 +1407,7 @@ impl App {
                     .into_iter()
                     .enumerate()
                 {
-                    put(id, x + i as i32 * 100, 26, 96, 34, true);
+                    put(id, x + i as i32 * 100, 16, 96, 35, true);
                 }
             }
             if let Some(back) = self.tool_back_target() {
@@ -2122,11 +2122,14 @@ impl App {
         } else {
             self.drawer.eyebrow()
         };
-        p.mono([x, 8, a - 38, 23], eyebrow, 11, ACCENT, LEFT);
         let tabs = matches!(
             self.drawer,
             Drawer::Picture | Drawer::Sound | Drawer::Captions
         );
+        // The tab row replaces the eyebrow and title, level with Close.
+        if !tabs {
+            p.mono([x, 8, a - 38, 23], eyebrow, 11, ACCENT, LEFT);
+        }
         p.label(
             [
                 x,
@@ -3273,9 +3276,17 @@ mod tests {
     fn preference_search_matches_titles_and_plain_words() {
         assert!(pref_matches(PREF_HW, "Hardware decoding", "gpu"));
         assert!(pref_matches(PREF_HW, "Hardware decoding", "Hardware DEC"));
-        assert!(pref_matches(PREF_RESUME, "Resume from saved time", "saved time"));
+        assert!(pref_matches(
+            PREF_RESUME,
+            "Resume from saved time",
+            "saved time"
+        ));
         assert!(!pref_matches(PREF_DARK, "Dark menus", "gpu"));
-        assert!(!pref_matches(PREF_NEXT, "Play next automatically", "next gpu"));
+        assert!(!pref_matches(
+            PREF_NEXT,
+            "Play next automatically",
+            "next gpu"
+        ));
     }
 
     #[test]

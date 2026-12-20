@@ -156,6 +156,7 @@ impl Button<'_> {
                     | CUE_LOAD | CROP_DETECT | CROP_RESET | SLEEP_BADGE
                     | HELP_SHORTCUTS | HELP_DOCTOR | HELP_ABOUT | HELP_CENTER_BUTTON
                     | OPEN_LICENSES | ABOUT_UPDATES | LEGAL_BACK
+                    | TAB_PICTURE | TAB_SOUND | TAB_CAPTIONS
         );
         let (bg, fg) = if disabled {
             (if secondary || primary { 0x1a222e } else { base }, 0x69798f)
