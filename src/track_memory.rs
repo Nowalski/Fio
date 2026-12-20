@@ -69,6 +69,20 @@ fn same(label: &str, kept: &str) -> bool {
 }
 
 impl Tracks {
+    /// Only what the viewer changed from the file's own choice as it
+    /// opened (`auto`, with zero offsets), so a nudged offset doesn't pin
+    /// the subtitle pick and the preferred languages keep working.
+    pub fn changes_from(&self, auto: &Self) -> Self {
+        Self {
+            audio: self.audio.clone().filter(|_| self.audio != auto.audio),
+            subtitles: self
+                .subtitles
+                .clone()
+                .filter(|_| self.subtitles != auto.subtitles),
+            audio_delay: self.audio_delay,
+            sub_delay: self.sub_delay,
+        }
+    }
     pub fn is_empty(&self) -> bool {
         self.audio.is_none()
             && self.subtitles.is_none()
@@ -125,6 +139,29 @@ mod tests {
         let off = Pick::of(&before, None).unwrap();
         assert_eq!(off.find(&after), Some(None));
         assert_eq!(Pick::of(&before, Some(9)), None);
+    }
+    #[test]
+    fn keeps_only_what_changed() {
+        let en = Pick::of(&[(1, "en")], Some(1));
+        let off = Pick::of(&[(1, "en")], None);
+        let auto = Tracks {
+            audio: en.clone(),
+            subtitles: off.clone(),
+            ..Default::default()
+        };
+        let nudged = Tracks {
+            audio_delay: 0.05,
+            ..auto.clone()
+        };
+        let keep = nudged.changes_from(&auto);
+        assert_eq!((keep.audio, keep.subtitles), (None, None));
+        assert_eq!(keep.audio_delay, 0.05);
+        let picked = Tracks {
+            subtitles: en.clone(),
+            ..auto.clone()
+        };
+        assert_eq!(picked.changes_from(&auto).subtitles, en);
+        assert!(auto.changes_from(&auto).is_empty());
     }
     #[test]
     fn damaged_memory_is_made_safe() {

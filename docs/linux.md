@@ -56,6 +56,17 @@ versions or CPUs is implied.
 - Local files resume where you stopped; **Home** starts over. Positions are
   kept per file in `$XDG_STATE_HOME/fio-player/resume-v1` and are not read or
   written in private playback.
+- **Recent files** sits at the top of the menu (≡), with **Clear**. The start
+  screen offers **Continue at 12:34 · title** for the newest file you didn't
+  finish. A file that was moved or deleted leaves the list when you pick it.
+- **S → Preferred languages** chooses the audio and subtitle language Fio picks
+  first, and **S → Sound output** the speakers or headphones it plays through.
+  Both can be set before opening a file. If the chosen output isn't connected,
+  Fio says so and uses the system default.
+- Fio remembers the audio track, subtitle track (or subtitles off) and timing
+  offsets you changed in each file, and puts them back next time. Only what you
+  changed is kept, so other choices keep following the preferred languages.
+- **Ctrl+C** copies the frame on screen to the clipboard.
 - **Ctrl+O** opens files, **Ctrl+U** a direct HTTP(S) stream, **Q** the queue.
   No automatic URL loading from dropped text, playlists or command-line input.
   HLS, DASH and DRM are outside the supported set.
@@ -68,7 +79,7 @@ versions or CPUs is implied.
   you pause or it ends. Audio files don't hold the screen.
 - **S** (or **A**) opens audio and subtitle selection, external captions, subtitle size and
   position. Subtitles named like the video are loaded on their own, also from a
-  `Subs` or `Subtitles` folder next to it. Bitmap or authored styles may ignore these adjustments. A second
+  `Subs`, `Subtitles` or `Sub` folder next to it. Bitmap or authored styles may ignore these adjustments. A second
   text subtitle can be shown at the top, and **H** hides or shows both.
 - **S → Generate subtitles with whisper.cpp…** makes a subtitle track with your own
   [whisper.cpp](https://github.com/ggml-org/whisper.cpp) `whisper-cli` and a
@@ -126,7 +137,7 @@ versions or CPUs is implied.
   only and is not offered for rotated video.
 - **S → Subtitle timing** shifts subtitles by 0.1 s, the playback menu's
   **Audio offset** moves audio by 50 ms, and **Keep on top** floats the window.
-  Offsets reset for each file. **Add file…** beside the audio list loads a
+  Offsets you set are remembered for that file only. **Add file…** beside the audio list loads a
   separate audio track.
 - Rest the pointer on the seek bar to see a small preview frame of that
   moment. A separate, silent decoder makes it for local SDR video (it needs
@@ -194,7 +205,10 @@ modification details, not the file's path or a stream URL. Changed cuts do not
 reuse old positions. Files live in `$XDG_STATE_HOME/fio-player/bookmarks`
 (default `~/.local/state/fio-player/bookmarks`). `--private` disables reading or
 writing these bookmarks. Volume and caption size are kept in
-`levels.json` in the same folder; `--private` neither reads nor writes it.
+`levels.json` in the same folder; `--private` neither reads nor writes it. The
+same goes for `recent.json` (recent file paths and where they stopped),
+`languages.json`, `audio-device.json` and the per-file track choices in
+`tracks-v1`, which are keyed like bookmarks.
 Explicit queue and image exports still create files;
 queue files contain absolute paths. GTK, the desktop and playback components may
 manage their own caches and file chooser state.

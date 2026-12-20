@@ -385,7 +385,9 @@ impl Settings {
             .create(true)
             .truncate(false)
             .open(p.with_extension("lock"))?;
-        let mut retries = 10;
+        // The other window holds the lock through a read, merge, sync and
+        // rename, which can pass 100 ms on a busy disk: wait up to 1.5 s.
+        let mut retries = 150;
         loop {
             match guard.try_lock() {
                 Ok(()) => break,
@@ -500,10 +502,14 @@ impl Settings {
         if self.clear_on_save {
             self.history_epoch = disk.history_epoch;
         }
+        for r in &mut disk.recent {
+            r.tracks = std::mem::take(&mut r.tracks).bounded();
+        }
         self.recent = disk.recent;
         self.recent_changes.clear();
         self.clear_on_save = false;
         self.baseline = Some(self.saved_preferences());
+        self.device_baseline = self.audio_device.clone();
         Ok(())
     }
     /// The saved position and the file identity it belongs to, without
@@ -630,10 +636,18 @@ impl Settings {
         if !self.history {
             return;
         }
-        for list in [&mut self.recent, &mut self.recent_changes] {
-            if let Some(row) = list.first_mut().filter(|r| same_path(&r.path, path)) {
-                row.tracks = tracks.clone();
-            }
+        let Some(row) = self.recent.iter_mut().find(|r| same_path(&r.path, path)) else {
+            return;
+        };
+        row.tracks = tracks;
+        let row = row.clone();
+        match self
+            .recent_changes
+            .iter_mut()
+            .find(|r| same_path(&r.path, path))
+        {
+            Some(change) => change.tracks = row.tracks,
+            None => self.recent_changes.insert(0, row),
         }
     }
 }
@@ -817,6 +831,43 @@ mod tests {
         assert!(s.resume && s.compact_audio && s.dark_menus && !s.history && !s.auto_next);
         assert_eq!(s.volume, 42.);
         assert!(s.automatic_intros);
+    }
+    #[test]
+    fn sound_output_and_track_memory_survive_saves() {
+        let root = std::env::temp_dir().join(format!("fio-device-{}", std::process::id()));
+        let path = root.join("settings.json");
+        let film = root.join("film.mkv");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(&film, b"x").unwrap();
+        let mut s = Settings::load_from(Some(&path));
+        s.audio_device = "wasapi/{x}".into();
+        s.write_to(&path).unwrap();
+        // Back to the system default must be saved too.
+        s.audio_device.clear();
+        s.write_to(&path).unwrap();
+        assert_eq!(Settings::load_from(Some(&path)).audio_device, "");
+
+        let tracks = crate::track_memory::Tracks {
+            sub_delay: 0.5,
+            ..Default::default()
+        };
+        s.remember(&film, 0., 60.);
+        s.remember_tracks(&film, tracks.clone());
+        s.write_to(&path).unwrap();
+        let again = Settings::load_from(Some(&path));
+        assert_eq!(
+            again.tracks_for(&film, Identity::of(&film)),
+            Some(tracks.clone())
+        );
+        // A later save from a resume update keeps the choice.
+        let mut again = again;
+        again.remember(&film, 30., 60.);
+        again.write_to(&path).unwrap();
+        assert_eq!(
+            Settings::load_from(Some(&path)).tracks_for(&film, Identity::of(&film)),
+            Some(tracks)
+        );
+        std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn older_window_does_not_restore_history_or_override_other_preferences() {

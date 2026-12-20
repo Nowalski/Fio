@@ -14,11 +14,11 @@ pub(super) struct Loop {
     pub(super) resume: bool,
     /// When the resume time was last written while playing.
     saved_at: Option<std::time::Instant>,
-    /// Track memory: waiting for the first track list, the choices as the
-    /// file opened, and whether this file had saved ones.
+    /// Track memory: waiting for the first track list, the file's own
+    /// choice as it opened, and what is saved for it now.
     pub(super) tracks_pending: bool,
-    tracks_base: Option<crate::track_memory::Tracks>,
-    tracks_kept: bool,
+    tracks_auto: Option<crate::track_memory::Tracks>,
+    tracks_saved: std::cell::RefCell<crate::track_memory::Tracks>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -48,6 +48,18 @@ impl Desktop {
         let Some(path) = self.mark_file.as_deref().and_then(model::resume_for) else {
             return;
         };
+        // The start screen's Continue reads this from the Recent list.
+        if let Some(Source::File(p)) = &self.source {
+            let mut recent = self.recent.borrow_mut();
+            if let Some(first) = recent.first_mut().filter(|r| r.path == *p) {
+                let pos = media::safe_resume(self.position, self.duration).unwrap_or_default();
+                if (first.pos - pos).abs() > 0.5 || first.length != self.duration {
+                    first.pos = pos;
+                    first.length = self.duration;
+                    let _ = model::save_recent(self.private, &recent);
+                }
+            }
+        }
         match media::safe_resume(self.position, self.duration) {
             Some(position) => {
                 let saved = Saved {
@@ -86,8 +98,8 @@ impl Desktop {
     pub(super) fn resume_arm(&mut self) {
         self.ab.resume = true;
         self.ab.tracks_pending = true;
-        self.ab.tracks_base = None;
-        self.ab.tracks_kept = false;
+        self.ab.tracks_auto = None;
+        self.ab.tracks_saved.take();
     }
 
     // ----- Per-file tracks and timing ---------------------------------
@@ -112,23 +124,31 @@ impl Desktop {
         .bounded()
     }
 
-    /// Keep this file's choices once the viewer changed something, or
-    /// once it had saved ones (so going back to the default sticks too).
+    /// Keep what the viewer changed from the file's own choice; going back
+    /// to it removes the entry.
     fn tracks_save(&self) {
-        let Some(base) = &self.ab.tracks_base else {
+        let Some(auto) = &self.ab.tracks_auto else {
             return;
         };
         let Some(path) = self.mark_file.as_deref().and_then(model::tracks_for) else {
             return;
         };
-        let now = self.tracks_now();
-        if !self.ab.tracks_kept && now == *base {
+        let keep = self.tracks_now().changes_from(auto);
+        if keep == *self.ab.tracks_saved.borrow() {
             return;
         }
-        if now.is_empty() {
-            let _ = std::fs::remove_file(path);
-        } else if let Ok(bytes) = serde_json::to_vec(&now) {
-            let _ = model::write_private(&path, &bytes);
+        let done = if keep.is_empty() {
+            match std::fs::remove_file(&path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            }
+        } else {
+            serde_json::to_vec(&keep)
+                .map_err(std::io::Error::other)
+                .and_then(|bytes| model::write_private(&path, &bytes))
+        };
+        if done.is_ok() {
+            self.ab.tracks_saved.replace(keep);
         }
     }
 
@@ -144,8 +164,12 @@ impl Desktop {
             .and_then(|b| serde_json::from_slice::<crate::track_memory::Tracks>(&b).ok())
             .map(crate::track_memory::Tracks::bounded)
             .filter(|t| !t.is_empty());
+        self.ab.tracks_auto = Some(crate::track_memory::Tracks {
+            audio_delay: 0.,
+            sub_delay: 0.,
+            ..self.tracks_now()
+        });
         let Some(saved) = saved else {
-            self.ab.tracks_base = Some(self.tracks_now());
             return;
         };
         let find = |pick: &Option<crate::track_memory::Pick>, list: &[model::Track]| {
@@ -172,8 +196,7 @@ impl Desktop {
                 let _ = self.player.set(name, &format!("{value:.3}"));
             }
         }
-        self.ab.tracks_kept = true;
-        self.ab.tracks_base = Some(saved);
+        self.ab.tracks_saved.replace(saved);
         self.offsets_ui();
     }
 

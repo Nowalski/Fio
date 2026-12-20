@@ -274,8 +274,17 @@ pub fn save_languages(private: bool, langs: Languages) -> io::Result<()> {
 }
 /// Recent local files, newest first, as on Windows. Never in a private
 /// window.
-pub const RECENT: usize = 20;
-pub fn recent(private: bool) -> Vec<PathBuf> {
+pub const RECENT: usize = 50;
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct RecentItem {
+    pub path: PathBuf,
+    /// Where it stopped, for the start screen's Continue. The resume
+    /// file still decides where it really starts.
+    pub pos: f64,
+    pub length: f64,
+}
+pub fn recent(private: bool) -> Vec<RecentItem> {
     let Some(path) = state_root(private).map(|d| d.join("recent.json")) else {
         return Vec::new();
     };
@@ -287,12 +296,12 @@ pub fn recent(private: bool) -> Vec<PathBuf> {
     {
         return Vec::new();
     }
-    let mut list: Vec<PathBuf> = serde_json::from_slice(&data).unwrap_or_default();
-    list.retain(|p| p.is_absolute() && crate::media::path_in_scope(p));
+    let mut list: Vec<RecentItem> = serde_json::from_slice(&data).unwrap_or_default();
+    list.retain(|r| r.path.is_absolute() && crate::media::path_in_scope(&r.path));
     list.truncate(RECENT);
     list
 }
-pub fn save_recent(private: bool, list: &[PathBuf]) -> io::Result<()> {
+pub fn save_recent(private: bool, list: &[RecentItem]) -> io::Result<()> {
     save_state(private, "recent.json", &serde_json::to_vec(list)?)
 }
 /// mpv's name for the chosen sound output; empty follows the system.

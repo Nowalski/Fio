@@ -298,11 +298,14 @@ struct App {
     /// Sound outputs (mpv name, description) and the one in use.
     audio_devices: Vec<(String, String)>,
     audio_device: String,
+    /// The outputs as the open menu listed them: the list can change while
+    /// a menu is open, and a row must pick what it showed.
+    device_menu: std::cell::RefCell<Vec<(String, String)>>,
     /// Per-file track memory: waiting for the first track list, the
-    /// choices as the file opened, and whether this file had saved ones.
+    /// file's own choice as it opened, and what is saved for it now.
     tracks_pending: bool,
-    tracks_base: Option<crate::track_memory::Tracks>,
-    tracks_kept: bool,
+    tracks_auto: Option<crate::track_memory::Tracks>,
+    tracks_saved: crate::track_memory::Tracks,
     aspect_sent: presentation::Shape,
     viewing: viewing_ui::Viewing,
     scopes: scopes_ui::Scopes,

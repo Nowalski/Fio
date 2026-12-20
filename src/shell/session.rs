@@ -243,8 +243,12 @@ impl App {
             .playing()
             .filter(|_| !self.skip_current_history)
             .and_then(|path| self.settings.tracks_for(path, self.source_identity));
+        self.tracks_auto = Some(crate::track_memory::Tracks {
+            audio_delay: 0.,
+            sub_delay: 0.,
+            ..self.track_snapshot()
+        });
         let Some(saved) = saved else {
-            self.tracks_base = Some(self.track_snapshot());
             return;
         };
         let find = |pick: &Option<crate::track_memory::Pick>, list: &[crate::engine::Track]| {
@@ -265,8 +269,7 @@ impl App {
         if saved.sub_delay != 0. {
             self.set("sub-delay", &saved.sub_delay.to_string());
         }
-        self.tracks_kept = true;
-        self.tracks_base = Some(saved);
+        self.tracks_saved = saved;
     }
     pub(super) fn apply_languages(&self) {
         self.set("alang", self.settings.audio_lang.mpv());
@@ -322,11 +325,12 @@ impl App {
                     self.state.duration,
                     self.source_identity,
                 );
-                if let Some(base) = &self.tracks_base {
-                    let now = self.track_snapshot();
-                    if self.tracks_kept || now != *base {
+                if let Some(auto) = &self.tracks_auto {
+                    let keep = self.track_snapshot().changes_from(auto);
+                    if keep != self.tracks_saved {
                         let path = path.to_owned();
-                        self.settings.remember_tracks(&path, now);
+                        self.settings.remember_tracks(&path, keep.clone());
+                        self.tracks_saved = keep;
                     }
                 }
             }
@@ -430,6 +434,10 @@ impl App {
         self.fail = None;
         self.loading = true;
         self.loaded = false;
+        // The engine resets both offsets for every file; State notices
+        // wait for the load, so don't carry the last file's here.
+        self.state.delay = 0.;
+        self.state.audio_delay = 0.;
         self.shape = Default::default();
         self.aspect = Default::default();
         self.sync_aspect();
@@ -834,8 +842,8 @@ impl App {
                     }
                     self.source_identity = identity;
                     self.tracks_pending = self.stream.is_none();
-                    self.tracks_base = None;
-                    self.tracks_kept = false;
+                    self.tracks_auto = None;
+                    self.tracks_saved = Default::default();
                     // The worker skipped a saved time recorded for other bytes.
                     if let Some(saved) = self.resume_identity.take()
                         && !identity.is_some_and(|now| now.resumes(&saved))
@@ -860,10 +868,6 @@ impl App {
                             || self.info.music_title != info.music_title;
                         self.loading = false;
                         self.rejoin_pause = None;
-                        if !info.audio_devices.is_empty() {
-                            self.audio_devices.clone_from(&info.audio_devices);
-                            self.audio_device.clone_from(&info.audio_device);
-                        }
                         self.info = *info;
                         if std::mem::take(&mut self.tracks_pending) {
                             self.restore_tracks();
@@ -957,10 +961,25 @@ impl App {
                 Notice::AudioDevices(list, now, missing) => {
                     self.audio_devices = list;
                     self.audio_device = now;
+                    if self.drawer == Drawer::Sound {
+                        self.layout_tool();
+                    }
                     if missing {
                         self.notify(
                             "Your chosen sound output isn't connected. Playing through the system default.",
                         );
+                    } else if self.ready
+                        && !self.settings.audio_device.is_empty()
+                        && self.audio_device != self.settings.audio_device
+                        && self
+                            .audio_devices
+                            .iter()
+                            .any(|(n, _)| *n == self.settings.audio_device)
+                    {
+                        // The chosen output came back (plugged in, switched on).
+                        self.engine.send(Command::AudioDevice(Some(
+                            self.settings.audio_device.clone(),
+                        )));
                     }
                 }
                 Notice::Frame(frame) => self.notify(

@@ -222,6 +222,7 @@ impl Drawer {
                 SOUND_RESET,
                 SOUND_MUTE,
                 SOUND_DIALOGUE,
+                SOUND_OUTPUT,
                 SOUND_RECONNECT,
             ],
             Self::Scopes => &[
@@ -384,6 +385,17 @@ pub(super) unsafe fn create_lists(parent: HWND, module: HINSTANCE) {
         );
         SetWindowTheme(hwnd, w!("DarkMode_Explorer"), null());
         SetWindowSubclass(hwnd, Some(list_surface), id, 0);
+        // Their headings are painted, so name the lists themselves.
+        super::announce::name(
+            hwnd,
+            match id {
+                LIST => "Play queue",
+                NOTES => "Review notes",
+                SHORTCUT_LIST => "Keyboard shortcuts",
+                SCENE_ROWS => "Scene markers",
+                _ => "Subtitle lines",
+            },
+        );
         if id == SHORTCUT_LIST {
             for (keys, label) in SHORTCUTS {
                 let text = if keys.is_empty() {
@@ -1524,6 +1536,11 @@ impl App {
                             "Reconnect audio output"
                         },
                     );
+                    self.name(
+                        SOUND_OUTPUT,
+                        &format!("Sound output: {}  ›", self.device_name()),
+                    );
+                    put(SOUND_OUTPUT, x, y - 43, a, 35, self.audio_devices.len() > 1);
                     put(SOUND_RECONNECT, x, y, a, 35, self.can_reconnect_audio());
                     let slider = self.ctrl(VOLUME_SLIDER);
                     let ceiling = self.volume_ceiling() as isize;
@@ -2718,7 +2735,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 Drawer::Licenses => (420, 365),
                 Drawer::ReviewExit => (392, 260),
                 Drawer::Picture => (352, 377),
-                Drawer::Sound => (365, 436),
+                Drawer::Sound => (365, 480),
                 Drawer::Framing => (342, 323),
                 Drawer::Captions => (380, 453),
                 Drawer::Scopes => (400, 500),

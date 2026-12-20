@@ -156,9 +156,6 @@ pub struct Info {
     pub audio_channels: i64,
     pub audio_layout: String,
     pub output_audio: AudioFormat,
-    /// Sound outputs as (mpv name, description), and the one in use.
-    pub audio_devices: Vec<(String, String)>,
-    pub audio_device: String,
 }
 impl Info {
     pub fn motion_video(&self) -> bool {
@@ -266,8 +263,6 @@ fn inspect(p: &Player) -> Info {
         audio_channels: audio.channels,
         audio_layout: audio.layout,
         output_audio: AudioFormat::read(p, "audio-out-params"),
-        audio_devices: p.audio_devices(),
-        audio_device: p.get("audio-device"),
         ..Default::default()
     };
     let second = p.get("secondary-sid").parse::<i64>().ok();
@@ -561,9 +556,17 @@ const OBSERVERS: &[(&str, bool)] = &[
     ("video-rotate", false),
     ("deinterlace", false),
     ("track-list", true),
-    ("audio-device-list", true),
-    ("audio-device", true),
+    // Sound outputs: sent on their own, without a full inspect().
+    ("audio-device-list", false),
+    ("audio-device", false),
 ];
+fn is_device_observer(userdata: u64) -> bool {
+    usize::try_from(userdata)
+        .ok()
+        .and_then(|id| id.checked_sub(1))
+        .and_then(|i| OBSERVERS.get(i))
+        .is_some_and(|o| o.0.starts_with("audio-device"))
+}
 fn changes_info(userdata: u64) -> bool {
     usize::try_from(userdata)
         .ok()
@@ -981,6 +984,10 @@ fn drive(
                         };
                         missing = !list.iter().any(|(n, _)| *n == name)
                             || p.set("audio-device", &name).is_err();
+                        if missing {
+                            // Never stay on an output the viewer moved away from.
+                            let _ = p.set("audio-device", "auto");
+                        }
                     }
                     ui(Notice::AudioDevices(list, p.get("audio-device"), missing));
                     Ok(())
@@ -1070,6 +1077,13 @@ fn drive(
                     static_state_changed = true;
                     if changes_info(ev.userdata) {
                         info = true;
+                    }
+                    if is_device_observer(ev.userdata) {
+                        ui(Notice::AudioDevices(
+                            p.audio_devices(),
+                            p.get("audio-device"),
+                            false,
+                        ));
                     }
                 }
                 24 => {

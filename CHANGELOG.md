@@ -2,8 +2,13 @@
 
 ## Unreleased
 
-- Linux and macOS preview: **Recent files** at the top of the menu (with Clear), and a **Continue** button on the start screen that reopens the last file where you stopped, like Recent on Windows. Private windows keep no list.
-- Windows and Linux: Fio remembers the audio track, subtitle track (or subtitles off) and audio and subtitle timing you chose for each file, and puts them back the next time that file opens. Files you never changed keep following your preferred languages.
+- Windows and Linux: picking an audio or subtitle track in one file no longer carries its track number into the next file, so each file starts from your preferred languages.
+- Windows: the Sound tool (**V**) shows the sound output and opens the list of outputs. A chosen output that comes back (plugged in, switched on) is used again, and switching back to the system default is saved.
+- Windows: **Esc** in the scene marker editor asks before discarding unsaved edits, Ctrl+C and Ctrl+S say what to do when no video is open, screen readers name the queue, notes, shortcut, scene and subtitle lists, and settings saved while another Fio window is saving wait for it instead of failing.
+- Linux and macOS preview: the Audio and subtitles panel opens before a file is playing, so preferred languages and the sound output can be set first. A copied frame stays on the clipboard after Fio quits, and an Audio list with audio turned off no longer shows the first track as chosen.
+- macOS preview: shortcut labels use Mac keys (⌃⌘F, ⇧⌘, ? for shortcuts), and the first-launch steps describe macOS 15's Open Anyway button.
+- Linux and macOS preview: **Recent files** at the top of the menu (with Clear), and **Continue at 12:34 · title** on the start screen for the newest file you didn't finish, as on Windows. A moved or deleted file leaves the list when you pick it. Private windows keep no list.
+- Windows and Linux: Fio remembers the audio track, subtitle track (or subtitles off) and audio and subtitle timing you changed in each file, and puts them back the next time that file opens. Only what you changed is kept, so everything else keeps following your preferred languages.
 - Windows and Linux: choose the **sound output** (speakers, headphones, HDMI) Fio plays through, in the Audio menu on Windows and the Audio and subtitles panel on Linux. If that output isn't connected at the next start, Fio says so and uses the system default.
 - Windows and Linux: choose a **preferred audio language** and **preferred subtitle language** (Windows: Audio and Subtitles menus; Linux: Audio and subtitles panel). Fio picks those tracks first from the next file on, and remembers the choice.
 - Windows: pressing ← or → several times quickly now adds up (three presses move 15 seconds), and arrow-key seeks while paused no longer decode the picture twice.

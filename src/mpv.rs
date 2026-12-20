@@ -254,6 +254,11 @@ impl Player {
             ),
             ("audio-file-auto", "no"),
             ("audio-display", "embedded-first"),
+            // next one: each file starts from the preferred languages and
+            // its own remembered choice. mpv restores the value each file
+            // started with, so a comparison player that set aid=no keeps it.
+            ("reset-on-next-file", "aid,sid"),
+            ("audio-display", "embedded-first"),
             ("cover-art-auto", "no"),
             ("image-display-duration", "inf"),
             ("keep-open", "yes"),

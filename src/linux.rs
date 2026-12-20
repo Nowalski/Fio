@@ -116,7 +116,10 @@ struct Desktop {
     /// the Audio and subtitles panel.
     audio_devices: Vec<(String, String)>,
     /// Recent local files, newest first (none in a private window).
-    recent: Vec<PathBuf>,
+    /// Shared with the resume save, which notes where the film stopped.
+    recent: std::cell::RefCell<Vec<model::RecentItem>>,
+    /// A Recent entry being opened, to drop it if it is gone.
+    recent_try: Option<PathBuf>,
     toast_until: Option<Instant>,
     captions_hidden: bool,
     preview: preview::Preview,
@@ -282,7 +285,8 @@ pub fn run() -> Result<(), String> {
         caption_color: model::caption_color(private),
         languages: model::languages(private),
         audio_devices: Vec::new(),
-        recent: model::recent(private),
+        recent: model::recent(private).into(),
+        recent_try: None,
         toast_until: None,
         captions_hidden: false,
         preview: Default::default(),
@@ -510,6 +514,7 @@ impl Desktop {
         self.ui.show("splash", true);
         self.ui.show("start_actions", true);
         self.ui.show("hint", true);
+        self.recent_ui();
         self.ui.show("skip", false);
         self.ui.show("seek", true);
         self.ui.show("rejoin", false);
@@ -646,8 +651,19 @@ impl Desktop {
     }
     fn load_scan(&mut self, scan: Scan, pause: bool) -> Result<(), String> {
         if scan.files.is_empty() {
+            // A Recent entry that was moved or deleted leaves the list.
+            if let Some(gone) = self.recent_try.take() {
+                self.recent.borrow_mut().retain(|r| r.path != gone);
+                let _ = model::save_recent(self.private, &self.recent.borrow());
+                self.recent_ui();
+                return Err(format!(
+                    "{} is no longer there, so it was removed from Recent.",
+                    file_title(&gone)
+                ));
+            }
             return Err("No playable local media in this selection.".into());
         }
+        self.recent_try = None;
         // Also after a file failed to play (no source): keep the queue.
         if scan.append && !self.queue.is_empty() {
             let first_new = self.queue.len();
@@ -810,10 +826,21 @@ impl Desktop {
                         && !self.private
                     {
                         let p = p.clone();
-                        self.recent.retain(|old| *old != p);
-                        self.recent.insert(0, p);
-                        self.recent.truncate(model::RECENT);
-                        let _ = model::save_recent(self.private, &self.recent);
+                        {
+                            let mut recent = self.recent.borrow_mut();
+                            let kept = recent
+                                .iter()
+                                .position(|old| old.path == p)
+                                .map(|i| recent.remove(i))
+                                .unwrap_or(model::RecentItem {
+                                    path: p,
+                                    ..Default::default()
+                                });
+                            recent.insert(0, kept);
+                            recent.truncate(model::RECENT);
+                            let _ = model::save_recent(self.private, &recent);
+                        }
+                        self.recent_try = None;
                         self.recent_ui();
                     }
                     self.marks = self
@@ -909,7 +936,8 @@ impl Desktop {
                 audio
             }
             .as_slice(),
-            Some(t.audio.iter().position(|n| n.selected).unwrap_or(0)),
+            // Audio turned off selects no row rather than the first.
+            t.audio.iter().position(|n| n.selected),
         );
         let subtitles = std::iter::once("Off".to_owned())
             .chain(t.subs.iter().map(|n| n.label.clone()))
@@ -1126,7 +1154,17 @@ impl Desktop {
             self.ui
                 .enable(key, !self.tracks.chapters.is_empty() && self.can_seek());
         }
-        self.ui.enable("captions", self.loaded);
+        // Preferred languages and the sound output are set before a file.
+        self.ui.enable("captions", true);
+        for id in [
+            "add_audio",
+            "add_sub",
+            "search_subs",
+            "sub_earlier",
+            "sub_later",
+        ] {
+            self.ui.enable(id, self.loaded && self.tracks.video);
+        }
         self.ui.enable("audio", !self.tracks.audio.is_empty());
         self.ui.enable("subs", !self.tracks.subs.is_empty());
         for id in ["turn", "aspect", "reset", "screenshot", "copy_frame"] {
@@ -1343,8 +1381,10 @@ impl Desktop {
     }
     /// The Recent files list and the start screen's Continue button.
     fn recent_ui(&mut self) {
+        let recent = self.recent.borrow().clone();
         let mut names = vec!["Open a recent file…".to_owned()];
-        names.extend(self.recent.iter().map(|p| {
+        names.extend(recent.iter().map(|r| {
+            let p = &r.path;
             let folder = p
                 .parent()
                 .and_then(|d| d.file_name())
@@ -1358,29 +1398,51 @@ impl Desktop {
             }
         }));
         self.ui.choices("recent", &names, Some(0));
-        self.ui.enable("recent", !self.recent.is_empty());
-        self.ui.enable("clear_recent", !self.recent.is_empty());
+        self.ui.enable("recent", !recent.is_empty());
+        self.ui.enable("clear_recent", !recent.is_empty());
         self.ui.show("recent_heading", !self.private);
         self.ui.show("recent_row", !self.private);
-        match self.recent.first() {
-            Some(p) => {
-                let mut title: String = model::file_title(p).chars().take(40).collect();
-                if title.chars().count() == 40 {
+        // As on Windows: the newest file with a place to continue from.
+        match recent
+            .iter()
+            .find_map(|r| media::safe_resume(r.pos, r.length).map(|at| (at, r)))
+        {
+            Some((at, r)) => {
+                let full = model::file_title(&r.path);
+                let mut title: String = full.chars().take(40).collect();
+                if full.chars().count() > 40 {
                     title.push('…');
                 }
-                self.ui
-                    .button_label("start_continue", &format!("Continue {title}"));
+                self.ui.button_label(
+                    "start_continue",
+                    &format!(
+                        "Continue at {}  ·  {title}",
+                        crate::review_notes::stamp(at, false)
+                    ),
+                );
                 self.ui.show("start_continue", true);
             }
             None => self.ui.show("start_continue", false),
         }
     }
     fn recent_open(&mut self, i: usize) -> Result<(), String> {
-        let Some(p) = self.recent.get(i).cloned() else {
+        let Some(p) = self.recent.borrow().get(i).map(|r| r.path.clone()) else {
             return Ok(());
         };
         self.ui.dismiss();
+        self.recent_try = Some(p.clone());
         self.files("open", vec![p])
+    }
+    fn recent_continue(&mut self) -> Result<(), String> {
+        let at = self
+            .recent
+            .borrow()
+            .iter()
+            .position(|r| media::safe_resume(r.pos, r.length).is_some());
+        match at {
+            Some(i) => self.recent_open(i),
+            None => Ok(()),
+        }
     }
     /// Fill the Sound output list; "auto" reads as the system default.
     fn devices_ui(&mut self) {
@@ -1594,6 +1656,7 @@ impl Desktop {
                 // B's picture must go while the window still exists.
                 self.lab_close();
                 self.levels_save();
+                clip::keep();
                 return Ok(true);
             }
             Action::Move => self.motion(),
@@ -1660,11 +1723,7 @@ impl Desktop {
                             if model::save_languages(self.private, self.languages).is_err() {
                                 self.toast("Changed for this session. Could not save it.");
                             } else {
-                                self.toast(&format!(
-                                    "{} prefer {} from the next file.",
-                                    if audio { "Audio tracks" } else { "Subtitles" },
-                                    lang.name()
-                                ));
+                                self.toast(&format!("{}.", lang.chosen_message(audio)));
                             }
                         }
                     }
@@ -1725,10 +1784,10 @@ impl Desktop {
                 "escape" if self.fullscreen => self.fullscreen(),
                 "full" => self.fullscreen(),
                 "start_open" => self.ui.file_dialog("open"),
-                "start_continue" => self.recent_open(0)?,
+                "start_continue" => self.recent_continue()?,
                 "clear_recent" => {
-                    self.recent.clear();
-                    if model::save_recent(self.private, &self.recent).is_err() {
+                    self.recent.borrow_mut().clear();
+                    if model::save_recent(self.private, &self.recent.borrow()).is_err() {
                         self.toast("Could not clear recent files.");
                     } else {
                         self.toast("Recent files cleared.");
@@ -1743,6 +1802,8 @@ impl Desktop {
                         .frame_bgr0("subtitles")
                         .and_then(|(w, h, px)| clip::copy_frame(w, h, &px));
                     match copied {
+                        // Frame Lab's B is a separate player.
+                        Ok(()) if self.lab.is_some() => self.toast("Video A's frame copied."),
                         Ok(()) => self.toast("Frame copied."),
                         Err(e) => self.toast(&e),
                     }
@@ -1817,7 +1878,7 @@ impl Desktop {
                     self.notes_ui();
                     self.ui.pop(op);
                 }
-                "captions" if self.loaded => {
+                "captions" => {
                     self.devices_ui();
                     self.ui.pop(op);
                 }
