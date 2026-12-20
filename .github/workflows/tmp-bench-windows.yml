@@ -1,0 +1,51 @@
+# TEMPORARY: Windows startup benchmark of this build vs 0.1.14 on a GitHub
+# runner. Deleted before any merge.
+name: Temporary Windows benchmark
+on:
+  push:
+    branches: [claude/project-thread-9faf80]
+    paths: [.github/workflows/tmp-bench-windows.yml]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Tools
+        shell: pwsh
+        run: |
+          choco install ffmpeg-full -y --no-progress | Out-Null
+          $bin = Split-Path (Get-Command ffmpeg).Source
+          "FIO_LAB_FFMPEG_BIN=$bin" >> $env:GITHUB_ENV
+          ffmpeg -hide_banner -version | Select-Object -First 1
+          python -m pip install --disable-pip-version-check -r bench/requirements.txt
+      - name: Fio 0.1.14 and this build
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Nowalski/Fio/releases/download/v0.1.14/Fio-0.1.14-win64-Portable.zip -OutFile old.zip
+          Expand-Archive old.zip base
+          Expand-Archive old.zip new
+          cargo build --release --locked
+          cargo build --release --locked --example measure_fio
+          $old = Get-ChildItem base -Recurse -Filter FioPlayer.exe | Select-Object -First 1
+          $new = Get-ChildItem new -Recurse -Filter FioPlayer.exe | Select-Object -First 1
+          Copy-Item target\release\FioPlayer.exe $new.FullName -Force
+          "OLD=$($old.FullName)" >> $env:GITHUB_ENV
+          "NEW=$($new.FullName)" >> $env:GITHUB_ENV
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_VideoController | Select-Object Name | Format-List
+      - name: Pilot
+        shell: pwsh
+        run: python bench/peer_players.py --exe $env:NEW --baseline $env:OLD --players fio baseline --pilot --output pilot.json
+      - name: Full run
+        shell: pwsh
+        run: python bench/peer_players.py --exe $env:NEW --baseline $env:OLD --players fio baseline --pairs 22 --output full.json
+      - name: Print raw data
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($f in 'pilot.json','full.json') { if (Test-Path $f) { "=== $f"; Get-Content $f -Raw } }
