@@ -961,7 +961,7 @@ unsafe fn copy_frame(owner: HWND, w: usize, h: usize, mut px: Vec<u8>) -> Result
         return Err(failed());
     }
     // Some programs read the fourth byte as alpha.
-    for p in px.chunks_exact_mut(4) {
+    for p in px.as_chunks_mut::<4>().0 {
         p[3] = 255;
     }
     let header = BITMAPINFOHEADER {
