@@ -1,5 +1,5 @@
 # TEMPORARY: Windows startup benchmark of this build vs 0.1.14 on a GitHub
-# runner. Deleted before any merge.
+# runner. Deleted before any merge. (rerun)
 name: Temporary Windows benchmark
 on:
   push:
