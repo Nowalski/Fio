@@ -1125,7 +1125,9 @@ impl App {
             self.close_tool(true);
             return true;
         }
-        if alt && key == VK_LEFT && self.tool_back_target().is_some() {
+        if ((alt && key == VK_LEFT) || (!alt && key == VK_BACK && !EDITS.contains(&id)))
+            && self.tool_back_target().is_some()
+        {
             self.tool_back();
             return true;
         }
@@ -2608,13 +2610,13 @@ impl App {
                 Drawer::Decode => {
                     "Decode choices apply to this session. The active decoder is shown above."
                 }
-                Drawer::Queue => "Enter plays the selected item   ·   Esc closes this window",
+                Drawer::Queue => "Enter plays the selected item   ·   Esc closes this panel",
                 Drawer::Transcript => "Enter plays the selected line   ·   ↓ moves to results",
                 Drawer::Lab if self.compare.is_some() => {
                     "A is the audio source   ·   Space toggles both clips"
                 }
                 Drawer::Lab => "Notes stay in this session until exported.",
-                Drawer::Doctor => "Esc closes this window",
+                Drawer::Doctor => "Esc closes this panel",
                 Drawer::Preferences
                 | Drawer::Network
                 | Drawer::Help
@@ -2763,7 +2765,8 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+K", "Open bookmarks for the current video"),
     ("Alt+M", "More commands"),
     ("Shift+F10", "Context menu"),
-    ("F6", "Switch between the player and an open tool"),
+    ("F6", "Switch between the player and an open panel"),
+    ("Alt+←  /  Backspace", "Back to the previous panel page"),
     ("F1  /  ?", "Keyboard shortcuts"),
     ("Ctrl+Q", "Close Fio"),
     ("", "PLAYBACK"),
@@ -2965,6 +2968,20 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
         }
         WM_DISPLAYCHANGE => {
             mutate(|a| a.fit_tool(true));
+        }
+        // The mouse's Back button (APPCOMMAND_BROWSER_BACKWARD).
+        WM_APPCOMMAND if ((l >> 16) as u16 & 0x0fff) == 1 => {
+            if mutate(|a| {
+                let back = a.tool_back_target().is_some();
+                if back {
+                    a.tool_back();
+                }
+                back
+            })
+            .unwrap_or(false)
+            {
+                return 1;
+            }
         }
         WM_LBUTTONDOWN => {
             let dpi = GetDpiForWindow(hwnd).max(96) as i32;
