@@ -1821,6 +1821,7 @@ impl App {
                     } else {
                         self.notify(format!("Sound plays through {label}"));
                     }
+                    self.layout_tool();
                 }
                 _ if (ALANG..ALANG + crate::languages::Lang::COUNT).contains(&id)
                     || (SLANG..SLANG + crate::languages::Lang::COUNT).contains(&id) =>
@@ -1842,6 +1843,7 @@ impl App {
                     } else {
                         self.notify(lang.chosen_message(audio));
                     }
+                    self.layout_tool();
                 }
                 _ if (AUD..AUD + self.info.audio_tracks.len()).contains(&id) => {
                     self.set("aid", &self.info.audio_tracks[id - AUD].id.to_string())

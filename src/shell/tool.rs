@@ -2980,7 +2980,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("", "PLAYBACK"),
     ("Space", "Play or pause (both in a comparison)"),
     ("F  /  F11", "Toggle fullscreen"),
-    ("←  /  →", "Seek 5 seconds"),
+    ("←  /  →", "Seek 5 seconds (10 with Advanced › Longer seeks)"),
     ("Shift+←  /  →", "Seek 30 seconds"),
     ("Ctrl+←  /  →", "Previous or next subtitle line"),
     ("Home", "Restart from the beginning"),
