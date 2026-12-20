@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.15
+
 - Windows: **Preferences › Advanced** collects the less common settings: skip intros automatically, timeline previews, pause video when Fio is minimized, longer arrow-key seeks (10 s), preferred audio and subtitle languages, the sound output and updates. Skipping intros and longer seeks are off until you turn them on. Back returns to Preferences.
 - Linux and macOS preview: **Skip intros automatically** (once per file) and **Longer arrow-key seeks (10 s)** in the menu's preferences.
 - Windows: panels (Preferences, Queue, Help, Picture and the rest) open inside the player's top-right corner instead of as a separate window with its own title bar. They stay above the play bar, move with the player, and can still be dragged aside (double-click the header to put one back). Every page has the same width.
