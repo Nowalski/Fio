@@ -38,10 +38,36 @@ jobs:
           "NEW=$($new.FullName)" >> $env:GITHUB_ENV
           Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List
           Get-CimInstance Win32_VideoController | Select-Object Name | Format-List
+      - name: Why does the new build exit
+        shell: pwsh
+        env:
+          RUST_BACKTRACE: "1"
+        run: |
+          $clip = Get-ChildItem -Recurse -Filter *.mp4 -Path $env:RUNNER_TEMP, . -ErrorAction SilentlyContinue | Select-Object -First 1
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=24:duration=5 -c:v libx264 t.mp4
+          foreach ($exe in $env:NEW, $env:OLD) {
+            "=== $exe"
+            $p = Start-Process $exe -ArgumentList '--private','--mute','t.mp4' -PassThru -RedirectStandardError err.txt -RedirectStandardOutput out.txt
+            Start-Sleep 6
+            if (!$p.HasExited) { "still running after 6 s"; Stop-Process $p -Force } else { "exit $($p.ExitCode)" }
+            Get-Content err.txt, out.txt -ErrorAction SilentlyContinue
+          }
+          git fetch --depth 1 origin tag v0.1.14
+          git worktree add old-src v0.1.14
+          Push-Location old-src; cargo build --release --locked; Pop-Location
+          $tagexe = Join-Path (Split-Path $env:NEW) 'FioPlayer-tag.exe'
+          Copy-Item old-src\target\release\FioPlayer.exe $tagexe
+          "=== v0.1.14 built the same way"
+          $p = Start-Process $tagexe -ArgumentList '--private','--mute','t.mp4' -PassThru -RedirectStandardError err2.txt
+          Start-Sleep 6
+          if (!$p.HasExited) { "still running after 6 s"; Stop-Process $p -Force } else { "exit $($p.ExitCode)" }
+          Get-Content err2.txt -ErrorAction SilentlyContinue
       - name: Pilot
+        continue-on-error: true
         shell: pwsh
         run: python bench/peer_players.py --exe $env:NEW --baseline $env:OLD --players fio baseline --pilot --output pilot.json
       - name: Full run
+        continue-on-error: true
         shell: pwsh
         run: python bench/peer_players.py --exe $env:NEW --baseline $env:OLD --players fio baseline --pairs 22 --output full.json
       - name: Print raw data

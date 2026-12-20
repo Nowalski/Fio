@@ -40,3 +40,21 @@ Cadence, drops and CPU are unchanged within this run. The UI thread is free
 for about 37 ms more per frame. libmpv 0.37 reports the frame target in
 nanoseconds rather than its documented microseconds. Fio picks the unit that
 lands nearer the current clock, and caps any wait at 250 ms.
+
+## 0.1.14 vs main after PR 73 (recorded 2026-12-20)
+
+A check that this round's features (sound output list, track memory, recent
+files, preferred languages) didn't cost playback time. Same container setup
+and clips as above (H.264 clip regenerated, sha256 `ad298c07ed2cee0b…`; HEVC
+`1e1cda361bd6752b…`), Xvfb 1920x1080, software renderer, 12 s per run,
+ABAB/BABA order, 6 runs per side per clip. Medians:
+
+| clip | build | paint p50 / p95 ms | gap p50 / p95 ms | CPU % (range) | drops |
+|---|---|---|---|---|---|
+| H.264 | 0.1.14 | 2.1 / 4.2 | 41.7 / 43.1 | 27.3 (26.0–28.2) | 6 |
+| H.264 | main | 2.1 / 4.3 | 41.7 / 43.0 | 26.7 (25.3–29.3) | 6 |
+| HEVC | 0.1.14 | 2.0 / 4.0 | 41.7 / 43.2 | 32.4 (29.2–34.2) | 1 |
+| HEVC | main | 2.0 / 4.3 | 41.7 / 43.1 | 31.6 (28.9–34.4) | 1 |
+
+No measurable difference: every median sits inside the other build's range.
+This is a regression check in a limited environment, not a speed claim.
