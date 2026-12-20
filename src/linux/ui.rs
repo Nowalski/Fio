@@ -135,6 +135,7 @@ unsafe fn error(e: *mut Error) -> String {
 }
 const CLICKS: &[&str] = &[
     "goto_go",
+    "reveal",
     "queue_repeat",
     "open",
     "start_open",
@@ -246,6 +247,7 @@ const MAC_LATER: &[&str] = &[
     "subs2_heading",
     "subs2",
     "autosub",
+    "reveal",
 ];
 /// As `MAC_LATER`, but hides the row that holds each control.
 #[cfg(not(target_os = "linux"))]
@@ -598,6 +600,8 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         0xffbe | 47 | 63 => "help",
         0xffc8 => "full",
         48 | 0xffb0 if ctrl && cfg!(target_os = "linux") => "zoom_reset",
+        0xff51 if ctrl && !shift => "sub_prev",
+        0xff53 if ctrl && !shift => "sub_next",
         _ if ctrl || mods & 8 != 0 => return 0,
         0x20 | 0x1008ff14 | 0x1008ff31 => "play",
         0xff51 if shift => "shift_left",
@@ -1008,6 +1012,11 @@ impl Ui {
             }
         }
     }
+    /// Brings the window to the front (MPRIS Raise).
+    #[cfg(target_os = "linux")]
+    pub fn present(&self) {
+        unsafe { gtk_window_present(self.w("window")) }
+    }
     pub fn title(&self, text: &str) {
         self.label("title", text);
         unsafe {
@@ -1138,6 +1147,22 @@ impl Ui {
             gtk_widget_show(pop);
         }
         self.label("preview_time", time);
+    }
+    /// The seek bar's tooltip names the time (and chapter) under the
+    /// pointer when no frame preview covers it.
+    #[cfg(target_os = "linux")]
+    pub fn seek_tip(&self, text: &str) {
+        unsafe {
+            let w = self.w("seek");
+            let val = c(text);
+            let old = gtk_widget_get_tooltip_text(w);
+            let same = !old.is_null() && CStr::from_ptr(old) == val.as_c_str();
+            g_free(old.cast());
+            if !same {
+                gtk_widget_set_tooltip_text(w, val.as_ptr());
+                gtk_widget_trigger_tooltip_query(w);
+            }
+        }
     }
     #[cfg(target_os = "linux")]
     pub fn preview_hide(&self) {

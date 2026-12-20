@@ -789,7 +789,7 @@ impl App {
                             // Chapter marks may have changed.
                             self.footer();
                             if self.drawer == Drawer::Doctor {
-                                self.refresh_live_tool();
+                                self.repaint_tool();
                             }
                         }
                     }

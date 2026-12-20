@@ -303,6 +303,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         return_from_review_exit: None,
         wheel_volume: 0.,
         bookmarks_for: None,
+        click_toggled: false,
         review_exit_error: None,
         legal_tab: Default::default(),
     };
@@ -323,28 +324,70 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
             a.scan(args.files, false, args.paused);
         }
     });
-    // Where it was last time, if that spot is still on a monitor.
+    // Where it was last time, fitted to the nearest monitor's work area,
+    // and stepped down-right when another Fio window is already open.
     let restored = placement.is_some_and(|p| {
-        let r = RECT {
-            left: p.left,
-            top: p.top,
-            right: p.right,
-            bottom: p.bottom,
+        // Placements use workspace coordinates: screen minus the primary
+        // work area's origin.
+        let (ox, oy) = (work.left, work.top);
+        let (mut w, mut h) = (p.right - p.left, p.bottom - p.top);
+        let (mut x, mut y) = (p.left + ox, p.top + oy);
+        let near = MonitorFromRect(
+            &RECT {
+                left: x,
+                top: y,
+                right: x + w,
+                bottom: y + h,
+            },
+            MONITOR_DEFAULTTONEAREST,
+        );
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as _,
+            ..Default::default()
         };
-        !MonitorFromRect(&r, MONITOR_DEFAULTTONULL).is_null()
-            && SetWindowPlacement(
+        if near.is_null() || GetMonitorInfoW(near, &mut info) == 0 {
+            return false;
+        }
+        let a = info.rcWork;
+        let mut other = FindWindowExW(null_mut(), null_mut(), CLASS, null());
+        while other == hwnd {
+            other = FindWindowExW(null_mut(), other, CLASS, null());
+        }
+        if !other.is_null() {
+            let step = GetSystemMetricsForDpi(SM_CYCAPTION, dpi as u32) + px(8, dpi);
+            x += step;
+            y += step;
+        }
+        w = w.min(a.right - a.left);
+        h = h.min(a.bottom - a.top);
+        x = x.clamp(a.left, a.right - w);
+        y = y.clamp(a.top, a.bottom - h);
+        let r = RECT {
+            left: x - ox,
+            top: y - oy,
+            right: x - ox + w,
+            bottom: y - oy + h,
+        };
+        let place = |show: SHOW_WINDOW_CMD| {
+            SetWindowPlacement(
                 hwnd,
                 &WINDOWPLACEMENT {
                     length: size_of::<WINDOWPLACEMENT>() as _,
-                    showCmd: if p.maximized {
-                        SW_SHOWMAXIMIZED
-                    } else {
-                        SW_SHOWNORMAL
-                    } as _,
+                    showCmd: show as _,
                     rcNormalPosition: r,
                     ..Default::default()
                 },
             ) != 0
+        };
+        // Moving to a monitor with another scale resizes the window by the
+        // DPI ratio (WM_DPICHANGED); a second placement, now on that
+        // monitor, restores the exact size.
+        place(SW_HIDE)
+            && place(if p.maximized {
+                SW_SHOWMAXIMIZED
+            } else {
+                SW_SHOWNORMAL
+            })
     });
     if !restored {
         ShowWindow(hwnd, SW_SHOWNORMAL);
@@ -488,6 +531,16 @@ impl App {
             return false;
         }
         let c = char::from_u32(k as u32).unwrap_or_default();
+        if ctrl && matches!(k, VK_LEFT | VK_RIGHT) {
+            // Previous or next subtitle line, like many desktop players.
+            let motion = self.loaded && !self.info.still;
+            if motion && self.info.subs.iter().any(|s| s.selected) {
+                self.cmd(&["sub-seek", if k == VK_LEFT { "-1" } else { "1" }]);
+            } else if motion {
+                self.notify("Turn on subtitles to jump between lines");
+            }
+            return true;
+        }
         if ctrl {
             let action = match c {
                 'O' if shift => OPEN_FOLDER,
@@ -630,8 +683,13 @@ impl App {
                 }
             }
             WM_LBUTTONDBLCLK if cinema => {
-                // WM_LBUTTONDOWN already toggled playback on the first click.
-                if self.compare.is_none() && self.state.zoom <= 0. && !self.info.still {
+                // Undo the first click's pause toggle, if it made one (at the
+                // end of a file it restarted playback instead).
+                if std::mem::take(&mut self.click_toggled)
+                    && self.compare.is_none()
+                    && self.state.zoom <= 0.
+                    && !self.info.still
+                {
                     self.cmd(&["cycle", "pause"]);
                 }
                 self.fullscreen();
@@ -655,6 +713,7 @@ impl App {
                 } else if cinema && self.state.zoom > 0. {
                     self.drag = Some(Drag::Pan(x, y, self.pan.0, self.pan.1));
                 } else if cinema && self.compare.is_none() && !self.info.still {
+                    self.click_toggled = false;
                     self.action(PLAY);
                 }
                 if self.drag.is_some() {
@@ -1157,7 +1216,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             return 0;
         }
         engine::WAKE => {
-            mutate(App::pump);
+            if mutate(App::pump).is_none() {
+                PostMessageW(hwnd, engine::WAKE, 0, 0);
+            }
             return 0;
         }
         SEARCH_DONE => {

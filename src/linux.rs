@@ -34,6 +34,8 @@ mod playback;
 mod preview;
 mod render;
 #[cfg(target_os = "linux")]
+mod reveal;
+#[cfg(target_os = "linux")]
 mod scenes;
 #[cfg(target_os = "linux")]
 mod scopes;
@@ -1023,9 +1025,9 @@ impl Desktop {
         self.ui.button_label(
             "queue_repeat",
             if self.queue_repeat {
-                "Repeat: on"
+                "Repeat queue: on"
             } else {
-                "Repeat: off"
+                "Repeat queue: off"
             },
         );
         self.ui
@@ -1125,6 +1127,9 @@ impl Desktop {
         for id in ["turn", "aspect", "reset", "screenshot"] {
             self.ui.enable(id, self.loaded && self.tracks.video);
         }
+        #[cfg(target_os = "linux")]
+        self.ui
+            .enable("reveal", self.loaded && self.local().is_some());
         self.ui.enable("speed", self.loaded && !self.live);
     }
     fn tick(&mut self) {
@@ -1137,8 +1142,15 @@ impl Desktop {
             self.look_sync();
             self.decode_tick();
             self.update_poll();
-            self.awake
-                .set(self.loaded && !self.paused && !self.ended && self.tracks.video);
+            // Moving pictures only: not cover art or a still image.
+            self.awake.set(
+                self.loaded
+                    && !self.paused
+                    && !self.ended
+                    && self.tracks.video
+                    && !self.tracks.cover
+                    && !self.tracks.still,
+            );
             self.mpris_sync();
         }
         if self.toast_until.is_some_and(|t| t < Instant::now()) {
@@ -1608,6 +1620,8 @@ impl Desktop {
                 _ => (),
             },
             Action::Click(op) => match op {
+                #[cfg(target_os = "linux")]
+                "raise" => self.ui.present(),
                 "escape" if self.fullscreen => self.fullscreen(),
                 "full" => self.fullscreen(),
                 "start_open" => self.ui.file_dialog("open"),
@@ -1782,6 +1796,24 @@ impl Desktop {
                 "back" => self.seek(self.position - 5.)?,
                 "forward" => self.seek(self.position + 5.)?,
                 "home" => self.seek(0.)?,
+                #[cfg(target_os = "linux")]
+                "reveal" => {
+                    if let Some(file) = self.local().map(Path::to_path_buf) {
+                        self.ui.dismiss();
+                        if !reveal::show(&file, self.ui.w("window")) {
+                            self.toast("Couldn't open the folder.");
+                        }
+                    }
+                }
+                "sub_prev" | "sub_next" if self.can_seek() && !self.tracks.still => {
+                    // Previous or next subtitle line.
+                    if self.player.number("sid").is_some_and(|v| v > 0.) {
+                        let step = if op == "sub_prev" { "-1" } else { "1" };
+                        self.player.command(&["sub-seek", step])?;
+                    } else {
+                        self.toast("Turn on subtitles to jump between lines");
+                    }
+                }
                 "frame_back" if self.can_seek() => self.player.command(&["frame-back-step"])?,
                 "frame_forward" if self.can_seek() => self.player.command(&["frame-step"])?,
                 #[cfg(target_os = "linux")]

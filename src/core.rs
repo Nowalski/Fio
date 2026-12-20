@@ -174,7 +174,7 @@ impl Captions {
     }
 }
 
-/// The windowed (restored) frame in screen pixels, and whether it was
+/// The windowed (restored) frame in workspace pixels, and whether it was
 /// maximized, as `GetWindowPlacement` reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Placement {

@@ -4,6 +4,7 @@ Name=Fio Player
 GenericName=Media Player
 Comment=Watch movies, play music and return to your favorite frames
 Exec=fio-player -- %F
+StartupWMClass=fio-player
 TryExec=fio-player
 Icon=io.github.Nowalski.Fio
 Terminal=false

@@ -589,7 +589,12 @@ impl App {
                     self.repeat,
                 ),
                 normal(QUEUE_ORDER_MENU, "Queue and playback order  >"),
-                enabled(MARK_A, "Set loop start here"),
+                (
+                    MARK_A,
+                    "Set loop start here".into(),
+                    self.timeline_enabled(),
+                    false,
+                ),
                 (MARK_B, "Loop to here".into(), self.mark.0.is_some(), false),
                 (
                     REMOVE_LOOP,
@@ -647,6 +652,12 @@ impl App {
                     SCREENSHOT,
                     "Save video frame\tCtrl+S".into(),
                     self.loaded && self.info.width > 0,
+                    false,
+                ),
+                (
+                    SHOW_IN_FOLDER,
+                    "Show file in folder".into(),
+                    self.playing_file().is_some(),
                     false,
                 ),
                 (
@@ -1269,9 +1280,12 @@ impl App {
                         self.set("pause", "no");
                     } else {
                         self.cmd(&["cycle", "pause"]);
+                        self.click_toggled = true;
                     }
                 }
-                FORWARD | BACK if self.loaded && self.info.width > 0 => {
+                // Not on still pictures or cover art, which have no next frame
+                // (the buttons are already off there).
+                FORWARD | BACK if self.loaded && self.info.motion_video() => {
                     self.hdr_transport_changed();
                     if !self.state.paused || self.pair_playing() {
                         self.pause_for_review();
@@ -1469,6 +1483,23 @@ impl App {
                     match workspace::unique("Frame", "png") {
                         Ok(path) => self.engine.send(Command::Shot(path, false)),
                         Err(e) => self.notify(e.to_string()),
+                    }
+                }
+                SHOW_IN_FOLDER => {
+                    if let Some(file) = self.playing_file() {
+                        // Explorer opens the folder with the file selected.
+                        let args = format!("/select,\"{}\"", file.display());
+                        let result = ShellExecuteW(
+                            self.hwnd,
+                            w!("open"),
+                            w!("explorer.exe"),
+                            wide(&args).as_ptr(),
+                            null(),
+                            SW_SHOWNORMAL,
+                        );
+                        if (result as isize) <= 32 {
+                            self.notify("Couldn't open the folder.");
+                        }
                     }
                 }
                 CLEAR | HISTORY => {

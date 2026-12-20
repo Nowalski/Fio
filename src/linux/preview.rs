@@ -174,6 +174,13 @@ impl Desktop {
 
     /// Pointer moved over the seek bar (`None` when it leaves).
     pub(super) fn preview_hover(&mut self, at: Option<(f64, i32)>) {
+        match at.filter(|_| self.can_seek()) {
+            Some((fraction, _)) => {
+                let time = self.view_time(fraction).max(0.);
+                self.ui.seek_tip(&self.hover_caption(time));
+            }
+            None => self.ui.seek_tip("Seek through video"),
+        }
         let Some((fraction, x)) = at.filter(|_| self.preview_file().is_some()) else {
             self.preview.hover = None;
             self.preview.shown = None;
@@ -207,9 +214,22 @@ impl Desktop {
             .map(|(_, f)| f.clone())
     }
 
+    /// "1:02:03 · Chapter name", or just the time without a named chapter.
+    fn hover_caption(&self, time: f64) -> String {
+        let clock = model::clock(time);
+        self.tracks
+            .chapters
+            .iter()
+            .rev()
+            .find(|(start, name)| *start <= time && !name.trim().is_empty())
+            .map_or(clock.clone(), |(_, name)| {
+                format!("{clock}  ·  {}", name.trim())
+            })
+    }
+
     fn preview_present(&mut self, ms: u64, x: i32, frame: &Frame) {
         self.preview.shown = Some(ms);
-        let time = model::clock(ms as f64 / 1000.);
+        let time = self.hover_caption(ms as f64 / 1000.);
         self.ui
             .preview_show(frame.w, frame.h, &frame.bytes, &time, x);
     }

@@ -159,6 +159,7 @@ const EXPORT_FOLDER: usize = 327;
 const NOTES_DEL: usize = 328;
 const AUTOFOCUS: usize = 329;
 const GO_START: usize = 330;
+const SHOW_IN_FOLDER: usize = 331;
 
 const SAVE_QUEUE: usize = 332;
 const LOAD_QUEUE: usize = 333;
@@ -371,6 +372,8 @@ struct App {
     /// File whose bookmarks `viewing.reading` holds, so opening a menu does
     /// not touch a sleeping network drive again for the same file.
     bookmarks_for: Option<(PathBuf, core::Identity)>,
+    /// The last click on the picture toggled pause (a double-click undoes it).
+    click_toggled: bool,
     review_exit_error: Option<&'static str>,
     legal_tab: legal::Tab,
 }
@@ -474,6 +477,16 @@ impl App {
         } else {
             unsafe { GetDlgItem(parent, id as i32) }
         }
+    }
+    /// The playing local file, if any (not a stream).
+    fn playing_file(&self) -> Option<&std::path::Path> {
+        if self.stream.is_some() || !self.loaded {
+            return None;
+        }
+        self.queue
+            .current
+            .and_then(|i| self.queue.files.get(i))
+            .map(PathBuf::as_path)
     }
     fn cmd(&self, args: &[&str]) {
         self.engine.run(args);

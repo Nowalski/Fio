@@ -57,6 +57,7 @@ pub(super) struct Tool {
     pub(super) width: i32,
     pub(super) height: i32,
     returning: HWND,
+    doctor_painted: std::cell::Cell<Option<std::time::Instant>>,
     positions: [Option<Position>; 20],
 }
 
@@ -351,6 +352,7 @@ pub(super) unsafe fn create(owner: HWND, module: HINSTANCE) -> Option<Tool> {
         width: 0,
         height: 0,
         returning: null_mut(),
+        doctor_painted: Default::default(),
         positions: Default::default(),
     })
 }
@@ -926,7 +928,20 @@ impl App {
                     InvalidateRect(self.tool.hwnd, &r, 0);
                 }
             }
-            Drawer::Doctor => self.repaint_tool(),
+            Drawer::Doctor => {
+                // The full Doctor page repaints its text; a few times a
+                // second is plenty for live numbers.
+                let now = std::time::Instant::now();
+                let due = self.state.paused
+                    || self.state.eof
+                    || self.tool.doctor_painted.get().is_none_or(|at| {
+                        now.duration_since(at) >= std::time::Duration::from_millis(330)
+                    });
+                if due {
+                    self.tool.doctor_painted.set(Some(now));
+                    self.repaint_tool();
+                }
+            }
             _ => {}
         }
     }
@@ -2578,6 +2593,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("F  /  F11", "Toggle fullscreen"),
     ("←  /  →", "Seek 5 seconds"),
     ("Shift+←  /  →", "Seek 30 seconds"),
+    ("Ctrl+←  /  →", "Previous or next subtitle line"),
     ("Home", "Restart from the beginning"),
     ("↑  /  ↓  /  M", "Volume up / down / mute"),
     ("Page Up  /  Down", "Previous or next file"),

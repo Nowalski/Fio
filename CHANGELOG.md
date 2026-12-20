@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Windows and Linux: **Ctrl+←** and **Ctrl+→** jump to the previous or next subtitle line.
+- Windows and Linux: **Show file in folder** (in the More menu on Windows, the menu on Linux) opens the playing file's folder with the file selected.
+- Linux: hovering the seek bar names the time and chapter under the pointer, also for files without frame previews (HDR, audio).
+- Linux: the keyboard shortcut list is a tidy two-column table that scrolls on small screens, Repeat queue has its own row, and the Repeat button sits apart from the playback buttons.
+- Linux: fixed a crash when a playlist entry started with a non-ASCII character. A second Fio window gets its own media-controls name instead of none, the screen may sleep again while album art is shown for music, and the screen-awake request is retried if the desktop wasn't ready at login. The desktop's media widget can bring Fio to the front.
+- Windows: a window saved on a bigger or second monitor now opens fitted to the screen it lands on, and a second Fio window opens offset instead of exactly on top.
+- Windows: double-clicking at the end of a file no longer starts it again, frame step is off for still pictures, the Doctor drawer repaints a few times a second instead of on every update, decode stats aren't sampled while paused, and "Set loop start here" is off where there's no seek bar.
+
 - Linux: desktop media widgets, media keys and Bluetooth headsets control Fio even when it's in the background (MPRIS). They show the file name, or "Private playback".
 - Linux: **Repeat** in the queue starts again at the first file after the last one, and Next and Previous wrap around, as on Windows.
 - Windows: Fio opens where you left it, at the same size, maximized or not, as long as that spot is still on a monitor.
