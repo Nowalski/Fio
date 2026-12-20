@@ -315,6 +315,8 @@ fn save_state(private: bool, name: &str, data: &[u8]) -> io::Result<()> {
         .recursive(true)
         .create(&dir)?;
     let temp = dir.join(format!("{name}-{}.part", std::process::id()));
+    // A crash can leave one behind, and process ids come back.
+    let _ = fs::remove_file(&temp);
     let mut file = OpenOptions::new()
         .create_new(true)
         .write(true)
@@ -412,14 +414,21 @@ pub fn save_dialogue_boost(private: bool, on: bool) -> io::Result<()> {
 pub fn marks_path(p: &Path, private: bool) -> Option<PathBuf> {
     let dir = state_root(private)?;
     let m = p.metadata().ok()?;
-    Some(dir.join("bookmarks").join(format!(
-        "{:x}-{:x}-{:x}-{:x}-{:x}.json",
-        m.dev(),
-        m.ino(),
-        m.size(),
-        m.mtime(),
-        m.mtime_nsec()
-    )))
+    let name = identity_name(m.ino(), m.size(), m.mtime(), m.mtime_nsec());
+    // Older keys also held the device number, which changes when a network
+    // share is mounted again or USB drives come up in another order. Carry
+    // a file's bookmarks, scene markers and resume point over once.
+    let old = format!("{:x}-{name}", m.dev());
+    for kind in ["bookmarks", "scene-markers-v2", "resume-v1"] {
+        let (from, to) = (dir.join(kind).join(&old), dir.join(kind).join(&name));
+        if !to.exists() && from.exists() {
+            let _ = fs::rename(from, to);
+        }
+    }
+    Some(dir.join("bookmarks").join(name))
+}
+fn identity_name(ino: u64, size: u64, mtime: i64, nsec: i64) -> String {
+    format!("{ino:x}-{size:x}-{mtime:x}-{nsec:x}.json")
 }
 /// Scene markers live beside bookmarks, keyed by the same file identity.
 #[cfg(target_os = "linux")]
@@ -434,8 +443,7 @@ pub fn scenes_path(p: &Path, private: bool) -> Option<PathBuf> {
 }
 /// The last position in a file, keyed like bookmarks.
 #[cfg(target_os = "linux")]
-pub fn resume_path(p: &Path, private: bool) -> Option<PathBuf> {
-    let marks = marks_path(p, private)?;
+pub fn resume_for(marks: &Path) -> Option<PathBuf> {
     Some(
         marks
             .parent()?
@@ -454,6 +462,8 @@ pub fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {
         .recursive(true)
         .create(dir)?;
     let temp = path.with_extension(format!("{}.part", std::process::id()));
+    // A crash can leave one behind, and process ids come back.
+    let _ = fs::remove_file(&temp);
     let mut f = OpenOptions::new()
         .create_new(true)
         .write(true)
@@ -540,6 +550,8 @@ pub fn edit_marks(path: &Path, at: u64, add: bool) -> io::Result<Vec<u64>> {
         v.retain(|&t| t != at);
     }
     let temp = path.with_extension(format!("{}.part", std::process::id()));
+    // A crash can leave one behind, and process ids come back.
+    let _ = fs::remove_file(&temp);
     let mut f = OpenOptions::new()
         .create_new(true)
         .write(true)

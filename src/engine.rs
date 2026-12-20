@@ -382,6 +382,8 @@ pub enum Command {
     ),
     Stop,
     Seek(f64),
+    /// A relative seek (arrow keys): no step back to the exact frame.
+    Nudge(f64),
     IndexReady(u64, Option<Index>),
     Resize(u32, u32),
     Control(Vec<String>),
@@ -557,7 +559,7 @@ fn changes_info(userdata: u64) -> bool {
 
 fn supersedes(previous: &Command, next: &Command) -> bool {
     match (previous, next) {
-        (Command::Seek(_), Command::Seek(_))
+        (Command::Seek(_) | Command::Nudge(_), Command::Seek(_) | Command::Nudge(_))
         | (Command::Resize(..), Command::Resize(..))
         | (Command::Picture(_), Command::Picture(_))
         | (Command::Wake, Command::Wake) => true,
@@ -663,6 +665,7 @@ fn drive(
         let mut restarted = false;
         let mut static_state_changed = false;
         for op in todo.drain(..) {
+            let nudge = matches!(op, Command::Nudge(_));
             let status = match op {
                 Command::Quit => return Ok(()),
                 Command::Stop => {
@@ -778,7 +781,7 @@ fn drive(
                     }
                     Ok(())
                 }
-                Command::Seek(t) => {
+                Command::Seek(t) | Command::Nudge(t) => {
                     if let Some(pending) = reconnect.as_mut() {
                         pending.user_moved();
                     }
@@ -803,6 +806,12 @@ fn drive(
                     } else {
                         SeekPending::General(requested)
                     });
+                    // A relative step (arrow keys) takes the first frame at
+                    // or after the target; only exact requests step back to
+                    // the frame showing at that time, which costs a 2nd seek.
+                    if nudge && matches!(review_target, Some(SeekPending::General(_))) {
+                        review_target = None;
+                    }
                     result
                 }
                 Command::WatchDecode(visible) => {

@@ -623,6 +623,8 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         0xffbe | 47 | 63 => "help",
         0xffc8 => "full",
         48 | 0xffb0 if ctrl && cfg!(target_os = "linux") => "zoom_reset",
+        91 if ctrl => "sub_key_earlier",
+        93 if ctrl => "sub_key_later",
         0xff51 if ctrl && !shift => "sub_prev",
         0xff53 if ctrl && !shift => "sub_next",
         _ if ctrl || mods & 8 != 0 => return 0,

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Windows: pressing ← or → several times quickly now adds up (three presses move 15 seconds), and arrow-key seeks while paused no longer decode the picture twice.
+- Windows: the taskbar button shows playback progress (yellow while paused), and the Windows media flyout has a seek bar plus fast-forward and rewind (5 seconds), as Linux media widgets already did.
+- Windows and Linux: **Ctrl+[** and **Ctrl+]** move subtitles 100 ms earlier or later and say the new delay. The subtitle timing menu items on Windows say it too.
+- Windows: Recent files keeps resume points for up to 150 older files, so a long queue of short clips no longer pushes a half-watched film out of the list.
+- Windows: Open export folder says so when it can't, and the whisper settings file is replaced safely.
+- Linux: bookmarks, scene markers and resume points survive a network share being mounted again or USB drives changing order (the key no longer includes the device number; existing ones carry over). Saving the resume point no longer checks the file on disk every 30 seconds.
+- Windows and Linux: a temporary file left by a crash no longer blocks saving scene markers or Linux preferences.
+
 - Windows and Linux: **Shift+Page Up / Page Down** go to the previous or next chapter, and **1** to **9** jump to 10% to 90% of the file.
 - Linux: fixed the queue's **Move up**, **Move down** and **Shuffle** buttons, which did nothing when clicked.
 - Linux: closing Frame Lab's B (Close B, Swap, opening another file or quitting) could crash Fio. B's picture is now released before its player.

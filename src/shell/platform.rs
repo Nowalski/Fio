@@ -304,6 +304,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         wheel_volume: 0.,
         bookmarks_for: None,
         click_toggled: false,
+        seek_target: None,
         review_exit_error: None,
         legal_tab: Default::default(),
     };
@@ -541,6 +542,11 @@ impl App {
             }
             return true;
         }
+        if ctrl && matches!(k, VK_OEM_4 | VK_OEM_6) {
+            // Ctrl+[ / Ctrl+]: subtitles 100 ms earlier or later.
+            self.action(if k == VK_OEM_6 { DELAY_UP } else { DELAY_DOWN });
+            return true;
+        }
         if ctrl {
             let action = match c {
                 'O' if shift => OPEN_FOLDER,
@@ -567,10 +573,9 @@ impl App {
             VK_LEFT | VK_RIGHT if shift && self.wiping() => {
                 self.move_seam(self.seam() + if k == VK_LEFT { -8 } else { 8 })
             }
-            VK_LEFT | VK_RIGHT => self.seek(
-                self.state.position
-                    + (if shift { 30. } else { 5. }) * if k == VK_RIGHT { 1. } else { -1. },
-            ),
+            VK_LEFT | VK_RIGHT => {
+                self.seek_by((if shift { 30. } else { 5. }) * if k == VK_RIGHT { 1. } else { -1. })
+            }
             VK_UP => self.volume_to(self.state.volume + 5.),
             VK_DOWN => self.volume_to(self.state.volume - 5.),
             VK_OEM_COMMA => self.action(BACK),
@@ -867,6 +872,17 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                     }
                 });
             }
+            return 0;
+        }
+        windows_transport::MEDIA_SEEK => {
+            mutate(|a| {
+                if a.source_generation == l as u64
+                    && a.native_transport.active()
+                    && a.timeline_enabled()
+                {
+                    a.seek(w as f64 / 1000.);
+                }
+            });
             return 0;
         }
         WM_APPCOMMAND => {

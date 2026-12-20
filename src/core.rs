@@ -431,7 +431,7 @@ impl Settings {
             disk.recent.clear();
         }
         disk.recent.retain(|r| crate::media::path_in_scope(&r.path));
-        disk.recent.truncate(50);
+        trim_recent(&mut disk.recent);
         let temp = p.with_extension(format!("{}.tmp", std::process::id()));
         merge_settings_document(&mut original, serde_json::to_value(&disk)?);
         let bytes = serde_json::to_vec_pretty(&original)?;
@@ -542,16 +542,46 @@ impl Settings {
             };
             self.recent.retain(|r| r.path != path);
             self.recent.insert(0, item.clone());
-            self.recent.truncate(50);
+            trim_recent(&mut self.recent);
             self.recent_changes.retain(|r| r.path != path);
             self.recent_changes.insert(0, item);
             self.recent_changes.truncate(50);
         }
     }
 }
+/// Recent files shown in menus.
+pub const RECENT_SHOWN: usize = 50;
+/// Past the 50 shown, older entries stay only while they hold a resume
+/// point, so a queue of short clips can't push a half-watched film out.
+fn trim_recent(list: &mut Vec<Recent>) {
+    let mut kept = 0;
+    let mut i = 0;
+    list.retain(|r| {
+        i += 1;
+        let keep = i <= RECENT_SHOWN || (kept < 150 && safe_resume(r.pos, r.length).is_some());
+        if keep && i > RECENT_SHOWN {
+            kept += 1;
+        }
+        keep
+    });
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn resume_points_outlive_a_run_of_short_clips() {
+        let item = |n: usize, pos: f64| Recent {
+            path: PathBuf::from(format!("C:\\v\\{n}.mkv")),
+            pos,
+            length: 3600.,
+            identity: None,
+        };
+        let mut list: Vec<_> = (0..60).map(|n| item(n, 0.)).collect();
+        list.push(item(99, 600.));
+        trim_recent(&mut list);
+        assert_eq!(list.len(), 51);
+        assert_eq!(list[50].pos, 600.);
+    }
     #[test]
     fn natural_order() {
         let mut a = ["ep10", "ep1", "Ep09", "EP2"];
@@ -631,11 +661,16 @@ mod tests {
     fn recent_bounded() {
         let mut s = Settings::default();
         for i in 0..101 {
-            s.remember(Path::new(&format!("{i}")), 56., 124.);
+            s.remember(Path::new(&format!("{i}")), 0., 124.);
         }
-        assert_eq!(s.recent.len(), 50);
-        s.remember(Path::new("100"), 0., 124.);
-        assert_eq!(s.recent.len(), 50);
+        assert_eq!(s.recent.len(), RECENT_SHOWN);
+        // Resume points stay longer, but the list is still bounded.
+        for i in 0..300 {
+            s.remember(Path::new(&format!("r{i}")), 56., 124.);
+        }
+        assert_eq!(s.recent.len(), RECENT_SHOWN + 150);
+        s.remember(Path::new("r299"), 0., 124.);
+        assert_eq!(s.recent.len(), RECENT_SHOWN + 150);
         assert_eq!(s.recent[0].pos, 0.);
     }
     #[test]

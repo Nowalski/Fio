@@ -336,6 +336,7 @@ impl App {
         self.layout();
     }
     fn reset_playback(&mut self) {
+        self.seek_target = None;
         self.cancel_intro_scan(false);
         self.suspend_scopes();
         self.preview_cancel(true);
@@ -798,6 +799,13 @@ impl App {
                     let s = match signal {
                         Notice::Restart(s) => {
                             self.pair_a_restarted(&s);
+                            // The seek being waited for has landed.
+                            if self
+                                .seek_target
+                                .is_some_and(|(t, _)| (s.position - t).abs() < 1.)
+                            {
+                                self.seek_target = None;
+                            }
                             s
                         }
                         Notice::State(s) => s,

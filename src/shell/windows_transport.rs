@@ -5,11 +5,13 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use windows::{
+    Foundation::TimeSpan,
     Foundation::TypedEventHandler,
     Media::{
-        MediaPlaybackStatus, MediaPlaybackType, SystemMediaTransportControls,
-        SystemMediaTransportControlsButton as Button,
+        MediaPlaybackStatus, MediaPlaybackType, PlaybackPositionChangeRequestedEventArgs,
+        SystemMediaTransportControls, SystemMediaTransportControlsButton as Button,
         SystemMediaTransportControlsButtonPressedEventArgs,
+        SystemMediaTransportControlsTimelineProperties,
     },
     Win32::{
         Foundation::HWND as ComWindow,
@@ -21,14 +23,16 @@ use windows::{
             },
         },
         UI::Shell::{
-            ITaskbarList3, THB_FLAGS, THB_ICON, THB_TOOLTIP, THBF_DISABLED, THBF_ENABLED,
-            THBF_HIDDEN, THUMBBUTTON, TaskbarList,
+            ITaskbarList3, TBPF_NOPROGRESS, TBPF_NORMAL, TBPF_PAUSED, THB_FLAGS, THB_ICON,
+            THB_TOOLTIP, THBF_DISABLED, THBF_ENABLED, THBF_HIDDEN, THUMBBUTTON, TaskbarList,
         },
     },
     core::{HSTRING, factory},
 };
 
 pub(super) const MEDIA_COMMAND: u32 = WM_APP + 31;
+/// The media flyout's seek bar: wParam is the position in ms.
+pub(super) const MEDIA_SEEK: u32 = WM_APP + 32;
 pub(super) const THUMB_CLICKED: usize = 0x1800;
 const FIRST_THUMB: usize = 29_000;
 
@@ -40,6 +44,8 @@ pub(super) enum Action {
     Previous,
     Next,
     Stop,
+    Forward,
+    Rewind,
 }
 impl Action {
     pub(super) fn from_message(k: usize) -> Option<Self> {
@@ -50,6 +56,8 @@ impl Action {
             4 => Self::Previous,
             5 => Self::Next,
             6 => Self::Stop,
+            7 => Self::Forward,
+            8 => Self::Rewind,
             _ => return None,
         })
     }
@@ -62,6 +70,8 @@ impl Action {
             APPCOMMAND_MEDIA_PREVIOUSTRACK => Self::Previous,
             APPCOMMAND_MEDIA_NEXTTRACK => Self::Next,
             APPCOMMAND_MEDIA_STOP => Self::Stop,
+            APPCOMMAND_MEDIA_FAST_FORWARD => Self::Forward,
+            APPCOMMAND_MEDIA_REWIND => Self::Rewind,
             _ => return None,
         })
     }
@@ -84,6 +94,16 @@ struct Snapshot {
     playing: bool,
     next: bool,
     previous: bool,
+    /// Whole seconds played and the file's length (0 when unknown or live),
+    /// for the taskbar progress bar and the media flyout's seek bar.
+    seconds: u32,
+    length: u32,
+}
+impl Snapshot {
+    /// Everything but the moving position.
+    fn still(self) -> Self {
+        Self { seconds: 0, ..self }
+    }
 }
 
 #[derive(Default)]
@@ -189,6 +209,8 @@ fn register(
             Button::Previous => Action::Previous,
             Button::Next => Action::Next,
             Button::Stop => Action::Stop,
+            Button::FastForward => Action::Forward,
+            Button::Rewind => Action::Rewind,
             _ => return Ok(()),
         };
         let id = button_generation.load(Ordering::Acquire);
@@ -197,6 +219,27 @@ fn register(
         Ok(())
     });
     let token = media.ButtonPressed(&handler)?;
+    let seek_generation = generation.clone();
+    let seek_enabled = enabled.clone();
+    let seek_closed = closed.clone();
+    let seek_handler = TypedEventHandler::<
+        SystemMediaTransportControls,
+        PlaybackPositionChangeRequestedEventArgs,
+    >::new(move |_, args| {
+        if seek_closed.load(Ordering::Acquire) || !seek_enabled.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let Some(args) = args.as_ref() else {
+            return Ok(());
+        };
+        // TimeSpan counts 100 ns ticks.
+        let ms = (args.RequestedPlaybackPosition()?.Duration / 10_000).max(0) as usize;
+        let id = seek_generation.load(Ordering::Acquire);
+        unsafe { PostMessageW(handle as _, MEDIA_SEEK, ms, id as isize) };
+        Ok(())
+    });
+    let seek_token = media.PlaybackPositionChangeRequested(&seek_handler)?;
+    let timeline = SystemMediaTransportControlsTimelineProperties::new()?;
     let result = (|| {
         let mut known_type = None;
         for message in updates {
@@ -237,6 +280,17 @@ fn register(
             media.SetIsStopEnabled(true)?;
             media.SetIsNextEnabled(state.next)?;
             media.SetIsPreviousEnabled(state.previous)?;
+            media.SetIsFastForwardEnabled(state.length > 0)?;
+            media.SetIsRewindEnabled(state.length > 0)?;
+            let span = |secs: u32| TimeSpan {
+                Duration: i64::from(secs) * 10_000_000,
+            };
+            timeline.SetStartTime(span(0))?;
+            timeline.SetMinSeekTime(span(0))?;
+            timeline.SetEndTime(span(state.length))?;
+            timeline.SetMaxSeekTime(span(state.length))?;
+            timeline.SetPosition(span(state.seconds.min(state.length)))?;
+            media.UpdateTimelineProperties(&timeline)?;
             media.SetPlaybackStatus(if state.playing {
                 MediaPlaybackStatus::Playing
             } else {
@@ -250,6 +304,7 @@ fn register(
     })();
     enabled.store(false, Ordering::Release);
     let _ = media.RemoveButtonPressed(token);
+    let _ = media.RemovePlaybackPositionChangeRequested(seek_token);
     let _ = media.SetIsEnabled(false);
     let _ = media.SetPlaybackStatus(MediaPlaybackStatus::Closed);
     result
@@ -336,6 +391,12 @@ impl Thumbnail {
         if self.last == Some(state) || self.tries >= 4 || (!self.installed && !state.has_media) {
             return;
         }
+        if self.installed && self.last.map(Snapshot::still) == Some(state.still()) {
+            // Only the position moved: the buttons stay as they are.
+            self.progress(hwnd, state);
+            self.last = Some(state);
+            return;
+        }
         unsafe {
             if self.shell.is_none() {
                 let Ok(shell) =
@@ -402,9 +463,38 @@ impl Thumbnail {
                 self.installed = true;
                 self.last = Some(state);
                 self.tries = 0;
+                self.progress(hwnd, state);
             } else {
                 self.tries += 1;
             }
+        }
+    }
+}
+impl Thumbnail {
+    /// The playback position on the taskbar button, paused in yellow.
+    fn progress(&self, hwnd: HWND, state: Snapshot) {
+        let Some(shell) = self.shell.as_ref() else {
+            return;
+        };
+        let window = ComWindow(hwnd);
+        unsafe {
+            if !state.has_media || state.length == 0 {
+                let _ = shell.SetProgressState(window, TBPF_NOPROGRESS);
+                return;
+            }
+            let _ = shell.SetProgressState(
+                window,
+                if state.playing {
+                    TBPF_NORMAL
+                } else {
+                    TBPF_PAUSED
+                },
+            );
+            let _ = shell.SetProgressValue(
+                window,
+                u64::from(state.seconds.min(state.length)),
+                u64::from(state.length),
+            );
         }
     }
 }
@@ -501,6 +591,12 @@ impl App {
                 },
             next: active && self.queue_neighbor(1).is_some(),
             previous: active && self.queue_neighbor(-1).is_some(),
+            seconds: self.state.position.max(0.) as u32,
+            length: if active && !self.info.still && self.timeline_enabled() {
+                self.seek_span().unwrap_or_default().max(0.) as u32
+            } else {
+                0
+            },
         };
         if self.native_transport.session.is_none() && update.motion {
             self.native_transport.session = Some(Session::start(self.hwnd, self.private));
@@ -546,6 +642,13 @@ impl App {
                         self.set("pause", if wants_play { "no" } else { "yes" });
                     }
                 }
+            }
+            Action::Forward | Action::Rewind if self.timeline_enabled() => {
+                self.seek_by(if matches!(action, Action::Forward) {
+                    5.
+                } else {
+                    -5.
+                });
             }
             Action::Stop if self.stream.is_some() => self.stop_stream(),
             Action::Stop if !self.info.still => {

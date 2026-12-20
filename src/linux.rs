@@ -1822,6 +1822,16 @@ impl Desktop {
                 "crop_reset" => self.crop_reset()?,
                 "audio_earlier" => self.nudge("audio-delay", -0.05)?,
                 "audio_later" => self.nudge("audio-delay", 0.05)?,
+                "sub_key_earlier" | "sub_key_later" if self.loaded => {
+                    if self.player.number("sid").is_some_and(|v| v > 0.) {
+                        let step = if op == "sub_key_later" { 0.1 } else { -0.1 };
+                        self.nudge("sub-delay", step)?;
+                        let now = self.player.number("sub-delay").unwrap_or_default();
+                        self.toast(&format!("Subtitle delay {now:+.1} s"));
+                    } else {
+                        self.toast("Turn on subtitles to change their timing.");
+                    }
+                }
                 "sub_earlier" => self.nudge("sub-delay", -0.1)?,
                 "sub_later" => self.nudge("sub-delay", 0.1)?,
                 "pin" => self.pin(),

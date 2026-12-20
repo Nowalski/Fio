@@ -44,7 +44,12 @@ impl Tools {
         if let Some(dir) = file.parent() {
             fs::create_dir_all(dir)?;
         }
-        fs::write(file, serde_json::to_vec_pretty(self)?)
+        // Write beside, then replace: a cut-off write keeps the old file.
+        let temp = file.with_extension("json.part");
+        fs::write(&temp, serde_json::to_vec_pretty(self)?)?;
+        fs::rename(&temp, file).inspect_err(|_| {
+            let _ = fs::remove_file(&temp);
+        })
     }
     /// The chosen program if it still exists, else `whisper-cli` on PATH.
     pub fn cli(&self) -> Option<PathBuf> {
