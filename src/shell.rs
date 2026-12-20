@@ -259,6 +259,11 @@ const DECODE_TOOL: usize = 418;
 const TOGGLE_CAPTIONS: usize = 419;
 const BOOKMARK_JUMP: usize = 1900;
 const BOOKMARK_REMOVE: usize = 1950;
+/// Preferred audio and subtitle language submenus and their rows.
+const ALANG_MENU: usize = 446;
+const SLANG_MENU: usize = 447;
+const ALANG: usize = 2000;
+const SLANG: usize = 2050;
 
 const ETIP: usize = 1;
 const TIMER_CLOSE: usize = 2;

@@ -111,6 +111,7 @@ struct Desktop {
     size: f64,
     subpos: f64,
     caption_color: Color,
+    languages: model::Languages,
     toast_until: Option<Instant>,
     captions_hidden: bool,
     preview: preview::Preview,
@@ -274,6 +275,7 @@ pub fn run() -> Result<(), String> {
         remaining: false,
         subpos: 100.,
         caption_color: model::caption_color(private),
+        languages: model::languages(private),
         toast_until: None,
         captions_hidden: false,
         preview: Default::default(),
@@ -334,6 +336,13 @@ pub fn run() -> Result<(), String> {
         Color::ALL.iter().position(|v| *v == app.caption_color),
     );
     app.player.set("sub-color", &app.caption_color.option())?;
+    let names: Vec<_> = crate::languages::Lang::all().map(|l| l.name()).collect();
+    app.ui
+        .choices("alang", &names, Some(app.languages.audio.index()));
+    app.ui
+        .choices("slang", &names, Some(app.languages.subtitles.index()));
+    app.player.set("alang", app.languages.audio.mpv())?;
+    app.player.set("slang", app.languages.subtitles.mpv())?;
     app.sub_ui();
     app.empty();
     if let Some(kept) = model::take_notes_recovery(private) {
@@ -1516,6 +1525,29 @@ impl Desktop {
                 _ => (),
             },
             Action::Select(name, i) => match name {
+                "alang" | "slang" => {
+                    if let Some(lang) = crate::languages::Lang::from_index(i) {
+                        let audio = name == "alang";
+                        let before = self.languages;
+                        if audio {
+                            self.languages.audio = lang;
+                        } else {
+                            self.languages.subtitles = lang;
+                        }
+                        if self.languages != before {
+                            self.player.set(name, lang.mpv())?;
+                            if model::save_languages(self.private, self.languages).is_err() {
+                                self.toast("Changed for this session. Could not save it.");
+                            } else {
+                                self.toast(&format!(
+                                    "{} prefer {} from the next file.",
+                                    if audio { "Audio tracks" } else { "Subtitles" },
+                                    lang.name()
+                                ));
+                            }
+                        }
+                    }
+                }
                 "caption_color" => {
                     if let Some(&color) = Color::ALL.get(i) {
                         self.color_subs(color)?;

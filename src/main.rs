@@ -45,6 +45,8 @@ mod intro_match;
 #[cfg(any(windows, unix))]
 mod intro_pcm;
 #[cfg(any(windows, unix))]
+mod languages;
+#[cfg(any(windows, unix))]
 mod letterbox;
 #[cfg(any(windows, unix))]
 mod media;

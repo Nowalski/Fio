@@ -211,6 +211,11 @@ impl App {
     /// Save where this file is and the preferences now, without closing.
     /// Runs every minute of playback and when Windows ends the session, so
     /// a crash, power cut or shutdown still resumes near the right place.
+    /// Preferred languages pick tracks when a file opens (mpv alang/slang).
+    pub(super) fn apply_languages(&self) {
+        self.set("alang", self.settings.audio_lang.mpv());
+        self.set("slang", self.settings.sub_lang.mpv());
+    }
     pub(super) fn checkpoint(&mut self) {
         self.remember();
         if !self.private {
@@ -734,6 +739,7 @@ impl App {
             match n {
                 Notice::Ready(_) => {
                     self.ready = true;
+                    self.apply_languages();
                     if self.settings.captions != core::Captions::default() {
                         self.send_captions();
                     }

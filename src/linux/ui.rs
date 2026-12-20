@@ -237,6 +237,8 @@ const COMBOS: &[&str] = &[
     "subs",
     "subs2",
     "caption_color",
+    "alang",
+    "slang",
     "sleep",
     "cue_results",
     "scene_warnings",

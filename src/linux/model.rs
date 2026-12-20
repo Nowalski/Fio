@@ -247,6 +247,31 @@ pub fn caption_color(private: bool) -> crate::caption_style::Color {
 pub fn save_caption_color(private: bool, color: crate::caption_style::Color) -> io::Result<()> {
     save_state(private, "caption-color.json", &serde_json::to_vec(&color)?)
 }
+/// Preferred audio and subtitle languages, as on Windows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Languages {
+    pub audio: crate::languages::Lang,
+    pub subtitles: crate::languages::Lang,
+}
+pub fn languages(private: bool) -> Languages {
+    let Some(path) = state_root(private).map(|d| d.join("languages.json")) else {
+        return Default::default();
+    };
+    let mut data = Vec::new();
+    if File::open(path)
+        .and_then(|f| f.take(257).read_to_end(&mut data))
+        .is_ok()
+        && data.len() < 257
+    {
+        serde_json::from_slice(&data).unwrap_or_default()
+    } else {
+        Default::default()
+    }
+}
+pub fn save_languages(private: bool, langs: Languages) -> io::Result<()> {
+    save_state(private, "languages.json", &serde_json::to_vec(&langs)?)
+}
 /// Volume and caption size the viewer left Fio with, as on Windows.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]

@@ -2060,6 +2060,58 @@
           </object>
         </child>
         <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Preferred languages (from the next file)</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Audio</property>
+                <property name="width-chars">9</property>
+                <property name="xalign">0</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkComboBoxText" id="alang">
+                <property name="visible">True</property>
+                <property name="tooltip-text">Pick this audio language first when a file has several</property>
+                <property name="hexpand">1</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Subtitles</property>
+                <property name="width-chars">9</property>
+                <property name="xalign">0</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkComboBoxText" id="slang">
+                <property name="visible">True</property>
+                <property name="tooltip-text">Pick this subtitle language first when a file has several</property>
+                <property name="hexpand">1</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
           <object class="GtkButton" id="search_subs">
             <property name="visible">True</property>
             <property name="label">Search subtitle lines    Ctrl+F</property>

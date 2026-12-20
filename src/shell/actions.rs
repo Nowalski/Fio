@@ -155,6 +155,13 @@ impl App {
                 if self.info.audio_tracks.is_empty() {
                     items.push((0, "No audio track".into(), false, false));
                 }
+                items.extend([
+                    separator(),
+                    normal(
+                        ALANG_MENU,
+                        &format!("Preferred language: {}", self.settings.audio_lang.name()),
+                    ),
+                ]);
                 if self.info.motion_video() {
                     items.extend([
                         separator(),
@@ -225,8 +232,22 @@ impl App {
                     normal(CAPTIONS_WINDOW, "Appearance: size, position and color…"),
                     enabled(CAPTION_TUNING, "Subtitle timing"),
                     enabled(DUAL_MENU, "Second subtitle (top)"),
+                    normal(
+                        SLANG_MENU,
+                        &format!("Preferred language: {}", self.settings.sub_lang.name()),
+                    ),
                 ]);
                 items
+            }
+            ALANG_MENU | SLANG_MENU => {
+                let (base, now) = if id == ALANG_MENU {
+                    (ALANG, self.settings.audio_lang)
+                } else {
+                    (SLANG, self.settings.sub_lang)
+                };
+                crate::languages::Lang::all()
+                    .map(|lang| toggle(base + lang.index(), lang.name(), lang == now))
+                    .collect()
             }
             CAPTION_COLOR_CHOICE => crate::caption_style::Color::ALL
                 .iter()
@@ -1245,9 +1266,8 @@ impl App {
                 }
                 SUB | SPEED | AUDIO | MORE | RECENT | CHAPTERS | DUAL_MENU | TIMELINE_MENU
                 | MEDIA_MENU | PLAYBACK_MENU | REVIEW_MENU | QUEUE_ORDER_MENU | CAPTION_TUNING
-                | AUDIO_SYNC_MENU | BOOKMARKS_MENU | SCENE_MENU | ASPECT_MENU | SLEEP_MENU => {
-                    self.popup(id)
-                }
+                | AUDIO_SYNC_MENU | BOOKMARKS_MENU | SCENE_MENU | ASPECT_MENU | SLEEP_MENU
+                | ALANG_MENU | SLANG_MENU => self.popup(id),
                 SLEEP_OFF | SLEEP_END | SLEEP_EXTEND | SLEEP_BADGE => self.sleep_action(id),
                 _ if (SLEEP_PRESET..SLEEP_PRESET + sleep::PRESETS.len()).contains(&id) => {
                     self.sleep_action(id)
@@ -1712,6 +1732,31 @@ impl App {
                     // A speed chosen while D is held stays after release.
                     self.hold_speed = None;
                     self.set("speed", &SPEEDS[id - RATE].to_string())
+                }
+                _ if (ALANG..ALANG + crate::languages::Lang::COUNT).contains(&id)
+                    || (SLANG..SLANG + crate::languages::Lang::COUNT).contains(&id) =>
+                {
+                    let audio = id < SLANG;
+                    let Some(lang) =
+                        crate::languages::Lang::from_index(id - if audio { ALANG } else { SLANG })
+                    else {
+                        return;
+                    };
+                    if audio {
+                        self.settings.audio_lang = lang;
+                    } else {
+                        self.settings.sub_lang = lang;
+                    }
+                    self.apply_languages();
+                    if !self.private && self.settings.write().is_err() {
+                        self.notify("Changed for this session. Couldn't save preferences.");
+                    } else {
+                        self.notify(format!(
+                            "{} prefer {} from the next file",
+                            if audio { "Audio tracks" } else { "Subtitles" },
+                            lang.name()
+                        ));
+                    }
                 }
                 _ if (AUD..AUD + self.info.audio_tracks.len()).contains(&id) => {
                     self.set("aid", &self.info.audio_tracks[id - AUD].id.to_string())
