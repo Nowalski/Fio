@@ -22,7 +22,7 @@ const SCENE_SAVE_Y: i32 = 505;
 const HELP_LINKS_Y: i32 = 112;
 /// First heading, card and row heights of the Advanced page: two cards of four.
 const ADVANCED_TOP: i32 = 78;
-const ADVANCED_ROW: i32 = 45;
+const ADVANCED_ROW: i32 = 44;
 const ADVANCED_CARD: i32 = 4 * ADVANCED_ROW + 2 * CARD_PAD;
 const ADVANCED_SECOND: i32 = ADVANCED_TOP + CARD_HEAD + ADVANCED_CARD + 12;
 /// The heading above a settings card, and the space inside its edge.
