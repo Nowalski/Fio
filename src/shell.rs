@@ -540,7 +540,7 @@ impl App {
                         "Go to a time (G). In fullscreen, switch between time played and time left."
                     })
                 } else {
-                    value
+                    wide(label.trim_end_matches('›').trim_end())
                 };
                 // A settings row already shows all of its text.
                 if !GetPropW(h, CARD_ROW).is_null() && id != SOUND_OUTPUT {

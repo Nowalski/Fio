@@ -235,10 +235,11 @@ impl Drawer {
             Self::About => (380, 432),
             Self::Licenses => (420, 365),
             Self::ReviewExit => (392, 260),
-            Self::Picture => (352, 377),
-            Self::Sound => (365, 480),
+            // These three show their tabs beside Close.
+            Self::Picture => (424, 377),
+            Self::Sound => (424, 480),
             Self::Framing => (342, 323),
-            Self::Captions => (380, 453),
+            Self::Captions => (424, 453),
             Self::Scopes => (400, 500),
             Self::Scenes => (514, 552),
             Self::Decode => (455, 472),
@@ -3555,6 +3556,14 @@ mod tests {
         assert!(end < Drawer::Advanced.min_size().1 - 23);
         // At the usual size every row has room for its explanation.
         assert!(prefs_geometry(660).row > 36);
+    }
+
+    #[test]
+    fn tabs_never_reach_close() {
+        for page in [Drawer::Picture, Drawer::Sound, Drawer::Captions] {
+            let tabs_end = MARGIN + 2 * 100 + 96;
+            assert!(tabs_end < page.min_size().0 - MARGIN - 82);
+        }
     }
 
     #[test]
