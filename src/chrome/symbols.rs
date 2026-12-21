@@ -806,6 +806,7 @@ fn setting_icon(id: usize) -> Option<&'static str> {
         PREF_HISTORY => menu_art::CLOCK,
         PREF_RESUME => menu_art::JUMP,
         PREF_CLEAR => menu_art::BIN,
+        SOUND_DIALOGUE => menu_art::SPEECH,
         PREF_SKIP_INTROS => menu_art::SKIP,
         PREF_PREVIEWS => menu_art::PICTURE,
         PREF_PAUSE_MIN => menu_art::PAUSE,

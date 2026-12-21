@@ -555,10 +555,16 @@ struct PrefGeometry {
 /// Rows in each card: Player window, Playback, History and privacy.
 const PREF_GROUPS: [i32; 3] = [2, 3, 3];
 
+/// The shortest Preferences panel that still has its search box.
+const PREF_SEARCH_H: i32 = 450;
+
 fn prefs_geometry(h: i32) -> PrefGeometry {
-    // The status line and the search box go first when the panel is short.
+    // The explanations, the status line and then the search box go when the
+    // panel is short.
     let (start, head, gap, footer_h) = if h >= 520 {
         (123, CARD_HEAD, 11, 40)
+    } else if h >= PREF_SEARCH_H {
+        (118, 18, 5, 32)
     } else {
         (73, 18, 5, 32)
     };
@@ -1402,7 +1408,7 @@ impl App {
             (Drawer::Queue, SEARCH) => Some((MARGIN, 236, width)),
             (Drawer::Network, URL_FIELD) => Some((MARGIN, 110, width)),
             (Drawer::Transcript, CUE_QUERY) => Some((MARGIN, 104, width)),
-            (Drawer::Preferences, PREF_SEARCH) if self.tool.height >= 520 => {
+            (Drawer::Preferences, PREF_SEARCH) if self.tool.height >= PREF_SEARCH_H => {
                 Some((MARGIN, 80, width))
             }
             (Drawer::Lab, TIME) => Some((MARGIN, 200, width - 75)),
@@ -1532,12 +1538,27 @@ impl App {
                 seen[id] = true;
             };
             // The same button is a plain link on other pages.
-            let cards = matches!(self.drawer, Drawer::Preferences | Drawer::Advanced);
-            for &id in &Drawer::Preferences.tab()[1..] {
+            let cards = matches!(
+                self.drawer,
+                Drawer::Preferences | Drawer::Advanced | Drawer::Sound
+            );
+            for &id in Drawer::Preferences.tab()[1..]
+                .iter()
+                .chain(&[SOUND_DIALOGUE])
+            {
+                let c = self.ctrl(id);
+                if cards == !GetPropW(c, CARD_ROW).is_null() {
+                    continue;
+                }
+                let mut tip = wide("");
                 if cards {
-                    SetPropW(self.ctrl(id), CARD_ROW, 1 as _);
+                    SetPropW(c, CARD_ROW, 1 as _);
                 } else {
-                    RemovePropW(self.ctrl(id), CARD_ROW);
+                    RemovePropW(c, CARD_ROW);
+                    tip = wide(&text(c));
+                }
+                if id != SOUND_OUTPUT {
+                    self.set_tip(id, &mut tip);
                 }
             }
             let x = MARGIN;
@@ -1701,7 +1722,7 @@ impl App {
                 Drawer::Preferences => {
                     let prefs = prefs_geometry(h);
                     let query = self.pref_query();
-                    if h >= 520 {
+                    if h >= PREF_SEARCH_H {
                         put(PREF_SEARCH, x, 80, a, 32, true);
                     }
                     // Searching: the matches in one card, no groups.
@@ -1763,6 +1784,10 @@ impl App {
                     }
                     // Two cards side by side: Advanced, and Help and guides.
                     let col = (a - 10) / 2;
+                    self.name(
+                        HELP_CENTER_BUTTON,
+                        if col < 200 { "Help" } else { "Help and guides" },
+                    );
                     for (i, id) in [PREF_ADVANCED, HELP_CENTER_BUTTON].into_iter().enumerate() {
                         put(
                             id,
@@ -1783,6 +1808,7 @@ impl App {
                     }
                 }
                 Drawer::About => {
+                    self.name(HELP_CENTER_BUTTON, "Help and guides");
                     for (i, id) in [OPEN_LICENSES, ABOUT_UPDATES, HELP_CENTER_BUTTON]
                         .into_iter()
                         .enumerate()
@@ -1953,7 +1979,7 @@ impl App {
                             }
                         ),
                     );
-                    put(SOUND_DIALOGUE, x, 245, a, 44, true);
+                    put(SOUND_DIALOGUE, x + 4, 248, a - 8, 38, true);
                     self.name(
                         SOUND_RECONNECT,
                         if self.audio_reconnect == Some(self.source_generation) {
@@ -1966,7 +1992,8 @@ impl App {
                         SOUND_OUTPUT,
                         &format!("Sound output: {}  ›", self.device_name()),
                     );
-                    put(SOUND_OUTPUT, x, y - 43, a, 35, self.audio_devices.len() > 1);
+                    let choice = self.audio_devices.len() > 1;
+                    put(SOUND_OUTPUT, x + 4, y - 41, a - 8, 29, choice);
                     put(SOUND_RECONNECT, x, y, a, 35, self.can_reconnect_audio());
                     let slider = self.ctrl(VOLUME_SLIDER);
                     let ceiling = self.volume_ceiling() as isize;
@@ -2517,7 +2544,12 @@ impl App {
                     let hits = pref_hits(&query).len();
                     let shown = hits_shown(&prefs, hits);
                     if shown > 0 {
-                        group(head, top, "Matches", shown as i32, prefs.row);
+                        let label = if shown < hits {
+                            format!("Matches: {shown} of {hits}. Type more to narrow them down.")
+                        } else {
+                            "Matches".into()
+                        };
+                        group(head, top, &label, shown as i32, prefs.row);
                     } else {
                         p.label(
                             [x + 2, top, a - 4, 24],
@@ -2749,6 +2781,8 @@ impl App {
                 p.mono([x, 150, a, 19], "150%", 11, CORAL, RIGHT);
                 text(213, "Fio only. Over 100% can be loud or clip.");
                 section(305, "Audio signal");
+                p.card(x, 245, a, 44);
+                p.card(x, h - 61 - 44, a, 35);
                 let source = crate::audio_output::Format::describe(
                     &self.info.audio_layout,
                     self.info.audio_channels,
