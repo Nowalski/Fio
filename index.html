@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0a0e13">
+<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0e1219">
 <title>Fio — Windows + Linux Media Player</title>
 <meta name="description" content="Fio is a free, open-source media player for Windows and Linux. Clean when you just want to watch, frame-precise when you want to see what changed. No account, ads or analytics.">
 <meta property="og:title" content="Fio — Windows + Linux Media Player"><meta property="og:description" content="A free, open-source media player for Windows and Linux, with subtitle search, Frame Lab and video scopes.">
@@ -19,52 +19,67 @@
 <symbol id="i-linux" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m7.5 9 3 3-3 3m5.5 0h3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-arrow" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v14m-6-6 6 6 6-6"/></symbol>
 <symbol id="i-out" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 16 16 8m-7 0h7v7"/></symbol>
+
+<symbol id="g-subtitles" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 11 L11.5 11 M15 11 L17 11 M7 15 L9 15 M12.5 15 L17 15"/></symbol>
+<symbol id="g-audio" viewBox="0 0 24 24"><path d="M3.5 10 L3.5 14 M7.8 6 L7.8 18 M12 9 L12 15 M16.2 4.5 L16.2 19.5 M20.5 10 L20.5 14"/></symbol>
+<symbol id="g-speaker" viewBox="0 0 24 24"><path d="M15.5 8.5 Q18.5 12 15.5 15.5 M18.5 5.8 Q22.9 12 18.5 18.2"/><g fill="currentColor" stroke="none"><path d="M2.5 9 L6.5 9 L11.5 4.5 L11.5 19.5 L6.5 15 L2.5 15 Z"/></g></symbol>
+<symbol id="g-speed" viewBox="0 0 24 24"><path d="M5 18 Q3 15.5 3 13 Q3 5 12 5 Q21 5 21 13 Q21 15.5 19 18 M12 14 L16 9.5"/></symbol>
+<symbol id="g-speech" viewBox="0 0 24 24"><path d="M6 4.5 L18 4.5 Q21 4.5 21 7.5 L21 13 Q21 16 18 16 L12 16 L7.5 20.5 L7.5 16 L6 16 Q3 16 3 13 L3 7.5 Q3 4.5 6 4.5 Z"/></symbol>
+<symbol id="g-skip" viewBox="0 0 24 24"><path d="M18.5 5.5 L18.5 18.5"/><g fill="currentColor" stroke="none"><path d="M5 5 L15.5 12 L5 19 Z"/></g></symbol>
+<symbol id="g-mini" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><g fill="currentColor" stroke="none"><rect x="12" y="12" width="6.5" height="4.5" rx="1.2"/></g></symbol>
+<symbol id="g-picture" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3.5 17 L9 12.5 L12.5 15.5 L16.5 11.5 L20.5 15.5"/><g fill="currentColor" stroke="none"><circle cx="8.5" cy="9.2" r="1.4"/></g></symbol>
+<symbol id="g-right" viewBox="0 0 24 24"><path d="M4 12 L19.5 12 M14 6 L20 12 L14 18"/></symbol>
+<symbol id="g-zoom-in" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="M15.6 15.6 L20.5 20.5 M10.5 7.7 L10.5 13.3 M7.7 10.5 L13.3 10.5"/></symbol>
+<symbol id="g-edit" viewBox="0 0 24 24"><path d="M4 20 L5 15.5 L16 4.5 L19.5 8 L8.5 19 Z"/></symbol>
+<symbol id="g-flag" viewBox="0 0 24 24"><path d="M6 21 L6 4 L18.5 4 L15.5 9 L18.5 14 L6 14"/></symbol>
+<symbol id="g-queue" viewBox="0 0 24 24"><path d="M3 5 L20 5 M3 12 L11 12 M3 19 L11 19"/><g fill="currentColor" stroke="none"><path d="M15 10 L22 15 L15 20 Z"/></g></symbol>
+<symbol id="g-bookmark" viewBox="0 0 24 24"><path d="M8 4 L16 4 Q18 4 18 6 L18 20 L12 15.5 L6 20 L6 6 Q6 4 8 4 Z"/></symbol>
+<symbol id="g-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.7"/><path d="M3.5 12 L20.5 12 M12 3.3 Q6.5 12 12 20.7 M12 3.3 Q17.5 12 12 20.7"/></symbol>
+<symbol id="g-download" viewBox="0 0 24 24"><path d="M12 3.5 L12 15 M7.5 10.8 L12 15.2 L16.5 10.8 M4 19.5 L20 19.5"/></symbol>
+<symbol id="g-hide" viewBox="0 0 24 24"><path d="M3 12 Q12 2.5 21 12 Q12 21.5 3 12 Z M5.5 19.5 L18.5 4.5"/></symbol>
+<symbol id="g-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 2.8 L9.5 6 M14.5 2.8 L14.5 6 M9.5 18 L9.5 21.2 M14.5 18 L14.5 21.2 M2.8 9.5 L6 9.5 M2.8 14.5 L6 14.5 M18 9.5 L21.2 9.5 M18 14.5 L21.2 14.5"/></symbol>
+<symbol id="g-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.7"/><path d="M12 7 L12 12 L15.5 14"/></symbol>
+<symbol id="g-check" viewBox="0 0 24 24"><path d="M5 12.5 L10 17.5 L19.5 7"/></symbol>
+<symbol id="g-scopes" viewBox="0 0 24 24"><path d="M4 4 L4 20 L20.5 20 M7.5 15.5 L11 9.5 L14.5 13.5 L19.5 6"/></symbol>
+<symbol id="g-moon" viewBox="0 0 24 24"><path d="M20 14.5 Q13.5 16.5 10 12.5 Q7.5 9 9.5 4 Q3.5 6 3.5 12.5 Q4 20.5 12 20.5 Q18 20.5 20 14.5 Z"/></symbol>
+<symbol id="g-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.2 15.2 L20.5 20.5"/></symbol>
+<symbol id="g-crop" viewBox="0 0 24 24"><path d="M7 2.5 L7 17 L21.5 17 M2.5 7 L17 7 L17 21.5"/></symbol>
 </svg>
 
 <header class="bar"><nav class="wrap nav" aria-label="Main">
 <a href="./" class="brand"><img src="./favicon.svg" alt="" width="28" height="28">Fio</a>
-<div class="nav-links"><a href="#new">What's new</a><a href="#frame-lab">Frame Lab</a><a href="#features">Features</a><a href="#speed">Speed</a></div>
+<div class="nav-links"><a href="#tools">Tools</a><a href="#frame-lab">Frame Lab</a><a href="#features">Features</a><a href="#speed">Speed</a></div>
 <a href="https://github.com/Nowalski/Fio" class="nav-gh">GitHub</a>
 <a class="nav-cta" href="#download">Download</a>
 </nav></header>
 
 <main id="content" tabindex="-1">
 <section class="hero" aria-labelledby="hero-title">
-<div class="aurora" aria-hidden="true"></div>
-<div class="wrap hero-inner">
+<div class="glow" aria-hidden="true"></div>
+<div class="wrap">
 <div class="hero-copy">
-<a class="pill" href="#features"><span class="pill-tag">New in 0.1.9</span> Frame Lab on Linux, dialogue boost &amp; Whisper subtitles <span aria-hidden="true">→</span></a>
-<h1 id="hero-title">Watch <span class="grad">closely.</span></h1>
-<p class="lede">A free, open-source media player for Windows and Linux. Clean when you just want to watch. Frame-precise when you want to see what changed.</p>
+<h1 id="hero-title">Watch closely.</h1>
+<p class="lede">A free, open-source media player for Windows and Linux. Clean when you just want to watch, frame-precise when you want to see what changed.</p>
 <div class="actions">
 <a class="button primary" href="#download">Download Fio <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
 <a class="button ghost" href="https://github.com/Nowalski/Fio">View source <svg aria-hidden="true"><use href="#i-out"/></svg></a>
 </div>
-<ul class="trust" aria-label="At a glance"><li>Windows · Linux</li><li>No account, ads or analytics</li><li>GPL-3.0</li></ul>
+<p class="trust">No account, no ads, no analytics.</p>
 </div>
-<div class="hero-visual">
-<figure class="window hero-window"><img src="./assets/search-player.webp" width="1166" height="768" fetchpriority="high" alt="Fio on Windows paused on a mountain lake at sunset, showing the subtitle line “One more pass across the lake.”"></figure>
-<figure class="float float-search"><img src="./assets/search-lake.webp" width="522" height="632" alt="Fio's Subtitle search panel with the query “lake” and one matching line at 00:01."></figure>
-<p class="hero-note">Actual Fio 0.1.8 windows</p>
-</div>
+<img class="hero-window" src="./assets/wipe.webp" width="1166" height="768" fetchpriority="high" alt="Fio comparing two versions of the same lake shot, a warm sunset on the left and a cool moonlit one on the right of a vertical wipe.">
+<p class="hero-note">One shot, two grades, compared in Fio's Frame Lab</p>
 </div>
 </section>
 
-<section class="stats" aria-label="Fio in numbers"><div class="wrap stats-grid">
-<div class="stat reveal"><p class="stat-num"><strong>270<small> ms</small></strong><em>on one test PC</em></p><span>median time to the first picture of a 1080p clip. <a href="#speed">How it was measured</a></span></div>
-<div class="stat reveal"><strong>0</strong><span>accounts, ads, trackers or analytics</span></div>
-<div class="stat reveal"><strong>2</strong><span>native builds: Windows and Linux</span></div>
-<div class="stat reveal"><strong>100<small>%</small></strong><span>open source, with corresponding source for every release</span></div>
-</div></section>
-
-<section id="new" class="wrap section" aria-labelledby="new-title">
-<header class="section-head reveal"><p class="eyebrow">Added in 0.1.8</p><h2 id="new-title">Small tools that respect your evening.</h2><p>Three viewing tools for Windows and Linux. Nothing is uploaded, and nothing changes until you choose.</p></header>
-<div class="new-grid">
-<article class="card card-search reveal">
-<div class="card-copy"><p class="tags"><span>Windows</span><span>Linux</span></p><h3>Search subtitle lines</h3><p>Press <kbd>Ctrl</kbd> <kbd>F</kbd> to find any line in a local SRT or WebVTT file, ignoring case and accents. Choose a line and Fio plays from there.</p></div>
-<figure class="duo"><div class="duo-stage"><img class="duo-back" src="./assets/search-player.webp" width="1166" height="768" loading="lazy" alt="Fio playing with a subtitle line on screen."><picture class="duo-front"><source media="(max-width: 980px)" srcset="./assets/search-lines.webp" width="522" height="392"><img src="./assets/search-panel.webp" width="522" height="632" loading="lazy" alt="Subtitle search listing five lines with timestamps; the current line, “One more pass across the lake.”, is highlighted."></picture></div><figcaption>Find a line. Jump straight to it.</figcaption></figure>
+<section id="tools" class="wrap section" aria-labelledby="tools-title">
+<header class="section-head"><h2 id="tools-title">Small tools that respect your evening.</h2><p>Nothing is uploaded, and nothing changes until you choose.</p></header>
+<div class="bento">
+<article class="card card-search">
+<div class="card-copy"><h3><svg class="ic" aria-hidden="true"><use href="#g-search"/></svg>Search subtitle lines</h3><p>Press <kbd>Ctrl</kbd> <kbd>F</kbd> to find any line in a local SRT or WebVTT file, ignoring case and accents. Choose a line and Fio plays from there.</p></div>
+<figure class="duo"><div class="duo-stage"><img class="duo-back" src="./assets/search-player.webp" width="1166" height="768" loading="lazy" alt="Fio playing with a subtitle line on screen."><picture class="duo-front"><source media="(max-width: 980px)" srcset="./assets/search-lines.webp" width="522" height="392"><img src="./assets/search-panel.webp" width="522" height="632" loading="lazy" alt="Subtitle search listing five lines with timestamps; the current line, “One more pass across the lake.”, is highlighted."></picture></div></figure>
 </article>
-<article class="card card-crop reveal">
+<article class="card">
+<div class="card-copy"><h3><svg class="ic" aria-hidden="true"><use href="#g-crop"/></svg>Crop black bars, after you check</h3><p>Fio measures the frame and shows the picture area first. Apply fills more of your screen without stretching. Reset brings the full frame back.</p></div>
 <div class="compare" data-compare>
 <div class="stage">
 <figure class="compare-frame"><img src="./assets/crop-before.webp" width="1166" height="768" loading="lazy" alt="Before: a 2.39:1 picture with black bars above and below inside Fio."><img class="compare-after" src="./assets/crop-after.webp" width="1166" height="768" loading="lazy" alt="After: the same picture cropped, filling the full width of the Fio window."></figure>
@@ -72,11 +87,9 @@
 </div>
 <div class="toggle" role="group" aria-label="Show crop" hidden><button type="button" aria-pressed="false" data-crop="before">Before</button><button type="button" aria-pressed="true" data-crop="after">After</button></div>
 </div>
-<div class="card-copy"><p class="tags"><span>Windows</span><span>Linux</span></p><h3>Crop black bars, after you check</h3><p>Fio measures the frame and shows the picture area first. Apply fills more of your screen without stretching. Reset brings the full frame back.</p></div>
 </article>
-<article class="card card-sleep reveal">
-<div class="card-copy"><p class="tags"><span>Windows</span><span>Linux</span></p><h3>Sleep timer</h3><p>Press <kbd>Z</kbd> to pause after 15 minutes to 2 hours, or when this file ends instead of playing the next one. A badge shows the time left. Click it to cancel.</p>
-<ul class="chips" aria-label="Sleep timer choices"><li>15 min</li><li>30 min</li><li>45 min</li><li>1 h</li><li>1 h 30</li><li>2 h</li><li>End of file</li></ul></div>
+<article class="card">
+<div class="card-copy"><h3><svg class="ic" aria-hidden="true"><use href="#g-moon"/></svg>Sleep timer</h3><p>Press <kbd>Z</kbd> to pause after 15 minutes to 2 hours, or when this file ends instead of playing the next one. A badge shows the time left. Click it to cancel.</p></div>
 <div class="lens-stage">
 <img class="lens-back" src="./assets/sleep-player.webp" width="1166" height="768" loading="lazy" alt="Fio playing the lake demo with the sleep timer on.">
 <figure class="lens"><img src="./assets/sleep-lens.webp" width="674" height="46" loading="lazy" alt="Fio's header, enlarged: “Sleep timer on: playback pauses in 15 min. Press Z to change it.” next to a Sleep 15 min badge with a cancel button."></figure>
@@ -86,73 +99,72 @@
 </section>
 
 <section id="frame-lab" class="lab" aria-labelledby="lab-title"><div class="wrap section">
-<header class="section-head reveal"><p class="eyebrow">Frame Lab · Windows · Linux</p><h2 id="lab-title">Two cuts. One timeline.</h2><p>Drop two videos into Frame Lab for a split view or a draggable wipe. Step frame by frame, nudge one clip into alignment, and note the frame that matters.</p></header>
-<div class="wipe reveal" data-wipe style="--pos:50%">
+<header class="section-head"><h2 id="lab-title">Two cuts. One timeline.</h2><p>Drop two videos into Frame Lab for a split view or a draggable wipe. Step frame by frame, nudge one clip into alignment, and note the frame that matters.</p></header>
+<div class="wipe" data-wipe style="--pos:50%">
 <img src="./assets/still-amber.webp" width="1280" height="720" loading="lazy" alt="Frame 100 of Fio's Amber demo clip: a warm sunset over a mountain lake.">
 <img class="wipe-top" src="./assets/still-lunar.webp" width="1280" height="720" loading="lazy" alt="The same frame from the Lunar demo clip: a cool moonlit grade.">
 <span class="wipe-label wipe-a" aria-hidden="true">A · Amber</span><span class="wipe-label wipe-b" aria-hidden="true">B · Lunar</span>
 <span class="wipe-line" aria-hidden="true"></span>
 <label class="wipe-range" hidden><span class="sr">Wipe position between the Amber and Lunar grades</span><input type="range" min="0" max="100" value="50"></label>
 </div>
-<p class="note reveal">Try it: drag across the frame. The same frame number from Fio's two procedural demo grades. Inside Fio, the wipe runs on the playing video.</p>
+<p class="note">Try it: drag across the frame. The same frame number from Fio's two procedural demo grades. Inside Fio, the wipe runs on the playing video.</p>
 <div class="shots" role="region" aria-label="Frame Lab captures" tabindex="0">
-<figure class="shot reveal"><img src="./assets/split.webp" width="1166" height="768" loading="lazy" alt="Fio Frame Lab showing the warm and cool versions of the same lake side by side."><figcaption><strong>Side by side</strong> Both cuts, one clock.</figcaption></figure>
-<figure class="shot reveal"><img src="./assets/wipe.webp" width="1166" height="768" loading="lazy" alt="Fio with a vertical wipe between the two versions of the picture."><figcaption><strong>Wipe</strong> Drag the seam, nudge with arrows.</figcaption></figure>
-<figure class="shot reveal"><img src="./assets/preview.webp" width="1166" height="768" loading="lazy" alt="A preview frame floating above Fio's seek bar."><figcaption><strong>Seek preview</strong> See the frame before you jump.</figcaption></figure>
+<figure class="shot"><img src="./assets/split.webp" width="1166" height="768" loading="lazy" alt="Fio Frame Lab showing the warm and cool versions of the same lake side by side."><figcaption><strong>Side by side</strong> Both cuts, one clock.</figcaption></figure>
+<figure class="shot"><img src="./assets/wipe.webp" width="1166" height="768" loading="lazy" alt="Fio with a vertical wipe between the two versions of the picture."><figcaption><strong>Wipe</strong> Drag the seam, nudge with arrows.</figcaption></figure>
+<figure class="shot"><img src="./assets/preview.webp" width="1166" height="768" loading="lazy" alt="A preview frame floating above Fio's seek bar."><figcaption><strong>Seek preview</strong> See the frame before you jump.</figcaption></figure>
 </div>
 </div></section>
 
 <section class="wrap section scopes" aria-labelledby="scopes-title">
-<figure class="scopes-shot reveal"><img src="./assets/scopes-demo.webp" width="530" height="742" loading="lazy" alt="Fio Video Scopes in quad view with RGB parade, waveform, vectorscope and histogram of the sunset demo while it plays."></figure>
-<div class="scopes-copy reveal">
-<p class="eyebrow">Signal · Windows · Linux</p><h2 id="scopes-title">Read the picture.</h2>
-<dl class="specs">
-<div><dt>Video scopes</dt><dd>RGB parade, waveform, vectorscope and histogram, live while playing and in fullscreen, on Windows and Linux. Hover to sample the rendered picture.</dd></div>
-<div><dt>HDR inspector</dt><dd>Windows and Linux. Minimum, mean and peak source luminance on supported paused HDR10 video, read before tone mapping.</dd></div>
-<div><dt>Live decode</dt><dd>Windows and Linux. Bitrate estimates and reported drops. Switch between automatic hardware decoding and CPU decoding.</dd></div>
-</dl>
-</div>
+<figure class="scopes-shot"><img src="./assets/scopes-demo.webp" width="530" height="742" loading="lazy" alt="Fio Video Scopes in quad view with RGB parade, waveform, vectorscope and histogram of the sunset demo while it plays."></figure>
+<div><h2 id="scopes-title">Read the picture.</h2>
+<div class="group">
+<ul class="rows">
+<li><svg class="ic" aria-hidden="true"><use href="#g-scopes"/></svg><div><h4>Video scopes</h4><p>RGB parade, waveform, vectorscope and histogram, live while playing and in fullscreen. Hover to sample the rendered picture.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-moon"/></svg><div><h4>HDR inspector</h4><p>Minimum, mean and peak source luminance on supported paused HDR10 video, read before tone mapping.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-chip"/></svg><div><h4>Live decode</h4><p>Bitrate estimates and reported drops. Switch between automatic hardware decoding and CPU decoding.</p></div></li>
+</ul>
+</div></div>
 </section>
 
-<section id="features" class="features-wrap" aria-labelledby="features-title"><div class="wrap section">
-<header class="section-head reveal"><p class="eyebrow">Everything else</p><h2 id="features-title">Less getting in the way.</h2><p>Grouped by what you are doing. Each line shows where it works today.</p></header>
+<section id="features" class="wrap section" aria-labelledby="features-title">
+<header class="section-head"><h2 id="features-title">Everything else, out of the way.</h2><p>Every feature here works on both Windows and Linux.</p></header>
 <div class="groups">
-<section class="group reveal" aria-labelledby="g-play">
-<h3 id="g-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z"/></svg>Playback</h3>
-<ul class="items">
-<li><div class="item-head"><h4>Subtitles that fit</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Size, position, colour and timing, a second track at the top, and <kbd>H</kbd> to hide them.</p></li>
-<li><div class="item-head"><h4>Audio offset</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Shift the sound earlier or later until it lines up with the picture, or add a separate audio file.</p></li>
-<li><div class="item-head"><h4>Dialogue boost</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Lifts voices and evens out loud and quiet scenes. Off until you turn it on.</p></li>
-<li><div class="item-head"><h4>Hold for 2×</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Hold <kbd>D</kbd> to play at double speed; let go and your own speed comes back.</p></li>
-<li><div class="item-head"><h4>Subtitles from speech</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Make a subtitle track with your own whisper.cpp program and model. It runs on your computer; Fio ships no model.</p></li>
-<li><div class="item-head"><h4>Skip intros, your way</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Skip clearly marked intros, or let Fio suggest one by comparing local episodes, for you to review. Named end credits offer Next episode.</p></li>
-<li><div class="item-head"><h4>Keep on top &amp; mini player</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Float Fio over your work. A compact mini player suits listening.</p></li>
+<section aria-labelledby="g-play"><h3 id="g-play">Playback</h3><div class="group">
+<ul class="rows">
+<li><svg class="ic" aria-hidden="true"><use href="#g-subtitles"/></svg><div><h4>Subtitles that fit</h4><p>Size, position, colour and timing, a second track at the top, and <kbd>H</kbd> to hide them.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-audio"/></svg><div><h4>Audio offset</h4><p>Shift the sound until it lines up with the picture, or add a separate audio file.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-speaker"/></svg><div><h4>Dialogue boost</h4><p>Lifts voices and evens out loud and quiet scenes. Off until you turn it on.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-speed"/></svg><div><h4>Hold for 2×</h4><p>Hold <kbd>D</kbd> to play at double speed. Let go and your own speed comes back.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-speech"/></svg><div><h4>Subtitles from speech</h4><p>Uses your own whisper.cpp program and model, on your computer. Fio ships no model.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-skip"/></svg><div><h4>Skip intros, your way</h4><p>Skip marked intros, or review one Fio suggests by comparing local episodes. Named end credits offer Next episode.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-mini"/></svg><div><h4>Keep on top and mini player</h4><p>Float Fio over your work. A compact mini player suits listening.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-picture"/></svg><div><h4>Cinema look and JPEG XL</h4><p>Optional grading and brightness for SDR viewing, and JPEG XL stills.</p></div></li>
 </ul>
-</section>
-<section class="group reveal" aria-labelledby="g-review">
-<h3 id="g-review"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>Review</h3>
-<ul class="items">
-<li><div class="item-head"><h4>Frame stepping</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Step one frame at a time and save the frame you are looking at.</p></li>
-<li><div class="item-head"><h4>Preview, loop &amp; zoom the timeline</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Hover for a preview frame of local SDR video, and loop a range to watch it again and again. Zoom in to a few seconds for precise seeking.</p></li>
-<li><div class="item-head"><h4>Timecoded notes</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Press <kbd>N</kbd> to note the frame you are on, jump back later and export the notes as Markdown.</p></li>
-<li><div class="item-head"><h4>Scene markers</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Edit and share local scene markers with actions like jumping to a time.</p></li>
-<li><div class="item-head"><h4>Cinema look &amp; JPEG XL</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Optional grading and brightness for SDR viewing, and JPEG XL stills.</p></li>
-</ul>
-</section>
-<section class="group reveal" aria-labelledby="g-library">
-<h3 id="g-library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m16 15 4 3-4 3z"/></svg>Library</h3>
-<ul class="items">
-<li><div class="item-head"><h4>Queue &amp; playlists</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Folders, M3U/PLS playlists and saved queues. Search, reorder and shuffle, and pick up local video where you stopped.</p></li>
-<li><div class="item-head"><h4>Chapters &amp; bookmarks</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Jump by chapter and keep bookmarks tied to the exact local file.</p></li>
-<li><div class="item-head"><h4>Direct streams</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Open a direct HTTP(S) media URL. HLS, DASH and DRM are not supported.</p></li>
-<li><div class="item-head"><h4>Update checks</h4><p class="tags"><span>Windows</span><span>Linux</span></p></div><p>Checks only when you ask. Windows installs only an approved build whose signed record matches the download; Linux offers the new .deb for apt.</p></li>
-</ul>
-</section>
-</div>
 </div></section>
+<div>
+<section aria-labelledby="g-review"><h3 id="g-review">Review</h3><div class="group">
+<ul class="rows">
+<li><svg class="ic" aria-hidden="true"><use href="#g-right"/></svg><div><h4>Frame stepping</h4><p>Step one frame at a time and save the frame you are looking at.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-zoom-in"/></svg><div><h4>Preview, loop and zoom</h4><p>Hover the timeline for a frame of local SDR video, loop a range, or zoom in to a few seconds.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-edit"/></svg><div><h4>Timecoded notes</h4><p>Press <kbd>N</kbd> to note a frame, jump back later and export the notes as Markdown.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-flag"/></svg><div><h4>Scene markers</h4><p>Edit and share local scene markers with actions like jumping to a time.</p></div></li>
+</ul>
+</div></section>
+<section aria-labelledby="g-library"><h3 id="g-library">Library</h3><div class="group">
+<ul class="rows">
+<li><svg class="ic" aria-hidden="true"><use href="#g-queue"/></svg><div><h4>Queue and playlists</h4><p>Folders, M3U/PLS playlists and saved queues. Search, reorder, shuffle, and pick up where you stopped.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-bookmark"/></svg><div><h4>Chapters and bookmarks</h4><p>Jump by chapter and keep bookmarks tied to the exact local file.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-globe"/></svg><div><h4>Direct streams</h4><p>Open a direct HTTP(S) media URL. HLS, DASH and DRM are not supported.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-download"/></svg><div><h4>Update checks</h4><p>Only when you ask. Windows installs only an approved build whose signed record matches the download. Linux offers the new .deb for apt.</p></div></li>
+</ul>
+</div></section>
+</div>
+</div>
+</section>
 
 <section id="speed" class="wrap section speed" aria-labelledby="speed-title">
-<header class="section-head reveal"><p class="eyebrow">Measured, not guessed</p><h2 id="speed-title">Quick to the first frame.</h2><p>Median time from launching each player to the first correct frame in its window, 22 runs each, on one PC with every player's default settings.</p></header>
+<header class="section-head"><h2 id="speed-title">Quick to the first frame.</h2><p>Median time from launching each player to the first correct frame in its window, 22 runs each, on one PC with every player's default settings.</p></header>
 <div class="chart reveal" role="group" aria-labelledby="chart-title">
 <div class="chart-head"><p id="chart-title">Time to first picture</p><p class="lower">Lower is better</p></div>
 <div class="row fio"><span class="who">Fio 0.1.8</span><div class="bars"><span class="fmt">1080p<span class="fmt-x"> H.264</span></span><span class="track"><span class="b b1" style="--v:270"><em>270 ms</em></span></span><span class="fmt">4K<span class="fmt-x"> HEVC</span></span><span class="track"><span class="b b2" style="--v:273"><em>273 ms</em></span></span></div></div>
@@ -160,21 +172,23 @@
 <div class="row"><span class="who">MPC-HC 2.4.0</span><div class="bars"><span class="fmt">1080p<span class="fmt-x"> H.264</span></span><span class="track"><span class="b b1" style="--v:870"><em>870 ms</em></span></span><span class="fmt">4K<span class="fmt-x"> HEVC</span></span><span class="track"><span class="b b2" style="--v:871"><em>871 ms</em></span></span></div></div>
 <div class="row ref"><span class="who">ffplay <small>bare decoder, reference</small></span><div class="bars"><span class="fmt">1080p<span class="fmt-x"> H.264</span></span><span class="track"><span class="b b1" style="--v:242"><em>242 ms</em></span></span><span class="fmt">4K<span class="fmt-x"> HEVC</span></span><span class="track"><span class="b b2" style="--v:303"><em>303 ms</em></span></span></div></div>
 </div>
-<p class="note reveal">Clips: 1080p60 H.264 and 4K24 HEVC 10-bit, synthetic and silent. One PC: Windows 11, Ryzen 7 9800X3D, RTX 5080. This measures startup only. Your PC, settings and files can differ. <a href="https://github.com/Nowalski/Fio/blob/main/bench/PEER_PLAYERS.md">Method, raw data and the tool to repeat it</a>.</p>
+<p class="note">Clips: 1080p60 H.264 and 4K24 HEVC 10-bit, synthetic and silent. One PC: Windows 11, Ryzen 7 9800X3D, RTX 5080. This measures startup only. Your PC, settings and files can differ. <a href="https://github.com/Nowalski/Fio/blob/main/bench/PEER_PLAYERS.md">Method, raw data and the tool to repeat it</a>.</p>
 </section>
 
-<section class="private" aria-labelledby="private-title"><div class="wrap section private-grid">
-<div class="reveal"><p class="eyebrow">Local by default</p><h2 id="private-title">Your library stays yours.</h2><p class="private-lede">No sign-in, no ads, no analytics. Recents, resume positions and preferences stay on your computer.</p></div>
-<ul class="checks reveal">
-<li><strong>Private mode</strong> Start with <code>--private</code> to play without reading or saving history and preferences.</li>
-<li><strong>Nothing uploaded</strong> Subtitle search, intro suggestions, scopes and Whisper subtitles all run on your machine.</li>
-<li><strong>Updates on request</strong> Fio looks for a new release only when you ask, and never in a private session.</li>
-<li><strong>Open and verifiable</strong> Every release ships checksums and the complete corresponding source.</li>
+<section class="wrap section private" aria-labelledby="private-title">
+<header class="section-head"><h2 id="private-title">Your library stays yours.</h2><p>No sign-in, no ads, no analytics. Recents, resume positions and preferences stay on your computer.</p></header>
+<div class="group">
+<ul class="rows">
+<li><svg class="ic" aria-hidden="true"><use href="#g-hide"/></svg><div><h4>Private mode</h4><p>Start with <code>--private</code> to play without reading or saving history and preferences.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-chip"/></svg><div><h4>Nothing uploaded</h4><p>Subtitle search, intro suggestions, scopes and Whisper subtitles all run on your machine.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-clock"/></svg><div><h4>Updates on request</h4><p>Fio looks for a new release only when you ask, and never in a private session.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-check"/></svg><div><h4>Open and verifiable</h4><p>Every release ships checksums and the complete corresponding source.</p></div></li>
 </ul>
-</div></section>
+</div>
+</section>
 
-<section id="download" class="wrap section download" aria-labelledby="download-title">
-<header class="section-head center"><p class="eyebrow">Version 0.1.15</p><h2 id="download-title">Ready to play.</h2><p>Free. No sign-in or subscription.</p></header>
+<section id="download" class="download" aria-labelledby="download-title"><div class="wrap section">
+<header class="section-head center"><h2 id="download-title">Ready to play.</h2><p>Free. No sign-in or subscription.</p><p class="eyebrow">Version 0.1.15</p></header>
 <div class="get">
 <article class="get-card">
 <h3><svg aria-hidden="true"><use href="#i-win"/></svg> Windows 11 x64</h3>
@@ -189,10 +203,10 @@
 </div>
 <p class="release-links"><a href="https://github.com/Nowalski/Fio/releases/latest">macOS (early, Apple Silicon)</a><a href="https://github.com/Nowalski/Fio/releases/tag/v0.1.15">Release notes</a><a href="https://github.com/Nowalski/Fio/releases/download/v0.1.15/Fio-0.1.15-SHA256SUMS.txt">Checksums</a><a href="https://github.com/Nowalski/Fio/releases/download/v0.1.15/Fio-0.1.15-Corresponding-Source.zip">Corresponding source</a></p>
 <div class="platform-shots">
-<figure class="reveal"><img src="./assets/player.webp" width="1166" height="768" loading="lazy" alt="Fio on Windows playing the mountain lake demo."><figcaption>Windows 11</figcaption></figure>
-<figure class="reveal"><img src="./assets/debian-player.webp" width="1166" height="720" loading="lazy" alt="Fio on Debian, a GTK window paused on the lake demo with the subtitle “The light is going.”"><figcaption>Debian 13 · GTK</figcaption></figure>
+<figure><img src="./assets/player.webp" width="1166" height="768" loading="lazy" alt="Fio on Windows playing the mountain lake demo."><figcaption>Windows 11</figcaption></figure>
+<figure><img src="./assets/debian-player.webp" width="1166" height="720" loading="lazy" alt="Fio on Debian, a GTK window paused on the lake demo with the subtitle “The light is going.”"><figcaption>Debian 13 · GTK</figcaption></figure>
 </div>
-</section>
+</div></section>
 </main>
 
 <footer><div class="wrap foot">
