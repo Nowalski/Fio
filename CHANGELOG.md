@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.16
+
 - Windows: redesigned dark menus. Every command has an icon, a tick marks what is on, related commands sit together, the highlighted row is a rounded bar, and menus size themselves to their text. The right-click menu also closes its rows up on small screens instead of scrolling. High contrast and the light menus stay the ones Windows draws.
 - Windows: redesigned Preferences and Advanced. Settings sit in boxed groups with an icon, a one-line explanation and a clear switch, the chosen language or sound output shows at the right, and **Clear recent files** moved into History and privacy.
 - Linux and macOS preview: the menu is sorted into Playback, Picture, Sound, Tools, Preferences and Help, settings show a switch, and the black strip around menus in short windows is gone.
