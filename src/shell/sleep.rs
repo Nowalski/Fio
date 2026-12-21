@@ -179,6 +179,8 @@ impl App {
     }
 
     fn sleep_pause(&mut self, message: &str) {
+        // Restoring a minimized window must not undo this pause.
+        self.paused_for_minimize = false;
         if self.compare.is_some() {
             if self.pair_playing() {
                 self.toggle_pair();

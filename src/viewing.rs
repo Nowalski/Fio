@@ -159,18 +159,65 @@ pub fn encode_ranges(ranges: &[Range], duration: f64) -> Result<Vec<u8>, &'stati
     Ok(json)
 }
 
+/// The name an annotation is saved under for this path and identity.
+#[cfg(windows)]
+fn store_key(path: &[u8], identity: crate::core::Identity) -> Option<String> {
+    let identity = serde_json::to_vec(&identity).ok()?;
+    let mut key = ring::digest::Context::new(&ring::digest::SHA256);
+    key.update(b"Fio local bookmarks v1\0");
+    key.update(path);
+    key.update(b"\0");
+    key.update(&identity);
+    let token: String = key
+        .finish()
+        .as_ref()
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect();
+    Some(format!("{token}.json"))
+}
+
+/// Names to look for, best first. Windows paths ignore letter case, so new
+/// files use the lowercase path; Fio 0.1.15 and older used it as typed. FAT
+/// drives also shift a file's time by an hour with daylight saving.
+#[cfg(windows)]
+fn store_keys(path: &Path, identity: crate::core::Identity) -> Vec<String> {
+    let lower = path.to_str().map(str::to_lowercase);
+    let typed = path.as_os_str().as_encoded_bytes();
+    let [before, after] = identity.shifted();
+    [identity, before, after]
+        .into_iter()
+        .flat_map(|id| {
+            [
+                lower.as_ref().and_then(|p| store_key(p.as_bytes(), id)),
+                store_key(typed, id),
+            ]
+        })
+        .flatten()
+        .collect()
+}
+
+/// The saved file for this media, or where a new one goes.
+#[cfg(windows)]
+fn store_file(kind: &str, path: &Path, identity: crate::core::Identity) -> Option<PathBuf> {
+    let root = crate::core::Settings::file()?.parent()?.join(kind);
+    let mut files = store_keys(path, identity)
+        .into_iter()
+        .map(|key| root.join(key));
+    let new = files.next()?;
+    if new.exists() {
+        return Some(new);
+    }
+    Some(files.find(|f| f.exists()).unwrap_or(new))
+}
+
 #[cfg(windows)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SceneFile(PathBuf);
 #[cfg(windows)]
 impl SceneFile {
     pub fn for_identity(path: &Path, identity: crate::core::Identity) -> Option<Self> {
-        let BookFile(key) = BookFile::for_identity(path, identity)?;
-        Some(Self(
-            key.parent()?
-                .with_file_name("scene-markers-v2")
-                .join(key.file_name()?),
-        ))
+        store_file("scene-markers-v2", path, identity).map(Self)
     }
     pub fn read(&self, duration: f64) -> io::Result<Vec<Range>> {
         let raw = match read_bounded(&self.0) {
@@ -253,22 +300,7 @@ pub struct BookFile(PathBuf);
 #[cfg(windows)]
 impl BookFile {
     pub fn for_identity(path: &Path, identity: crate::core::Identity) -> Option<Self> {
-        let root = crate::core::Settings::file()?
-            .parent()?
-            .join("bookmarks-v1");
-        let identity = serde_json::to_vec(&identity).ok()?;
-        let mut key = ring::digest::Context::new(&ring::digest::SHA256);
-        key.update(b"Fio local bookmarks v1\0");
-        key.update(path.as_os_str().as_encoded_bytes());
-        key.update(b"\0");
-        key.update(&identity);
-        let token: String = key
-            .finish()
-            .as_ref()
-            .iter()
-            .map(|x| format!("{x:02x}"))
-            .collect();
-        Some(Self(root.join(format!("{token}.json"))))
+        store_file("bookmarks-v1", path, identity).map(Self)
     }
     pub fn read(&self) -> io::Result<Vec<Bookmark>> {
         let raw = match read_bounded(&self.0) {
@@ -347,6 +379,20 @@ mod tests {
             .is_none()
         );
         assert!(chapter_intro(&[(3., "Opening Titles".into())], 120., true).is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn saved_names_ignore_case_and_daylight_saving_and_include_the_old_one() {
+        let id = crate::core::Identity::of(&std::env::current_exe().unwrap()).unwrap();
+        let [_, later] = id.shifted();
+        let keys = |p: &str, id| store_keys(Path::new(p), id);
+        let new = &keys(r"D:\Films\A.mkv", id)[0];
+        assert_eq!(new, &keys(r"d:\films\a.MKV", id)[0]);
+        assert!(keys(r"D:\Films\A.mkv", later).contains(new));
+        let old = store_key(br"D:\Films\A.mkv", id).unwrap();
+        assert!(keys(r"D:\Films\A.mkv", id).contains(&old));
+        assert!(!keys(r"D:\Films\B.mkv", id).contains(new));
     }
 
     #[test]

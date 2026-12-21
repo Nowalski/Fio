@@ -85,6 +85,8 @@ pub(super) struct Viewing {
     cue: Option<Cue>,
     dismissal: Option<Range>,
     skipping: Option<(Range, Instant)>,
+    /// An intro was already skipped automatically in this file.
+    auto_skipped: bool,
 }
 impl App {
     pub(super) fn local_viewing(&self) -> bool {
@@ -864,8 +866,9 @@ impl App {
         }
         if cue != self.viewing.cue {
             // Preferences › Advanced: run past an intro that playback just
-            // reached, but not one the viewer sought into on purpose.
+            // reached, once per file, so going back to it plays it.
             if self.settings.skip_intros
+                && !self.viewing.auto_skipped
                 && !self.state.paused
                 && let Some(c) = cue.as_ref()
                 && !c.credits
@@ -875,6 +878,7 @@ impl App {
             {
                 let range = c.range.clone();
                 let from_chapter = c.from_chapter;
+                self.viewing.auto_skipped = true;
                 self.viewing.dismissal = Some(range.clone());
                 self.skip_scene_range(range, from_chapter);
                 return;

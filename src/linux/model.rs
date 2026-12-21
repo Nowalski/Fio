@@ -110,8 +110,9 @@ pub struct Track {
     pub id: i64,
     pub label: String,
     pub selected: bool,
-    /// Subtitles only: text (not picture) codec, and a local sidecar file.
+    /// Subtitles only: text (not picture) codec.
     pub text: bool,
+    /// A separate file added to the video.
     pub external: Option<PathBuf>,
 }
 #[derive(Default, Debug, PartialEq)]
@@ -165,7 +166,7 @@ pub fn info(p: &Player) -> Info {
                 selected: flag("selected")
                     && row.item("main-selection").and_then(|n| n.integer()) != Some(1),
                 text: kind == "sub" && crate::subtitle_cues::is_text_codec(text("codec")),
-                external: (kind == "sub" && flag("external"))
+                external: flag("external")
                     .then(|| text("external-filename"))
                     .filter(|f| !f.is_empty())
                     .map(PathBuf::from),
@@ -301,8 +302,52 @@ pub fn recent(private: bool) -> Vec<RecentItem> {
     list.truncate(RECENT);
     list
 }
-pub fn save_recent(private: bool, list: &[RecentItem]) -> io::Result<()> {
-    save_state(private, "recent.json", &serde_json::to_vec(list)?)
+/// Applies one change to the saved list, under a lock shared by all Fio
+/// windows, and returns the new list.
+pub fn edit_recent(
+    private: bool,
+    edit: impl Fn(&mut Vec<RecentItem>),
+) -> io::Result<Vec<RecentItem>> {
+    let dir = state_root(private).ok_or_else(|| io::Error::other("Private window."))?;
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(&dir)?;
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(dir.join(".recent-writer"))?;
+    // Another window holds this only for one small write.
+    let mut tries = 0;
+    while let Err(e) = lock.try_lock() {
+        tries += 1;
+        if tries > 20 {
+            return Err(e.into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let mut list = recent(private);
+    let before = list.clone();
+    edit(&mut list);
+    list.truncate(RECENT);
+    if list != before {
+        save_state(private, "recent.json", &serde_json::to_vec(&list)?)?;
+    }
+    Ok(list)
+}
+/// Moves a file to the front, keeping where it stopped.
+pub fn recent_first(list: &mut Vec<RecentItem>, path: &Path) {
+    let item = list
+        .iter()
+        .position(|r| r.path == path)
+        .map(|i| list.remove(i))
+        .unwrap_or_else(|| RecentItem {
+            path: path.to_path_buf(),
+            ..Default::default()
+        });
+    list.insert(0, item);
 }
 /// mpv's name for the chosen sound output; empty follows the system.
 pub fn audio_device(private: bool) -> String {
@@ -414,7 +459,16 @@ fn save_state(private: bool, name: &str, data: &[u8]) -> io::Result<()> {
 /// Review notes still in memory at quit, as Markdown (Windows writes a
 /// recovery file too).
 pub fn save_notes_recovery(private: bool, text: &str) -> io::Result<()> {
-    save_state(private, "notes-recovery.md", text.as_bytes())
+    // Another window may have quit with notes since the last start.
+    let earlier = state_root(private)
+        .and_then(|dir| fs::read_to_string(dir.join("notes-recovery.md")).ok())
+        .map(|t| t + "\n")
+        .unwrap_or_default();
+    save_state(
+        private,
+        "notes-recovery.md",
+        format!("{earlier}{text}").as_bytes(),
+    )
 }
 /// Moves last session's recovered notes aside so they are mentioned once,
 /// and returns where they are now.
@@ -500,13 +554,18 @@ pub fn prefs(private: bool) -> Prefs {
         long_seek: state_flag(private, "long-seek"),
     }
 }
-pub fn save_prefs(private: bool, p: Prefs) -> io::Result<()> {
-    save_state_flag(private, "auto-next-off", !p.auto_next)?;
-    save_state_flag(private, "skip-intros", p.skip_intros)?;
-    save_state_flag(private, "long-seek", p.long_seek)?;
-    if !private {
-        save_state_flag(private, "history-off", !p.history)?;
-        save_state_flag(private, "resume-off", !p.resume)?;
+/// Saves only what changed: another window may have changed the others.
+pub fn save_prefs(private: bool, before: Prefs, p: Prefs) -> io::Result<()> {
+    for (name, old, new) in [
+        ("auto-next-off", !before.auto_next, !p.auto_next),
+        ("skip-intros", before.skip_intros, p.skip_intros),
+        ("long-seek", before.long_seek, p.long_seek),
+        ("history-off", !before.history, !p.history),
+        ("resume-off", !before.resume, !p.resume),
+    ] {
+        if old != new {
+            save_state_flag(private, name, new)?;
+        }
     }
     Ok(())
 }
@@ -678,6 +737,29 @@ pub fn edit_marks(path: &Path, at: u64, add: bool) -> io::Result<Vec<u64>> {
     result?;
     Ok(v)
 }
+/// A save dialog's answer with `ext` added when it has none. The dialog asked
+/// about replacing the name as typed, so a longer one must not exist yet.
+pub fn save_name(path: &Path, ext: &str) -> Result<PathBuf, String> {
+    if crate::media::extension(path, &[ext]) {
+        return Ok(path.to_path_buf());
+    }
+    if path.extension().is_some() {
+        return Err(format!("Save with the .{ext} extension."));
+    }
+    let full = path.with_extension(ext);
+    if full.exists() {
+        return Err(format!(
+            "{} already exists. Choose it, or type another name.",
+            full.file_name().unwrap_or_default().to_string_lossy()
+        ));
+    }
+    Ok(full)
+}
+/// Where the playing file is after row `gone` leaves the queue. The playing
+/// file itself stays.
+pub fn queue_without(current: Option<usize>, gone: usize) -> Option<usize> {
+    current.map(|c| if gone < c { c - 1 } else { c })
+}
 /// Queue rows whose title contains `query`, ignoring case. An empty query
 /// keeps every row.
 pub fn queue_matches(titles: &[String], query: &str) -> Vec<usize> {
@@ -731,6 +813,43 @@ mod tests {
         assert!(names[1].starts_with("Ep 2"), "{names:?}");
         assert!(names[2].starts_with("Ep 10"), "{names:?}");
         assert!(names[3].starts_with("cover"), "{names:?}");
+    }
+
+    #[test]
+    fn recent_list_moves_a_file_first_and_keeps_its_place() {
+        let item = |p: &str, pos| RecentItem {
+            path: p.into(),
+            pos,
+            length: 100.,
+        };
+        let mut list = vec![item("/c.mkv", 1.), item("/a.mkv", 40.)];
+        recent_first(&mut list, Path::new("/a.mkv"));
+        assert_eq!(list, [item("/a.mkv", 40.), item("/c.mkv", 1.)]);
+        recent_first(&mut list, Path::new("/b.mkv"));
+        assert_eq!(list.len(), 3);
+        assert_eq!(list[0].path, Path::new("/b.mkv"));
+    }
+
+    #[test]
+    fn saved_names_get_an_extension_but_never_replace_unasked() {
+        let dir = env::temp_dir().join(format!("fio-save-name-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        assert_eq!(
+            save_name(&dir.join("Frame"), "png"),
+            Ok(dir.join("Frame.png"))
+        );
+        assert_eq!(save_name(&dir.join("a.PNG"), "png"), Ok(dir.join("a.PNG")));
+        assert!(save_name(&dir.join("a.jpg"), "png").is_err());
+        fs::write(dir.join("Frame.png"), b"x").unwrap();
+        assert!(save_name(&dir.join("Frame"), "png").is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn removing_a_row_keeps_the_playing_file() {
+        assert_eq!(queue_without(Some(3), 1), Some(2));
+        assert_eq!(queue_without(Some(1), 3), Some(1));
+        assert_eq!(queue_without(None, 0), None);
     }
 
     #[test]

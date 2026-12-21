@@ -147,6 +147,16 @@ impl Identity {
             changed_ns: u64::try_from(changed_ns).ok()?,
         })
     }
+    /// This identity as saved before a daylight saving change on a FAT
+    /// drive, both ways. See `resumes`.
+    pub fn shifted(self) -> [Self; 2] {
+        const HOUR: u64 = 3_600_000_000_000;
+        [
+            self.changed_ns.saturating_sub(HOUR),
+            self.changed_ns.saturating_add(HOUR),
+        ]
+        .map(|changed_ns| Self { changed_ns, ..self })
+    }
     /// The same bytes for a saved resume point. FAT drives store local
     /// time, so Windows shifts their times by an hour when daylight saving
     /// starts or ends; accept exactly that shift.

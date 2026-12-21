@@ -7,7 +7,9 @@ mod macos;
 fn main() {
     #[cfg(target_os = "macos")]
     macos::prepare();
-    if let Err(reason) = linux::run() {
+    let result = linux::run();
+    autosub::settle();
+    if let Err(reason) = result {
         eprintln!("{reason}");
         std::process::exit(1);
     }
@@ -169,6 +171,7 @@ fn main() {
         compare,
     };
     let result = shell::run(launch);
+    autosub::settle();
     startup::flush();
     if let Err(e) = result {
         unsafe {

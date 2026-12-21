@@ -124,7 +124,14 @@ pub(super) fn show(hwnd: HWND, id: usize, position: Option<POINT>) {
         let target = (id == TIMELINE_MENU).then(|| a.timeline_target(position));
         let entries = target.map_or_else(|| a.menu(id), |t| a.timeline_commands(t));
         let items = MenuTree::build(a, entries, 0);
-        let button = a.ctrl(if id == RECENT { RECENT_HOME } else { id });
+        // Menus opened from a panel row appear at that row.
+        let button = a.ctrl(match id {
+            RECENT => RECENT_HOME,
+            ALANG_MENU => PREF_ALANG,
+            SLANG_MENU => PREF_SLANG,
+            DEVICE_MENU => SOUND_OUTPUT,
+            _ => id,
+        });
         (
             items,
             a.settings.dark_menus,

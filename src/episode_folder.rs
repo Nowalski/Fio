@@ -143,6 +143,50 @@ fn episode_name(path: &Path) -> Option<EpisodeName> {
             episode,
         });
     }
+    found.or_else(|| cross_name(stem))
+}
+
+/// The older `Show 1x02` style, for names without an SxxEyy marker.
+fn cross_name(stem: &str) -> Option<EpisodeName> {
+    let mut found = None;
+    let mut at = 0;
+    for token in stem.split(split) {
+        let start = at;
+        at += token.len()
+            + stem[at + token.len()..]
+                .chars()
+                .next()
+                .map_or(0, char::len_utf8);
+        let Some((season, episode)) = token.split_once(['x', 'X']) else {
+            continue;
+        };
+        // 1x02 to 99x999, so not 1920x1080 or x264.
+        let digits = |s: &str, sizes: std::ops::RangeInclusive<usize>| {
+            sizes.contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
+        };
+        if !digits(season, 1..=2) || !digits(episode, 2..=3) {
+            continue;
+        }
+        // 1x02-03 and 1x02-1x03 hold two episodes.
+        let range = stem[start + token.len()..]
+            .strip_prefix(['-', '–', '—'])
+            .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+        let show = stem[..start]
+            .split(split)
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        let episode = episode.parse().ok()?;
+        if range || found.is_some() || episode == 0 || show.is_empty() || show.len() > 240 {
+            return None;
+        }
+        found = Some(EpisodeName {
+            show,
+            season: season.parse().ok()?,
+            episode,
+        });
+    }
     found
 }
 
@@ -310,6 +354,28 @@ mod tests {
         assert!(!has_episode_name(Path::new(
             "The Day Of The Jackal S01_E09 E 10.mkv"
         )));
+    }
+
+    #[test]
+    fn reads_the_older_cross_style() {
+        for name in ["The Show - 1x02 - Pilot.mkv", "the.show.1X02.720p.x264.mkv"] {
+            assert_eq!(
+                episode_name(Path::new(name)),
+                episode_name(Path::new("The Show S01E02.mkv")),
+                "{name}"
+            );
+        }
+        for name in [
+            "Film 1920x1080.mkv",
+            "1x02.mkv",
+            "Show 1x02-03.mkv",
+            "Show 1x02-1x03.mkv",
+            "Show 1x00.mkv",
+            "Show 1x02x03.mkv",
+            "Show S01E02E03 1x02.mkv",
+        ] {
+            assert!(!has_episode_name(Path::new(name)), "{name}");
+        }
     }
 
     #[test]

@@ -139,6 +139,7 @@ const TENTHS: [&str; 9] = [
 const CLICKS: &[&str] = &[
     "goto_go",
     "queue_shuffle",
+    "deinterlace",
     "queue_up",
     "queue_down",
     "reveal",
@@ -236,6 +237,7 @@ const CLICKS: &[&str] = &[
 ];
 const COMBOS: &[&str] = &[
     "items",
+    "queue_remove",
     "aspect",
     "speed",
     "chapters",

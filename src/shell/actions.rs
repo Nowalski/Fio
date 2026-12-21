@@ -1484,8 +1484,11 @@ impl App {
                     if self.drawer != Drawer::Lab {
                         self.toggle(Drawer::Lab);
                     }
-                    SetFocus(self.ctrl(TIME));
-                    SendMessageW(self.ctrl(TIME), EM_SETSEL, 0, -1);
+                    // Unsaved scene edits can keep their panel open.
+                    if self.drawer == Drawer::Lab {
+                        SetFocus(self.ctrl(TIME));
+                        SendMessageW(self.ctrl(TIME), EM_SETSEL, 0, -1);
+                    }
                 }
                 QUEUE => self.toggle(Drawer::Queue),
                 DETAILS if self.loaded => self.toggle(Drawer::Doctor),
@@ -1546,7 +1549,9 @@ impl App {
                     if self.drawer != Drawer::Lab {
                         self.toggle(Drawer::Lab);
                     }
-                    SetFocus(self.ctrl(ENTRY));
+                    if self.drawer == Drawer::Lab {
+                        SetFocus(self.ctrl(ENTRY));
+                    }
                 }
                 NOTE => {
                     let Some(file) = self.queue.playing().map(Path::to_owned) else {

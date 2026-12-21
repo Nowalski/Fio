@@ -860,6 +860,13 @@
           </object>
         </child>
         <child>
+          <object class="GtkComboBoxText" id="queue_remove">
+            <property name="visible">True</property>
+            <property name="tooltip-text">Remove a file from the queue. The file itself is not deleted.</property>
+            <property name="hexpand">1</property>
+          </object>
+        </child>
+        <child>
           <object class="GtkButton" id="queue_repeat">
             <property name="visible">True</property>
             <property name="label">Repeat queue: off</property>
@@ -1547,6 +1554,16 @@
             <property name="visible">True</property>
             <property name="label">Video scopes    Ctrl+I</property>
             <property name="tooltip-text">RGB parade, waveform, vectorscope and histogram of the playing picture</property>
+            <style>
+              <class name="soft"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="deinterlace">
+            <property name="visible">True</property>
+            <property name="label">Deinterlace: off</property>
+            <property name="tooltip-text">Remove comb lines from interlaced video, such as TV recordings and DVDs. For this file only.</property>
             <style>
               <class name="soft"/>
             </style>

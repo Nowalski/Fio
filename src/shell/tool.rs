@@ -34,6 +34,26 @@ const ADVANCED_ROWS: [usize; 8] = [
     ABOUT_UPDATES,
 ];
 const ABOUT_LINKS_Y: i32 = 236;
+/// Fixed-title buttons of which one per group is selected.
+const CHOICES: [usize; 17] = [
+    TAB_PICTURE,
+    TAB_SOUND,
+    TAB_CAPTIONS,
+    PICTURE_ORIGINAL,
+    PICTURE_CINEMA,
+    FRAME_ORIGINAL,
+    FRAME_CLASSIC,
+    FRAME_WIDE,
+    FRAME_SCOPE,
+    FRAME_SQUARE,
+    SCOPE_QUAD,
+    SCOPE_PARADE,
+    SCOPE_WAVE,
+    SCOPE_VECTOR,
+    SCOPE_HIST,
+    ABOUT_LICENSE,
+    ABOUT_NOTICES,
+];
 
 fn scene_list_height(window_height: i32) -> i32 {
     (window_height - 466).clamp(74, 112)
@@ -198,6 +218,32 @@ impl Drawer {
         }
     }
 
+    /// The smallest client size that still shows every control of the page.
+    fn min_size(self) -> (i32, i32) {
+        match self {
+            Self::Queue => (376, 447),
+            Self::Network => (335, 312),
+            Self::Updates => (350, 360),
+            Self::Lab => (424, 505),
+            Self::Preferences => (364, 399),
+            Self::Help => (385, 318),
+            Self::About => (380, 432),
+            Self::Licenses => (420, 365),
+            Self::ReviewExit => (392, 260),
+            Self::Picture => (352, 377),
+            Self::Sound => (365, 480),
+            Self::Framing => (342, 323),
+            Self::Captions => (380, 453),
+            Self::Scopes => (400, 500),
+            Self::Scenes => (514, 552),
+            Self::Decode => (455, 472),
+            Self::Transcript => (420, 430),
+            Self::Crop => (380, 380),
+            Self::Advanced => (380, 530),
+            _ => (343, 363),
+        }
+    }
+
     pub(super) fn tab(self) -> &'static [usize] {
         match self {
             Self::Queue => &[
@@ -227,6 +273,15 @@ impl Drawer {
                 PREF_AUTO_INTRO,
                 PREF_HISTORY,
                 PREF_RESUME,
+                // Shown here only as search results.
+                PREF_SKIP_INTROS,
+                PREF_PREVIEWS,
+                PREF_PAUSE_MIN,
+                PREF_SEEK_STEP,
+                PREF_ALANG,
+                PREF_SLANG,
+                SOUND_OUTPUT,
+                ABOUT_UPDATES,
                 PREF_CLEAR,
                 PREF_ADVANCED,
                 HELP_CENTER_BUTTON,
@@ -1079,10 +1134,12 @@ impl App {
             let room_h = client.bottom - client.top - top - px(super::layout::FOOT + 8, dpi);
             // Keep some picture visible to the left; a panel that covers the
             // whole player is better off beside it.
-            if room_w < w + px(160, dpi) || room_h < px(300, dpi) {
+            // The same goes for a player too short for the page's controls.
+            let least = px(self.drawer.min_size().1.min(height), dpi);
+            if room_w < w + px(160, dpi) || room_h < least {
                 return None;
             }
-            let h = h.min(room_h.max(px(300, dpi)));
+            let h = h.min(room_h);
             let right = client.right - px(12, dpi);
             Some(RECT {
                 left: right - w,
@@ -1105,7 +1162,7 @@ impl App {
         let dpi = unsafe { GetDpiForWindow(self.hwnd).max(96) as i32 };
         let (width, height) = self.drawer.size();
         let Some(frame) = self.dock_frame(dpi, width, height) else {
-            // The player shrank (compact audio window): sit beside it.
+            // The player is too small now (compact audio window): sit beside it.
             self.fit_tool(false);
             return;
         };
@@ -1211,6 +1268,9 @@ impl App {
         if key == VK_ESCAPE {
             if id == PREF_SEARCH && !self.pref_query().is_empty() {
                 SetWindowTextW(from, wide("").as_ptr());
+                // The edit's own change notice arrives while the app is
+                // busy here, so bring the full list back now.
+                self.layout_tool();
                 return true;
             }
             self.close_tool(true);
@@ -1334,6 +1394,25 @@ impl App {
         }
     }
 
+    /// Names an Advanced row with its current value; true when usable.
+    fn name_advanced(&self, id: usize) -> bool {
+        let title = button_title(id);
+        let text = match id {
+            PREF_SKIP_INTROS..=PREF_SEEK_STEP => {
+                format!(
+                    "{title}    {}",
+                    if self.pref_value(id) { "On" } else { "Off" }
+                )
+            }
+            PREF_ALANG => format!("{title}: {}  ›", self.settings.audio_lang.name()),
+            PREF_SLANG => format!("{title}: {}  ›", self.settings.sub_lang.name()),
+            SOUND_OUTPUT => format!("{title}: {}  ›", self.device_name()),
+            _ => return true,
+        };
+        self.name(id, &text);
+        id != SOUND_OUTPUT || self.audio_devices.len() > 1
+    }
+
     pub(super) fn layout_tool(&mut self) {
         if self.drawer == Drawer::None {
             return;
@@ -1391,6 +1470,16 @@ impl App {
                     }
                     SetWindowLongPtrW(c, GWLP_USERDATA, isize::from(selected));
                     EnableWindow(c, i32::from(active));
+                    // The chosen tab or option is only painted; say it too.
+                    if CHOICES.contains(&id) {
+                        let title = button_title(id);
+                        let said = if selected {
+                            format!("{title}, selected")
+                        } else {
+                            title.to_owned()
+                        };
+                        announce::name(c, &said);
+                    }
                 }
                 let mut old = RECT::default();
                 GetWindowRect(c, &mut old);
@@ -1579,9 +1668,12 @@ impl App {
                     if h >= 520 {
                         put(PREF_SEARCH, x, 74, a, 32, true);
                     }
-                    let mut found = 0;
+                    // Searching: the matches in one list, no groups.
+                    let hits = pref_hits(&query);
+                    let hit_y = |at: usize| prefs.groups[0] + 19 + at as i32 * (prefs.row + 3);
                     for (i, (id, label)) in mini::PREF_ROWS.iter().enumerate() {
-                        if i < 7 && !query.is_empty() && !pref_matches(*id, label, &query) {
+                        let hit = hits.iter().position(|h| h == id);
+                        if i < 7 && !query.is_empty() && hit.is_none() {
                             continue;
                         }
                         self.name(
@@ -1599,11 +1691,7 @@ impl App {
                             *id,
                             x,
                             match i {
-                                // Searching: the matches in one list, no groups.
-                                0..=6 if !query.is_empty() => {
-                                    found += 1;
-                                    prefs.groups[0] + 19 + (found - 1) * (prefs.row + 3)
-                                }
+                                0..=6 if hit.is_some() => hit_y(hit.unwrap_or_default()),
                                 0..=1 => prefs.groups[0] + 19 + i as i32 * (prefs.row + 3),
                                 2..=4 => prefs.groups[1] + 19 + (i as i32 - 2) * (prefs.row + 3),
                                 5..=6 => prefs.groups[2] + 19 + (i as i32 - 5) * (prefs.row + 3),
@@ -1619,6 +1707,13 @@ impl App {
                                 && (*id != PREF_RESUME || self.settings.history)
                                 && (*id != PREF_CLEAR || !self.settings.recent.is_empty()),
                         );
+                    }
+                    for (at, &id) in hits.iter().enumerate() {
+                        // A very broad search stops above the footer.
+                        if ADVANCED_ROWS.contains(&id) && hit_y(at + 1) <= prefs.footer {
+                            let active = self.name_advanced(id);
+                            put(id, x, hit_y(at), a, prefs.row, active);
+                        }
                     }
                     // Clear recent files | Advanced › | Help and guides ›
                     let col = (a - 16) / 3;
@@ -2121,42 +2216,10 @@ impl App {
                 Drawer::Crop => self.layout_crop_tool(&mut put),
                 Drawer::Advanced => {
                     for (i, &id) in ADVANCED_ROWS.iter().enumerate() {
-                        let switch = (PREF_SKIP_INTROS..=PREF_SEEK_STEP).contains(&id);
-                        if switch {
-                            let label = BUTTONS
-                                .iter()
-                                .find(|(b, _)| *b == id)
-                                .and_then(|(_, l)| l.split("    ").next())
-                                .unwrap_or_default();
-                            self.name(
-                                id,
-                                &format!(
-                                    "{label}    {}",
-                                    if self.pref_value(id) { "On" } else { "Off" }
-                                ),
-                            );
-                        }
-                        match id {
-                            PREF_ALANG => self.name(
-                                id,
-                                &format!("Audio language: {}  ›", self.settings.audio_lang.name()),
-                            ),
-                            PREF_SLANG => self.name(
-                                id,
-                                &format!("Subtitle language: {}  ›", self.settings.sub_lang.name()),
-                            ),
-                            SOUND_OUTPUT => {
-                                self.name(id, &format!("Sound output: {}  ›", self.device_name()))
-                            }
-                            _ => {}
-                        }
+                        let active = self.name_advanced(id);
                         let y = ADVANCED_TOP
                             + i as i32 * ADVANCED_STEP
                             + if i >= 4 { ADVANCED_GROUP } else { 0 };
-                        let active = match id {
-                            SOUND_OUTPUT => self.audio_devices.len() > 1,
-                            _ => true,
-                        };
                         put(id, x, y, a, ADVANCED_STEP - 4, active);
                     }
                 }
@@ -2385,10 +2448,7 @@ impl App {
                     }
                 } else {
                     let top = prefs.groups[0];
-                    let n = mini::PREF_ROWS[..7]
-                        .iter()
-                        .filter(|(id, label)| pref_matches(*id, label, &query))
-                        .count();
+                    let n = pref_hits(&query).len();
                     p.mono([x, top, a, 16], "MATCHES", 11, ACCENT, LEFT);
                     p.fill(x, top + 17, a, 1, LINE);
                     if n == 0 {
@@ -3085,28 +3145,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             let m = &mut *(l as *mut MINMAXINFO);
             let dpi = GetDpiForWindow(hwnd).max(96) as i32;
             let selected = inspect(|a| a.drawer).unwrap_or(Drawer::None);
-            let client_min = match selected {
-                Drawer::Queue => (376, 447),
-                Drawer::Network => (335, 312),
-                Drawer::Updates => (350, 360),
-                Drawer::Lab => (424, 505),
-                Drawer::Preferences => (364, 399),
-                Drawer::Help => (385, 318),
-                Drawer::About => (380, 432),
-                Drawer::Licenses => (420, 365),
-                Drawer::ReviewExit => (392, 260),
-                Drawer::Picture => (352, 377),
-                Drawer::Sound => (365, 480),
-                Drawer::Framing => (342, 323),
-                Drawer::Captions => (380, 453),
-                Drawer::Scopes => (400, 500),
-                Drawer::Scenes => (514, 552),
-                Drawer::Decode => (455, 472),
-                Drawer::Transcript => (420, 430),
-                Drawer::Crop => (380, 380),
-                Drawer::Advanced => (380, 530),
-                _ => (343, 363),
-            };
+            let client_min = selected.min_size();
             let r = rect(dpi, 0, 0, client_min.0, client_min.1);
             let size = (r.right - r.left, r.bottom - r.top);
             let work = screen_work(hwnd, None);
@@ -3311,6 +3350,29 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
     DefWindowProcW(hwnd, msg, w, l)
 }
 
+/// A button's title without the state painted after it.
+fn button_title(id: usize) -> &'static str {
+    BUTTONS
+        .iter()
+        .find(|(b, _)| *b == id)
+        .and_then(|(_, l)| l.split("    ").next())
+        .unwrap_or_default()
+}
+
+/// Rows a Preferences search shows, those on the Advanced page last.
+fn pref_hits(query: &str) -> Vec<usize> {
+    if query.is_empty() {
+        return Vec::new();
+    }
+    mini::PREF_ROWS[..7]
+        .iter()
+        .copied()
+        .chain(ADVANCED_ROWS.iter().map(|&id| (id, button_title(id))))
+        .filter(|(id, label)| pref_matches(*id, label, query))
+        .map(|(id, _)| id)
+        .collect()
+}
+
 /// Words people may search Preferences with, beyond each row's title.
 fn pref_matches(id: usize, label: &str, query: &str) -> bool {
     let extra = match id {
@@ -3321,6 +3383,14 @@ fn pref_matches(id: usize, label: &str, query: &str) -> bool {
         PREF_AUTO_INTRO => "intro skip opening episodes",
         PREF_HISTORY => "history recent privacy",
         PREF_RESUME => "resume continue position history",
+        PREF_SKIP_INTROS => "opening episodes automatic",
+        PREF_PREVIEWS => "thumbnail hover seek bar",
+        PREF_PAUSE_MIN => "minimize background",
+        PREF_SEEK_STEP => "arrows 10 seconds skip step",
+        PREF_ALANG => "track dub preferred",
+        PREF_SLANG => "captions track preferred",
+        SOUND_OUTPUT => "audio device speakers headphones hdmi",
+        ABOUT_UPDATES => "version nightly stable channel",
         _ => "",
     };
     let hay = format!("{label} {extra}").to_lowercase();
@@ -3361,6 +3431,11 @@ mod tests {
             "saved time"
         ));
         assert!(!pref_matches(PREF_DARK, "Dark menus", "gpu"));
+        // Settings on the Advanced page are found too.
+        assert_eq!(pref_hits("sound output"), [SOUND_OUTPUT]);
+        assert_eq!(pref_hits("language"), [PREF_ALANG, PREF_SLANG]);
+        assert_eq!(pref_hits("intros"), [PREF_AUTO_INTRO, PREF_SKIP_INTROS]);
+        assert!(pref_hits("").is_empty());
         assert!(!pref_matches(
             PREF_NEXT,
             "Play next automatically",

@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Windows: panels no longer hide their lower controls in a small player (Advanced, Scene markers, Sound); a page that doesn't fit opens at full height instead. An open panel also follows the player into and out of fullscreen and the compact audio window.
+- Windows: searching Preferences also finds the settings on the Advanced page, and **Esc** in the search box brings the full list back. The language and sound output menus open at the row you pressed, and the sound output row updates after a pick.
+- Windows: **Skip intros automatically** skips once per file, so going back to the intro plays it.
+- Windows: a video you or the sleep timer paused while Fio was minimized stays paused when the window comes back. **N** and **G** no longer type into a hidden field while scene marker edits are unsaved. Screen readers hear which tab or picture option is selected.
+- Windows: bookmarks and scene markers are found again when a path is opened with different letter case, and on FAT drives after daylight saving changes. Ones already saved are still read.
+- Linux and macOS preview: **Remove a file…** in the queue, and **Deinterlace** in the menu (for the playing file).
+- Linux and macOS preview: a file with an intro at the very start resumes at its saved time with **Skip intros automatically** on, instead of jumping to the end of the intro and losing the saved time.
+- Linux and macOS preview: with **Remember recent files** off, Fio no longer saves or uses resume points and track choices.
+- Linux and macOS preview: two open Fio windows no longer drop each other's recent files, preferences or unexported review notes, and saved scene markers that can't be read are kept aside instead of being overwritten.
+- Linux and macOS preview: **Add to queue** during a network stream lets the stream play on, and adding twice quickly keeps both selections. A missing sound output is reported when Fio starts with a file, can be switched back to the system default, and is used again when it returns.
+- Linux and macOS preview: double-clicking the picture at the end of a file no longer starts it over, picking a subtitle track shows it after **H** hid subtitles, the speed list follows desktop media controls, leaving fullscreen after music restores the window size, and saving a frame, queue or markers adds the file extension when you leave it out.
+- Windows and Linux: subtitles from speech use the audio track you are listening to (also a separate audio file), say so when no speech was found, accept WMV, FLV, MPEG, Ogg, FLAC and MP3 files, and quitting Fio stops whisper-cli and removes its temporary audio.
+- Windows and Linux: subtitle search reads SRT files with doubled line ends, finds text after a blank line inside a caption, matches **İ** and accents stored separately, and treats `<b>W</b>ow` as one word.
+- Windows and Linux: intro detection also reads episode names like `Show 1x02`.
+
 ## 0.1.15
 
 - Windows: **Preferences › Advanced** collects the less common settings: skip intros automatically, timeline previews, pause video when Fio is minimized, longer arrow-key seeks (10 s), preferred audio and subtitle languages, the sound output and updates. Skipping intros and longer seeks are off until you turn them on. Back returns to Preferences.

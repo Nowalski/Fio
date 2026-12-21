@@ -14,11 +14,25 @@ pub(super) struct Mini {
     pub active: bool,
     /// The size to restore when video comes back.
     saved: Option<(i32, i32)>,
+    /// The size to go back to after fullscreen, compact or not.
+    windowed: Option<(i32, i32)>,
 }
 
 impl Desktop {
     fn maximized(&self) -> bool {
         unsafe { gtk_window_is_maximized(self.ui.w("window")) != 0 }
+    }
+
+    fn window_size(&self) -> (i32, i32) {
+        let (mut w, mut h) = (0, 0);
+        unsafe { gtk_window_get_size(self.ui.w("window"), &mut w, &mut h) };
+        (w, h)
+    }
+
+    /// Called just before fullscreen, whose size must not be restored later.
+    pub(super) fn mini_before_fullscreen(&mut self) {
+        let size = self.mini.saved.unwrap_or_else(|| self.window_size());
+        self.mini.windowed = Some(size);
     }
 
     /// Compact for audio-only playback, expanded otherwise. Never shrinks a
@@ -35,9 +49,11 @@ impl Desktop {
         unsafe {
             let style = gtk_widget_get_style_context(window);
             if want {
-                let (mut w, mut h) = (0, 0);
-                gtk_window_get_size(window, &mut w, &mut h);
-                self.mini.saved = Some((w, h));
+                self.mini.saved = self
+                    .mini
+                    .windowed
+                    .filter(|_| self.fullscreen)
+                    .or_else(|| Some(self.window_size()));
                 gtk_style_context_add_class(style, c"mini".as_ptr());
                 gtk_window_resize(window, MINI.0, MINI.1);
             } else {
@@ -79,7 +95,7 @@ impl Desktop {
         );
         self.ui.button_label(
             "pref_resume",
-            &format!("Resume from saved time: {}", on(p.resume)),
+            &format!("Resume from saved time: {}", on(p.resume && p.history)),
         );
         self.ui.button_label(
             "pref_skip_intros",
@@ -104,8 +120,7 @@ impl Desktop {
                 p.history = !p.history;
                 if !p.history {
                     // As on Windows: turning history off forgets it.
-                    self.recent.borrow_mut().clear();
-                    let _ = model::save_recent(self.private, &self.recent.borrow());
+                    let _ = self.recent_edit(Vec::clear);
                     self.recent_ui();
                     self.toast("Recent files cleared. Fio won't keep new ones.");
                 }
@@ -113,9 +128,9 @@ impl Desktop {
             "pref_resume" if !self.private && p.history => p.resume = !p.resume,
             _ => return,
         }
-        self.prefs = p;
+        let before = std::mem::replace(&mut self.prefs, p);
         self.prefs_ui();
-        if model::save_prefs(self.private, p).is_err() {
+        if model::save_prefs(self.private, before, p).is_err() {
             self.toast("Changed for this session. Could not save the preference.");
         }
     }

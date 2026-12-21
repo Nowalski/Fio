@@ -1,7 +1,7 @@
 //! "Generate subtitles" with the viewer's own whisper.cpp. See
 //! `crate::autosub` for the private decode and the external program.
 use super::{Desktop, model};
-use crate::autosub::{Job, TRACK};
+use crate::autosub::{Job, TRACK, Voice};
 use std::path::{Path, PathBuf};
 
 /// One job per file. A finished job is kept so its SRT stays on disk
@@ -30,16 +30,23 @@ impl Desktop {
         };
         let Some(cli) = self.whisper.cli() else {
             self.toast("Choose your whisper-cli program from whisper.cpp.");
+            self.dialog_for = self.opened;
             self.ui.file_dialog("whisper_cli");
             return Ok(());
         };
         let Some(model) = self.whisper.model() else {
             self.toast("Choose a whisper.cpp model file, like ggml-base.bin.");
+            self.dialog_for = self.opened;
             self.ui.file_dialog("whisper_model");
             return Ok(());
         };
         let api = crate::mpv::Api::load()?;
-        let job = Job::start(api, path.clone(), cli, model, true, Box::new(wake))?;
+        let tracks = self.tracks.audio.iter();
+        let voice = Voice::heard(
+            path.clone(),
+            tracks.map(|t| (t.id, t.selected, t.external.as_deref())),
+        );
+        let job = Job::start(api, voice, cli, model, true, Box::new(wake))?;
         self.autosub.job = Some((path, job, false));
         self.autosub_label();
         self.toast("Transcribing on this computer. Playback continues.");
@@ -58,6 +65,11 @@ impl Desktop {
         }
         if model::save_whisper_tools(self.private, &self.whisper).is_err() {
             self.toast("Could not save the choice. It lasts for this session.");
+        }
+        // Playback moved on behind the dialog: don't transcribe that file.
+        if self.dialog_for != self.opened {
+            self.toast("A different file started. Generate subtitles again for this one.");
+            return Ok(());
         }
         self.autosub_click()
     }
@@ -90,7 +102,10 @@ impl Desktop {
                     .to_str()
                     .map(|srt| self.player.command(&["sub-add", srt, "select", TRACK]));
                 match added {
-                    Some(Ok(())) => self.toast("Subtitles from speech are ready."),
+                    Some(Ok(())) => {
+                        self.captions_show();
+                        self.toast("Subtitles from speech are ready.");
+                    }
                     _ => self.toast("whisper.cpp finished, but the subtitles could not be loaded."),
                 }
             }

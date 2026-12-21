@@ -6,14 +6,14 @@ use std::{
     fs,
     io::{BufRead, BufReader, Read},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicU8, Ordering},
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
         mpsc::{Receiver, TryRecvError, channel},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 #[cfg(windows)]
@@ -87,8 +87,67 @@ pub fn progress(line: &str) -> Option<u8> {
     digits.parse::<u8>().ok().filter(|n| *n <= 100)
 }
 
+/// The audio to transcribe: a file, and which of its audio tracks (the
+/// file's default when `None`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Voice {
+    pub file: PathBuf,
+    pub track: Option<i64>,
+}
+
+impl Voice {
+    /// What is being heard, from the player's audio tracks as
+    /// `(id, selected, separate file)`.
+    pub fn heard<'a>(
+        media: PathBuf,
+        tracks: impl IntoIterator<Item = (i64, bool, Option<&'a Path>)>,
+    ) -> Self {
+        match tracks.into_iter().find(|t| t.1) {
+            Some((_, _, Some(file))) if file.is_absolute() => Self {
+                file: file.to_path_buf(),
+                track: None,
+            },
+            Some((id, _, None)) => Self {
+                file: media,
+                track: Some(id),
+            },
+            _ => Self {
+                file: media,
+                track: None,
+            },
+        }
+    }
+}
+
+/// The running whisper-cli, shared so dropping the job can stop it at once.
+type Process = Arc<Mutex<Option<Child>>>;
+
+fn stop(process: &Process) {
+    if let Some(mut child) = process
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+/// Dropped jobs whose private folder is still being removed.
+static CLEANING: AtomicUsize = AtomicUsize::new(0);
+
+/// Called as Fio exits: gives a stopped job a moment to let go of its
+/// temporary audio, which would otherwise stay on disk.
+pub fn settle() {
+    let until = Instant::now() + Duration::from_secs(2);
+    while CLEANING.load(Ordering::Acquire) > 0 && Instant::now() < until {
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
 pub struct Job {
     cancel: Arc<AtomicBool>,
+    process: Process,
     percent: Arc<AtomicU8>,
     done: Receiver<Result<PathBuf, String>>,
     dir: PathBuf,
@@ -99,7 +158,7 @@ impl Job {
     /// handle; the playing player is never touched.
     pub fn start(
         api: Arc<crate::mpv::Api>,
-        media: PathBuf,
+        voice: Voice,
         cli: PathBuf,
         model: PathBuf,
         allow_mapped: bool,
@@ -109,11 +168,24 @@ impl Job {
         let cancel = Arc::new(AtomicBool::new(false));
         let percent = Arc::new(AtomicU8::new(0));
         let (tx, done) = channel();
+        let process = Process::default();
         let (c, p, d) = (cancel.clone(), percent.clone(), dir.clone());
+        let running = process.clone();
         thread::Builder::new()
             .name("fio-whisper".into())
             .spawn(move || {
-                let result = run(api, &media, &cli, &model, &d, allow_mapped, &c, &p, &*wake);
+                let result = run(
+                    api,
+                    &voice,
+                    &cli,
+                    &model,
+                    &d,
+                    allow_mapped,
+                    &c,
+                    &running,
+                    &p,
+                    &*wake,
+                );
                 if tx.send(result).is_ok() {
                     wake();
                 }
@@ -121,6 +193,7 @@ impl Job {
             .map_err(|_| "Could not start transcription.")?;
         Ok(Self {
             cancel,
+            process,
             percent,
             done,
             dir,
@@ -142,16 +215,21 @@ impl Job {
 
 impl Drop for Job {
     fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
+        self.cancel.store(true, Ordering::Release);
+        // Here rather than on the worker, which ends with the app: whisper
+        // must not keep running after Fio quits.
+        stop(&self.process);
         let dir = self.dir.clone();
+        CLEANING.fetch_add(1, Ordering::AcqRel);
         // The worker may still hold the WAV for a moment after cancelling.
         thread::spawn(move || {
-            for _ in 0..50 {
+            for _ in 0..200 {
                 if fs::remove_dir_all(&dir).is_ok() || !dir.exists() {
-                    return;
+                    break;
                 }
-                thread::sleep(Duration::from_millis(200));
+                thread::sleep(Duration::from_millis(50));
             }
+            CLEANING.fetch_sub(1, Ordering::AcqRel);
         });
     }
 }
@@ -197,17 +275,18 @@ fn sweep_stale() {
 #[allow(clippy::too_many_arguments)]
 fn run(
     api: Arc<crate::mpv::Api>,
-    media: &Path,
+    voice: &Voice,
     cli: &Path,
     model: &Path,
     dir: &Path,
     allow_mapped: bool,
     cancel: &AtomicBool,
+    process: &Process,
     percent: &AtomicU8,
     wake: &(dyn Fn() + Sync),
 ) -> Result<PathBuf, String> {
     let wav = dir.join("audio.wav");
-    crate::intro_pcm::whisper_wav(api, media, &wav, cancel, allow_mapped)
+    crate::intro_pcm::whisper_wav(api, &voice.file, voice.track, &wav, cancel, allow_mapped)
         .map_err(|e| e.to_string())?;
     percent.store(10, Ordering::Relaxed);
     wake();
@@ -236,10 +315,20 @@ fn run(
         .stderr(Stdio::piped());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
-    let mut child = command
-        .spawn()
-        .map_err(|_| "Could not run whisper-cli. Choose the program again.".to_string())?;
-    let stderr = child.stderr.take();
+    let stderr = {
+        // Started under the lock, so a job dropped now either stops this
+        // process or is seen here first.
+        let mut slot = process.lock().unwrap_or_else(PoisonError::into_inner);
+        if cancel.load(Ordering::Acquire) {
+            return Err("Transcription cancelled.".into());
+        }
+        let mut child = command
+            .spawn()
+            .map_err(|_| "Could not run whisper-cli. Choose the program again.".to_string())?;
+        let stderr = child.stderr.take();
+        *slot = Some(child);
+        stderr
+    };
     let status = thread::scope(|scope| {
         if let Some(err) = stderr {
             scope.spawn(move || {
@@ -265,18 +354,18 @@ fn run(
             });
         }
         loop {
-            if cancel.load(Ordering::Relaxed) {
-                // Killing closes stderr, which ends the reader.
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("Transcription cancelled.".to_string());
-            }
-            match child.try_wait() {
-                Ok(Some(status)) => return Ok(status),
-                Ok(None) => thread::sleep(Duration::from_millis(250)),
-                Err(_) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
+            // Killing closes stderr, which ends the reader.
+            let state = process
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .as_mut()
+                .map(Child::try_wait);
+            match state {
+                None => return Err("Transcription cancelled.".to_string()),
+                Some(Ok(Some(status))) => return Ok(status),
+                Some(Ok(None)) => thread::sleep(Duration::from_millis(250)),
+                Some(Err(_)) => {
+                    stop(process);
                     return Err("whisper-cli stopped unexpectedly.".to_string());
                 }
             }
@@ -286,6 +375,10 @@ fn run(
     let srt = base.with_extension("srt");
     if !status.success() || !srt.is_file() {
         return Err("whisper-cli could not transcribe this file. Check the model.".into());
+    }
+    // whisper.cpp writes an empty file when it hears no speech.
+    if fs::metadata(&srt).is_ok_and(|m| m.len() == 0) {
+        return Err("No speech was found in this audio.".into());
     }
     percent.store(100, Ordering::Relaxed);
     Ok(srt)
@@ -304,6 +397,44 @@ mod tests {
         assert_eq!(progress("progress = 100%"), Some(100));
         assert_eq!(progress("progress = 140%"), None);
         assert_eq!(progress("whisper_init_from_file"), None);
+    }
+
+    #[test]
+    fn transcribes_the_track_being_heard() {
+        let film = PathBuf::from("/films/a.mkv");
+        let dub = Path::new(if cfg!(windows) {
+            r"C:\films\dub.flac"
+        } else {
+            "/films/dub.flac"
+        });
+        let tracks = [(1, false, None), (2, true, None)];
+        let voice = Voice::heard(film.clone(), tracks);
+        assert_eq!((voice.file, voice.track), (film.clone(), Some(2)));
+        let voice = Voice::heard(film.clone(), [(1, false, None), (2, true, Some(dub))]);
+        assert_eq!((voice.file.as_path(), voice.track), (dub, None));
+        let voice = Voice::heard(film.clone(), [(1, false, None)]);
+        assert_eq!((voice.file, voice.track), (film, None));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dropping_a_job_stops_the_program_and_removes_its_folder() {
+        let dir = private_dir().unwrap();
+        fs::write(dir.join("audio.wav"), b"x").unwrap();
+        let child = Command::new("sleep").arg("60").spawn().unwrap();
+        let process: Process = Arc::new(Mutex::new(Some(child)));
+        let (_tx, done) = channel();
+        drop(Job {
+            cancel: Default::default(),
+            process: process.clone(),
+            percent: Default::default(),
+            done,
+            dir: dir.clone(),
+        });
+        // `stop` waits for the program, so it is gone already.
+        assert!(process.lock().unwrap().is_none());
+        settle();
+        assert!(!dir.exists());
     }
 
     #[test]
