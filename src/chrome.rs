@@ -13,6 +13,8 @@ use windows_sys::{
     },
     core::w,
 };
+/// Marks a button that is one row of a settings card.
+pub const CARD_ROW: windows_sys::core::PCWSTR = w!("FioCard");
 pub const OPEN: usize = 101;
 pub const QUEUE: usize = 102;
 pub const LAB: usize = 103;
@@ -551,6 +553,13 @@ impl Canvas {
         self.blit_px(r.left, r.top, image);
         true
     }
+    /// The box behind a group of settings.
+    pub fn card(&self, x: i32, y: i32, w: i32, h: i32) {
+        let r = rect(self.dpi, x, y, w, h);
+        if let Some(image) = menu_art::card(r.right - r.left, r.bottom - r.top, self.dpi) {
+            self.blit_px(r.left, r.top, image);
+        }
+    }
     pub fn waveform(&self, cx: i32, cy: i32, span: i32) {
         use crate::art::*;
         let width = span.clamp(100, 520);
@@ -908,6 +917,7 @@ pub unsafe fn draw_button(item: &DRAWITEMSTRUCT) {
         },
         active: GetWindowLongPtrW(hwnd, GWLP_USERDATA) != 0,
         hover: !GetPropW(hwnd, w!("FioOver")).is_null(),
+        card: !GetPropW(hwnd, CARD_ROW).is_null(),
     };
     buffered(item.hDC, dpi, item.rcItem, |p| {
         button.draw(p, item.rcItem.right, item.rcItem.bottom)

@@ -20,9 +20,14 @@ const SCENE_PREVIEW_Y: i32 = 432;
 const SCENE_STATUS_Y: i32 = 470;
 const SCENE_SAVE_Y: i32 = 505;
 const HELP_LINKS_Y: i32 = 112;
-const ADVANCED_TOP: i32 = 102;
-const ADVANCED_GROUP: i32 = 34;
-const ADVANCED_STEP: i32 = 48;
+/// First heading, card and row heights of the Advanced page: two cards of four.
+const ADVANCED_TOP: i32 = 78;
+const ADVANCED_ROW: i32 = 45;
+const ADVANCED_CARD: i32 = 4 * ADVANCED_ROW + 2 * CARD_PAD;
+const ADVANCED_SECOND: i32 = ADVANCED_TOP + CARD_HEAD + ADVANCED_CARD + 12;
+/// The heading above a settings card, and the space inside its edge.
+const CARD_HEAD: i32 = 24;
+const CARD_PAD: i32 = 3;
 const ADVANCED_ROWS: [usize; 8] = [
     PREF_SKIP_INTROS,
     PREF_PREVIEWS,
@@ -196,7 +201,7 @@ impl Drawer {
             Self::Queue => (PANEL_W, 556),
             Self::Lab => (PANEL_W, 602),
             Self::Doctor => (PANEL_W, 524),
-            Self::Preferences => (PANEL_W, 573),
+            Self::Preferences => (PANEL_W, 660),
             Self::Help => (PANEL_W, 344),
             Self::About => (PANEL_W, 436),
             Self::Licenses => (PANEL_W, 600),
@@ -539,24 +544,46 @@ unsafe extern "system" fn list_surface(
 }
 
 struct PrefGeometry {
-    groups: [i32; 3],
+    /// Tops of the three headings and of the cards under them.
+    heads: [i32; 3],
+    cards: [i32; 3],
     row: i32,
     footer: i32,
+    footer_h: i32,
 }
 
+/// Rows in each card: Player window, Playback, History and privacy.
+const PREF_GROUPS: [i32; 3] = [2, 3, 3];
+
 fn prefs_geometry(h: i32) -> PrefGeometry {
-    let start = if h >= 520 { 112 } else { 79 };
-    let footer = if h >= 495 { h - 61 } else { h - 57 };
-    // Seven switches: 2 Window, 3 Playback, 2 History. Keep footer free
-    // across both the minimum and full-size tool height.
-    let row = ((footer - start - 90) / 7).clamp(24, 39);
-    let playback = start + 19 + 2 * (row + 3) + 5;
-    let history = playback + 19 + 3 * (row + 3) + 5;
+    // The status line and the search box go first when the panel is short.
+    let (start, head, gap, footer_h) = if h >= 520 {
+        (123, CARD_HEAD, 11, 40)
+    } else {
+        (73, 18, 5, 32)
+    };
+    let footer = h - footer_h - if h >= 495 { 32 } else { 10 };
+    let fixed = 3 * (head + 2 * CARD_PAD + gap);
+    let row = ((footer - start - fixed) / 8).clamp(24, 46);
+    let mut heads = [start; 3];
+    let mut cards = [start + head; 3];
+    for i in 1..3 {
+        heads[i] = cards[i - 1] + PREF_GROUPS[i - 1] * row + 2 * CARD_PAD + gap;
+        cards[i] = heads[i] + head;
+    }
     PrefGeometry {
-        groups: [start, playback, history],
+        heads,
+        cards,
         row,
         footer,
+        footer_h,
     }
+}
+
+/// Search results that fit above the footer.
+fn hits_shown(prefs: &PrefGeometry, hits: usize) -> usize {
+    let room = prefs.footer - prefs.cards[0] - 2 * CARD_PAD - 5;
+    hits.min((room / prefs.row).max(0) as usize)
 }
 
 fn screen_work(window: HWND, last: Option<&RECT>) -> Option<RECT> {
@@ -1376,7 +1403,7 @@ impl App {
             (Drawer::Network, URL_FIELD) => Some((MARGIN, 110, width)),
             (Drawer::Transcript, CUE_QUERY) => Some((MARGIN, 104, width)),
             (Drawer::Preferences, PREF_SEARCH) if self.tool.height >= 520 => {
-                Some((MARGIN, 74, width))
+                Some((MARGIN, 80, width))
             }
             (Drawer::Lab, TIME) => Some((MARGIN, 200, width - 75)),
             (Drawer::Lab, ENTRY) => Some((MARGIN, 261, width - 75)),
@@ -1504,6 +1531,15 @@ impl App {
                 }
                 seen[id] = true;
             };
+            // The same button is a plain link on other pages.
+            let cards = matches!(self.drawer, Drawer::Preferences | Drawer::Advanced);
+            for &id in &Drawer::Preferences.tab()[1..] {
+                if cards {
+                    SetPropW(self.ctrl(id), CARD_ROW, 1 as _);
+                } else {
+                    RemovePropW(self.ctrl(id), CARD_ROW);
+                }
+            }
             let x = MARGIN;
             let a = w - x * 2;
             let y = h - 61;
@@ -1666,16 +1702,26 @@ impl App {
                     let prefs = prefs_geometry(h);
                     let query = self.pref_query();
                     if h >= 520 {
-                        put(PREF_SEARCH, x, 74, a, 32, true);
+                        put(PREF_SEARCH, x, 80, a, 32, true);
                     }
-                    // Searching: the matches in one list, no groups.
+                    // Searching: the matches in one card, no groups.
                     let hits = pref_hits(&query);
-                    let hit_y = |at: usize| prefs.groups[0] + 19 + at as i32 * (prefs.row + 3);
+                    let shown = hits_shown(&prefs, hits.len());
+                    let row_y = |card: usize, at: usize| {
+                        prefs.cards[card] + CARD_PAD + at as i32 * prefs.row
+                    };
                     for (i, (id, label)) in mini::PREF_ROWS.iter().enumerate() {
-                        let hit = hits.iter().position(|h| h == id);
-                        if i < 7 && !query.is_empty() && hit.is_none() {
+                        let y = if query.is_empty() {
+                            match i {
+                                0..=1 => row_y(0, i),
+                                2..=4 => row_y(1, i - 2),
+                                _ => row_y(2, i - 5),
+                            }
+                        } else if let Some(at) = hits[..shown].iter().position(|h| h == id) {
+                            row_y(0, at)
+                        } else {
                             continue;
-                        }
+                        };
                         self.name(
                             *id,
                             &if *id == PREF_CLEAR {
@@ -1689,16 +1735,10 @@ impl App {
                         );
                         put(
                             *id,
-                            x,
-                            match i {
-                                0..=6 if hit.is_some() => hit_y(hit.unwrap_or_default()),
-                                0..=1 => prefs.groups[0] + 19 + i as i32 * (prefs.row + 3),
-                                2..=4 => prefs.groups[1] + 19 + (i as i32 - 2) * (prefs.row + 3),
-                                5..=6 => prefs.groups[2] + 19 + (i as i32 - 5) * (prefs.row + 3),
-                                _ => prefs.footer,
-                            },
-                            if i == 7 { (a - 16) / 3 } else { a },
-                            if i == 7 { 30 } else { prefs.row },
+                            x + CARD_PAD + 1,
+                            y,
+                            a - 2 * CARD_PAD - 2,
+                            prefs.row - 1,
                             (!self.private
                                 || !matches!(
                                     *id,
@@ -1708,24 +1748,31 @@ impl App {
                                 && (*id != PREF_CLEAR || !self.settings.recent.is_empty()),
                         );
                     }
-                    for (at, &id) in hits.iter().enumerate() {
-                        // A very broad search stops above the footer.
-                        if ADVANCED_ROWS.contains(&id) && hit_y(at + 1) <= prefs.footer {
+                    for (at, &id) in hits[..shown].iter().enumerate() {
+                        if ADVANCED_ROWS.contains(&id) {
                             let active = self.name_advanced(id);
-                            put(id, x, hit_y(at), a, prefs.row, active);
+                            put(
+                                id,
+                                x + CARD_PAD + 1,
+                                row_y(0, at),
+                                a - 2 * CARD_PAD - 2,
+                                prefs.row - 1,
+                                active,
+                            );
                         }
                     }
-                    // Clear recent files | Advanced › | Help and guides ›
-                    let col = (a - 16) / 3;
-                    put(PREF_ADVANCED, x + col + 8, prefs.footer, col, 30, true);
-                    put(
-                        HELP_CENTER_BUTTON,
-                        x + 2 * (col + 8),
-                        prefs.footer,
-                        a - 2 * (col + 8),
-                        30,
-                        true,
-                    );
+                    // Two cards side by side: Advanced, and Help and guides.
+                    let col = (a - 10) / 2;
+                    for (i, id) in [PREF_ADVANCED, HELP_CENTER_BUTTON].into_iter().enumerate() {
+                        put(
+                            id,
+                            x + i as i32 * (col + 10) + CARD_PAD + 1,
+                            prefs.footer + CARD_PAD,
+                            col - 2 * CARD_PAD - 2,
+                            prefs.footer_h - 2 * CARD_PAD,
+                            true,
+                        );
+                    }
                 }
                 Drawer::Help => {
                     for (i, id) in [HELP_SHORTCUTS, HELP_DOCTOR, HELP_ABOUT]
@@ -2217,10 +2264,15 @@ impl App {
                 Drawer::Advanced => {
                     for (i, &id) in ADVANCED_ROWS.iter().enumerate() {
                         let active = self.name_advanced(id);
-                        let y = ADVANCED_TOP
-                            + i as i32 * ADVANCED_STEP
-                            + if i >= 4 { ADVANCED_GROUP } else { 0 };
-                        put(id, x, y, a, ADVANCED_STEP - 4, active);
+                        let top = if i < 4 { ADVANCED_TOP } else { ADVANCED_SECOND };
+                        put(
+                            id,
+                            x + CARD_PAD + 1,
+                            top + CARD_HEAD + CARD_PAD + (i as i32 % 4) * ADVANCED_ROW,
+                            a - 2 * CARD_PAD - 2,
+                            ADVANCED_ROW - 1,
+                            active,
+                        );
                     }
                 }
                 Drawer::None => {}
@@ -2255,13 +2307,14 @@ impl App {
             Drawer::Picture | Drawer::Sound | Drawer::Captions
         );
         // The tab row replaces the eyebrow and title, level with Close.
-        if !tabs {
+        let plain = matches!(self.drawer, Drawer::Preferences | Drawer::Advanced);
+        if !tabs && !plain {
             p.mono([x, 8, a - 38, 23], eyebrow, 11, ACCENT, LEFT);
         }
         p.label(
             [
                 x,
-                28,
+                if plain { 17 } else { 28 },
                 if tabs {
                     0
                 } else if self.drawer == Drawer::ReviewExit {
@@ -2281,6 +2334,20 @@ impl App {
         );
         let section = |y, label| p.label([x, y, a, 20], label, 13, 550, MUTED, LEFT);
         let text = |y, label| p.label([x, y, a, 21], label, 13, 400, MUTED, LEFT);
+        // A heading and the box its rows sit in, with hairlines between them.
+        let group = |head: i32, top: i32, label: &str, rows: i32, row: i32| {
+            p.label([x + 2, head, a - 4, 18], label, 12, 650, ACCENT, LEFT);
+            p.card(x, top, a, rows * row + 2 * CARD_PAD);
+            for i in 1..rows {
+                p.fill(
+                    x + 48,
+                    top + CARD_PAD + i * row - 1,
+                    a - 62,
+                    1,
+                    menu_art::CARD_EDGE,
+                );
+            }
+        };
         for id in EDITS {
             if let Some((left, y, width)) = self.tool_field(id) {
                 p.field(left, y, width, unsafe { GetFocus() == self.ctrl(id) });
@@ -2438,22 +2505,22 @@ impl App {
                 let prefs = prefs_geometry(h);
                 let query = self.pref_query();
                 if query.is_empty() {
-                    for (i, label) in ["PLAYER WINDOW", "PLAYBACK", "HISTORY & PRIVACY"]
+                    for (i, label) in ["Player window", "Playback", "History and privacy"]
                         .into_iter()
                         .enumerate()
                     {
-                        let top = prefs.groups[i];
-                        p.mono([x, top, a, 16], label, 11, ACCENT, LEFT);
-                        p.fill(x, top + 17, a, 1, LINE);
+                        let (head, top) = (prefs.heads[i], prefs.cards[i]);
+                        group(head, top, label, PREF_GROUPS[i], prefs.row);
                     }
                 } else {
-                    let top = prefs.groups[0];
-                    let n = pref_hits(&query).len();
-                    p.mono([x, top, a, 16], "MATCHES", 11, ACCENT, LEFT);
-                    p.fill(x, top + 17, a, 1, LINE);
-                    if n == 0 {
+                    let (head, top) = (prefs.heads[0], prefs.cards[0]);
+                    let hits = pref_hits(&query).len();
+                    let shown = hits_shown(&prefs, hits);
+                    if shown > 0 {
+                        group(head, top, "Matches", shown as i32, prefs.row);
+                    } else {
                         p.label(
-                            [x, top + 26, a, 24],
+                            [x + 2, top, a - 4, 24],
                             "No preference matches. Clear the search to see all.",
                             13,
                             450,
@@ -2462,27 +2529,17 @@ impl App {
                         );
                     }
                 }
+                let col = (a - 10) / 2;
+                for left in [x, x + col + 10] {
+                    p.card(left, prefs.footer, col, prefs.footer_h);
+                }
                 if h >= 495 && self.toast.is_none() {
-                    let (message, badge) = if self.private {
-                        ("Changes last only for this session.", "PRIVATE")
+                    let message = if self.private {
+                        "Private session: changes last until Fio closes."
                     } else {
-                        ("Preferences stay on this PC.  ·  Esc closes.", "LOCAL")
+                        "Preferences stay on this PC.  ·  Esc closes."
                     };
-                    p.label(
-                        [x, prefs.footer + 34, a - 80, 21],
-                        message,
-                        13,
-                        400,
-                        MUTED,
-                        LEFT,
-                    );
-                    p.mono(
-                        [x + a - 80, prefs.footer + 34, 80, 21],
-                        badge,
-                        11,
-                        ACCENT,
-                        RIGHT,
-                    );
+                    p.label([x + 2, h - 26, a - 4, 19], message, 12, 400, MUTED, LEFT);
                 }
             }
             Drawer::Help => {
@@ -2723,15 +2780,11 @@ impl App {
             Drawer::Transcript => self.paint_cue_tool(p, x, a),
             Drawer::Crop => self.paint_crop_tool(p, x, a),
             Drawer::Advanced => {
-                for (y, label) in [
-                    (ADVANCED_TOP - 22, "PLAYBACK"),
-                    (
-                        ADVANCED_TOP + 4 * ADVANCED_STEP + ADVANCED_GROUP - 22,
-                        "LANGUAGE, SOUND AND UPDATES",
-                    ),
+                for (head, label) in [
+                    (ADVANCED_TOP, "Playback"),
+                    (ADVANCED_SECOND, "Languages, sound and updates"),
                 ] {
-                    p.mono([x, y, a, 16], label, 11, ACCENT, LEFT);
-                    p.fill(x, y + 17, a, 1, LINE);
+                    group(head, head + CARD_HEAD, label, 4, ADVANCED_ROW);
                 }
             }
             Drawer::Scenes => {
@@ -3454,14 +3507,20 @@ mod tests {
     }
 
     #[test]
-    fn preferences_fit_seven_switches_and_the_status_line() {
+    fn preferences_fit_every_row_and_the_status_line() {
         for h in 399..=720 {
             let p = prefs_geometry(h);
-            assert!(p.groups[0] + 19 + 2 * (p.row + 3) < p.groups[1]);
-            assert!(p.groups[1] + 19 + 3 * (p.row + 3) < p.groups[2]);
-            assert!(p.groups[2] + 19 + 2 * (p.row + 3) <= p.footer);
-            assert!(p.footer + 30 < h - 23);
+            let end = |i: usize| p.cards[i] + PREF_GROUPS[i] * p.row + 2 * CARD_PAD;
+            assert!(end(0) < p.heads[1] && end(1) < p.heads[2]);
+            assert!(end(2) < p.footer, "history reaches the links at {h}");
+            assert!(p.footer + p.footer_h <= h - if h >= 495 { 26 } else { 8 });
+            let most = hits_shown(&p, 99) as i32;
+            assert!(p.cards[0] + most * p.row + 2 * CARD_PAD < p.footer);
         }
+        let end = ADVANCED_SECOND + CARD_HEAD + ADVANCED_CARD;
+        assert!(end < Drawer::Advanced.min_size().1 - 23);
+        // At the usual size every row has room for its explanation.
+        assert!(prefs_geometry(660).row > 36);
     }
 
     #[test]

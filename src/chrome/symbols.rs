@@ -11,6 +11,8 @@ pub(super) struct Button<'a> {
     pub state: u32,
     pub active: bool,
     pub hover: bool,
+    /// One row of a settings card, as in Preferences.
+    pub card: bool,
 }
 
 impl Button<'_> {
@@ -532,7 +534,79 @@ impl Button<'_> {
         }
     }
 
+    /// Icon, title and one plain sentence; a switch, value or arrow at the
+    /// right. The window text keeps the state for screen readers.
+    fn draw_setting(&self, p: &Canvas, width: i32, height: i32) {
+        let (w, h) = (dp(width, self.dpi), dp(height, self.dpi));
+        let enabled = self.state & ODS_DISABLED == 0;
+        let link = link_detail(self.id);
+        let (title, value, detail) = if let Some(detail) = link {
+            let text = self.text.trim_end_matches('›').trim_end();
+            let (title, value) = text.split_once(": ").unwrap_or((text, ""));
+            (title, value, detail)
+        } else if let Some((title, _)) = self.text.rsplit_once("    ") {
+            (title, "", switch_detail(self.id))
+        } else {
+            (self.text, "", "Empty the list of files you opened.")
+        };
+        let row = menu_art::Setting {
+            width,
+            height,
+            dpi: self.dpi,
+            icon: setting_icon(self.id),
+            on: (link.is_none() && self.text.contains("    ")).then_some(self.active),
+            link: link.is_some(),
+            enabled,
+            hover: self.hover,
+            pressed: self.state & ODS_SELECTED != 0,
+            focus: self.state & ODS_FOCUS != 0,
+        };
+        if let Some(image) = row.render() {
+            p.blit(0, 0, image);
+        } else {
+            p.fill(0, 0, w + 1, h + 1, menu_art::CARD);
+        }
+        let left = 44;
+        let right = if row.on.is_some() {
+            60
+        } else if row.link {
+            34
+        } else {
+            12
+        };
+        // A long device name must leave room for the title.
+        let value_w = if value.is_empty() {
+            0
+        } else {
+            text_width(value, 13, 500, self.dpi).min((w - left - right) / 2) + 2
+        };
+        let room = w - left - right - if value_w > 0 { value_w + 12 } else { 0 };
+        let ink = if enabled { TEXT } else { 0x8a97a9 };
+        let note = if enabled { MUTED } else { 0x74839a };
+        if h >= 36 && !detail.is_empty() {
+            let top = (h - 36) / 2;
+            p.label([left, top, room, 20], title, 14, 600, ink, LEFT);
+            p.label([left, top + 19, room, 16], detail, 12, 400, note, LEFT);
+        } else {
+            p.label([left, 0, room, h], title, 14, 600, ink, LEFT);
+        }
+        if value_w > 0 {
+            p.label(
+                [w - right - value_w, 0, value_w, h],
+                value,
+                13,
+                500,
+                if enabled { ACCENT } else { note },
+                RIGHT,
+            );
+        }
+    }
+
     pub(super) fn draw(&self, p: &Canvas, width: i32, height: i32) {
+        if self.card {
+            self.draw_setting(p, width, height);
+            return;
+        }
         let (w, h) = (dp(width, self.dpi), dp(height, self.dpi));
         let caption = self.caption(w);
         // The clock repaints frequently. Its idle state needs no vector raster.
@@ -638,21 +712,7 @@ impl Button<'_> {
             PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE | PREF_SKIP_INTROS..=PREF_SEEK_STEP
         ) && let Some((title, status)) = caption.rsplit_once("    ")
         {
-            let detail = match self.id {
-                PREF_COMPACT => "Use the mini player for audio.",
-                PREF_DARK => "Keep menus in the dark theme.",
-                PREF_NEXT => "Continue through the queue when a file ends.",
-                PREF_HW => "Use the GPU. Applies after reopening Fio.",
-                PREF_HISTORY => "Keep a list of files you opened on this PC.",
-                PREF_RESUME => "Continue from your last position.",
-                PREF_AUTO_INTRO => "Compare nearby episodes on this PC.",
-                SOUND_DIALOGUE => "Lift voices and even out loud scenes.",
-                PREF_SKIP_INTROS => "Jump past a found or marked intro as it starts.",
-                PREF_PREVIEWS => "Show a frame while hovering the timeline.",
-                PREF_PAUSE_MIN => "Video waits while Fio is minimized; audio plays on.",
-                PREF_SEEK_STEP => "← and → move 10 seconds instead of 5.",
-                _ => "",
-            };
+            let detail = switch_detail(self.id);
             let disabled = self.state & ODS_DISABLED != 0;
             if h >= 34 {
                 p.label([12, 3, w - 101, 18], title, 13, 600, fg, LEFT);
@@ -715,6 +775,49 @@ impl Button<'_> {
             CENTER,
         );
     }
+}
+
+/// The second line under a switch.
+fn switch_detail(id: usize) -> &'static str {
+    match id {
+        PREF_COMPACT => "Use the mini player for audio.",
+        PREF_DARK => "Keep menus in the dark theme.",
+        PREF_NEXT => "Continue through the queue when a file ends.",
+        PREF_HW => "Use the GPU. Applies after reopening Fio.",
+        PREF_HISTORY => "Keep a list of files you opened on this PC.",
+        PREF_RESUME => "Continue from your last position.",
+        PREF_AUTO_INTRO => "Compare nearby episodes on this PC.",
+        SOUND_DIALOGUE => "Lift voices and even out loud scenes.",
+        PREF_SKIP_INTROS => "Jump past a found or marked intro as it starts.",
+        PREF_PREVIEWS => "Show a frame while hovering the timeline.",
+        PREF_PAUSE_MIN => "Video waits while Fio is minimized; audio plays on.",
+        PREF_SEEK_STEP => "← and → move 10 seconds instead of 5.",
+        _ => "",
+    }
+}
+
+fn setting_icon(id: usize) -> Option<&'static str> {
+    Some(match id {
+        PREF_COMPACT => menu_art::MINI,
+        PREF_DARK => menu_art::MOON,
+        PREF_NEXT => menu_art::QUEUE,
+        PREF_HW => menu_art::CHIP,
+        PREF_AUTO_INTRO => menu_art::SEARCH,
+        PREF_HISTORY => menu_art::CLOCK,
+        PREF_RESUME => menu_art::JUMP,
+        PREF_CLEAR => menu_art::BIN,
+        PREF_SKIP_INTROS => menu_art::SKIP,
+        PREF_PREVIEWS => menu_art::PICTURE,
+        PREF_PAUSE_MIN => menu_art::PAUSE,
+        PREF_SEEK_STEP => menu_art::RIGHT,
+        PREF_ALANG => menu_art::AUDIO,
+        PREF_SLANG => menu_art::SUBTITLES,
+        SOUND_OUTPUT => menu_art::SPEAKER,
+        ABOUT_UPDATES => menu_art::DOWNLOAD,
+        PREF_ADVANCED => menu_art::SLIDERS,
+        HELP_CENTER_BUTTON => menu_art::HELP,
+        _ => return None,
+    })
 }
 
 /// The second line under a page link in the tool panel.

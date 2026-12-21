@@ -10,6 +10,7 @@ fn icon(dpi: i32, id: usize, text: &str, state: u32, hover: bool) -> Pixmap {
         state,
         hover,
         active: false,
+        card: false,
     };
     let side = px(if id == PLAY { 50 } else { 38 }, dpi);
     button.render(side, side).unwrap().0
@@ -124,6 +125,7 @@ fn secondary_display_rounding_does_not_clip_focus() {
             dpi,
             hover: false,
             active: false,
+            card: false,
         };
         for w in -1..=1 {
             let diameter = px(50, dpi);
