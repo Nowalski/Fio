@@ -961,7 +961,7 @@
         <property name="spacing">8</property>
         <property name="orientation">vertical</property>
         <property name="margin">14</property>
-        <property name="width-request">290</property>
+        <property name="width-request">340</property>
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
@@ -1095,7 +1095,7 @@
         <property name="visible">True</property>
         <property name="spacing">8</property>
         <property name="orientation">vertical</property>
-        <property name="margin">14</property>
+        <property name="margin">0</property>
         <property name="width-request">290</property>
         <child>
           <object class="GtkLabel" id="recent_heading">
@@ -1103,7 +1103,7 @@
             <property name="label">Recent files</property>
             <property name="xalign">0</property>
             <style>
-              <class name="heading"/>
+              <class name="section"/>
             </style>
           </object>
         </child>
@@ -1135,8 +1135,101 @@
             <property name="visible">True</property>
             <property name="label">Playback</property>
             <property name="xalign">0</property>
+            <property name="margin-top">10</property>
             <style>
-              <class name="heading"/>
+              <class name="section"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Playback speed</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkComboBoxText" id="speed">
+            <property name="visible">True</property>
+            <property name="tooltip-text">Choose playback speed</property>
+            <property name="hexpand">1</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Sleep timer  ·  Z</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkComboBoxText" id="sleep">
+            <property name="visible">True</property>
+            <property name="tooltip-text">Pause playback later. Only pauses Fio.</property>
+            <property name="hexpand">1</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="loop_text">
+            <property name="visible">True</property>
+            <property name="label">A-B loop</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">6</property>
+            <property name="homogeneous">1</property>
+            <child>
+              <object class="GtkButton" id="loop_a">
+                <property name="visible">True</property>
+                <property name="label">Start here</property>
+                <property name="tooltip-text">Set the loop start at the current time</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="loop_b">
+                <property name="visible">True</property>
+                <property name="label">End here</property>
+                <property name="tooltip-text">Set the loop end and start looping</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="loop_clear">
+                <property name="visible">True</property>
+                <property name="label">Clear</property>
+                <property name="tooltip-text">Stop looping</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Picture</property>
+            <property name="xalign">0</property>
+            <property name="margin-top">10</property>
+            <style>
+              <class name="section"/>
             </style>
           </object>
         </child>
@@ -1154,23 +1247,6 @@
           <object class="GtkComboBoxText" id="aspect">
             <property name="visible">True</property>
             <property name="tooltip-text">Choose the display aspect ratio</property>
-            <property name="hexpand">1</property>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel">
-            <property name="visible">True</property>
-            <property name="label">Playback speed</property>
-            <property name="xalign">0</property>
-            <style>
-              <class name="subtle"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkComboBoxText" id="speed">
-            <property name="visible">True</property>
-            <property name="tooltip-text">Choose playback speed</property>
             <property name="hexpand">1</property>
           </object>
         </child>
@@ -1335,20 +1411,35 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel">
+          <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="label">Sleep timer  ·  Z</property>
-            <property name="xalign">0</property>
+            <property name="orientation">vertical</property>
             <style>
-              <class name="subtle"/>
+              <class name="group"/>
             </style>
+            <child>
+              <object class="GtkButton" id="deinterlace">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Deinterlace: off</property>
+                <property name="tooltip-text">Remove comb lines from interlaced video, such as TV recordings and DVDs. For this file only.</property>
+                <style>
+                  <class name="row"/>
+                  <class name="toggle"/>
+                </style>
+              </object>
+            </child>
           </object>
         </child>
         <child>
-          <object class="GtkComboBoxText" id="sleep">
+          <object class="GtkLabel">
             <property name="visible">True</property>
-            <property name="tooltip-text">Pause playback later. Only pauses Fio.</property>
-            <property name="hexpand">1</property>
+            <property name="label">Sound</property>
+            <property name="xalign">0</property>
+            <property name="margin-top">10</property>
+            <style>
+              <class name="section"/>
+            </style>
           </object>
         </child>
         <child>
@@ -1395,236 +1486,267 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel" id="loop_text">
+          <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="label">A-B loop</property>
-            <property name="xalign">0</property>
+            <property name="orientation">vertical</property>
             <style>
-              <class name="subtle"/>
+              <class name="group"/>
+            </style>
+            <child>
+              <object class="GtkButton" id="dialogue">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Dialogue boost: off</property>
+                <property name="tooltip-text">Lift voices and even out loud and quiet scenes</property>
+                <style>
+                  <class name="row"/>
+                  <class name="toggle"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Tools</property>
+            <property name="xalign">0</property>
+            <property name="margin-top">10</property>
+            <style>
+              <class name="section"/>
             </style>
           </object>
         </child>
         <child>
           <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="spacing">6</property>
-            <property name="homogeneous">1</property>
+            <property name="orientation">vertical</property>
+            <style>
+              <class name="group"/>
+            </style>
             <child>
-              <object class="GtkButton" id="loop_a">
+              <object class="GtkButton" id="compare">
                 <property name="visible">True</property>
-                <property name="label">Start here</property>
-                <property name="tooltip-text">Set the loop start at the current time</property>
+                <property name="xalign">0</property>
+                <property name="label">Frame Lab: compare with…    L</property>
+                <property name="tooltip-text">Open a second video as B and compare it with this one, side by side or as a wipe</property>
                 <style>
-                  <class name="soft"/>
+                  <class name="row"/>
                 </style>
               </object>
             </child>
             <child>
-              <object class="GtkButton" id="loop_b">
+              <object class="GtkButton" id="scopes">
                 <property name="visible">True</property>
-                <property name="label">End here</property>
-                <property name="tooltip-text">Set the loop end and start looping</property>
+                <property name="xalign">0</property>
+                <property name="label">Video scopes    Ctrl+I</property>
+                <property name="tooltip-text">RGB parade, waveform, vectorscope and histogram of the playing picture</property>
                 <style>
-                  <class name="soft"/>
+                  <class name="row"/>
                 </style>
               </object>
             </child>
             <child>
-              <object class="GtkButton" id="loop_clear">
+              <object class="GtkButton" id="decode">
                 <property name="visible">True</property>
-                <property name="label">Clear</property>
-                <property name="tooltip-text">Stop looping</property>
+                <property name="xalign">0</property>
+                <property name="label">Live decode readout: off</property>
+                <property name="tooltip-text">Show the active decoder, bitrate, frame rate, cache and dropped frames over the video</property>
                 <style>
-                  <class name="soft"/>
+                  <class name="row"/>
+                  <class name="toggle"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="screenshot">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Save frame as PNG</property>
+                <style>
+                  <class name="row"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="copy_frame">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Copy frame</property>
+                <property name="tooltip-text">Copy the picture to the clipboard (Ctrl+C)</property>
+                <style>
+                  <class name="row"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="reveal">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Show file in folder</property>
+                <property name="tooltip-text">Open the folder that holds this file, with it selected</property>
+                <style>
+                  <class name="row"/>
                 </style>
               </object>
             </child>
           </object>
         </child>
         <child>
-          <object class="GtkButton" id="dialogue">
+          <object class="GtkLabel">
             <property name="visible">True</property>
-            <property name="label">Dialogue boost: off</property>
-            <property name="tooltip-text">Lift voices and even out loud and quiet scenes</property>
+            <property name="label">Preferences</property>
+            <property name="xalign">0</property>
+            <property name="margin-top">10</property>
             <style>
-              <class name="soft"/>
+              <class name="section"/>
             </style>
           </object>
         </child>
         <child>
-          <object class="GtkButton" id="compact">
+          <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="label">Compact audio window: on</property>
-            <property name="tooltip-text">Shrink the window to a small player while music or other audio-only files play</property>
+            <property name="orientation">vertical</property>
             <style>
-              <class name="soft"/>
+              <class name="group"/>
+            </style>
+            <child>
+              <object class="GtkButton" id="pref_next">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Play next automatically: on</property>
+                <property name="tooltip-text">Continue through the queue when a file ends</property>
+                <style>
+                  <class name="row"/>
+                  <class name="toggle"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="pref_resume">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Resume from saved time: on</property>
+                <property name="tooltip-text">Continue each file from where you stopped</property>
+                <style>
+                  <class name="row"/>
+                  <class name="toggle"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="pref_history">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Remember recent files: on</property>
+                <property name="tooltip-text">Keep a list of files you opened on this computer</property>
+                <style>
+                  <class name="row"/>
+                  <class name="toggle"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="pref_skip_intros">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Skip intros automatically: off</property>
+                <property name="tooltip-text">Jump past an intro once per file when it starts</property>
+                <style>
+                  <class name="row"/>
+                  <class name="toggle"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="pref_long_seek">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Longer arrow-key seeks (10 s): off</property>
+                <property name="tooltip-text">Left and Right move 10 seconds instead of 5</property>
+                <style>
+                  <class name="row"/>
+                  <class name="toggle"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="compact">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Compact audio window: on</property>
+                <property name="tooltip-text">Shrink the window to a small player while music or other audio-only files play</property>
+                <style>
+                  <class name="row"/>
+                  <class name="toggle"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="pin">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Keep on top</property>
+                <property name="tooltip-text">Keep this window above other windows</property>
+                <style>
+                  <class name="row"/>
+                  <class name="toggle"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="hwdec">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Hardware decoding: off</property>
+                <property name="tooltip-text">Decode video on the GPU when the driver supports it. Lower CPU use; software decoding stays the fallback.</property>
+                <style>
+                  <class name="row"/>
+                  <class name="toggle"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Help</property>
+            <property name="xalign">0</property>
+            <property name="margin-top">10</property>
+            <style>
+              <class name="section"/>
             </style>
           </object>
         </child>
         <child>
-          <object class="GtkButton" id="pref_next">
+          <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="label">Play next automatically: on</property>
-            <property name="tooltip-text">Continue through the queue when a file ends</property>
+            <property name="orientation">vertical</property>
             <style>
-              <class name="soft"/>
+              <class name="group"/>
             </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="pref_history">
-            <property name="visible">True</property>
-            <property name="label">Remember recent files: on</property>
-            <property name="tooltip-text">Keep a list of files you opened on this computer</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="pref_resume">
-            <property name="visible">True</property>
-            <property name="label">Resume from saved time: on</property>
-            <property name="tooltip-text">Continue each file from where you stopped</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="pref_skip_intros">
-            <property name="visible">True</property>
-            <property name="label">Skip intros automatically: off</property>
-            <property name="tooltip-text">Jump past an intro once per file when it starts</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="pref_long_seek">
-            <property name="visible">True</property>
-            <property name="label">Longer arrow-key seeks (10 s): off</property>
-            <property name="tooltip-text">Left and Right move 10 seconds instead of 5</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="decode">
-            <property name="visible">True</property>
-            <property name="label">Live decode readout: off</property>
-            <property name="tooltip-text">Show the active decoder, bitrate, frame rate, cache and dropped frames over the video</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkToggleButton" id="pin">
-            <property name="visible">True</property>
-            <property name="label">Keep on top</property>
-            <property name="tooltip-text">Keep this window above other windows</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkSeparator">
-            <property name="visible">True</property>
-            <property name="orientation">horizontal</property>
-            <property name="margin-top">5</property>
-            <property name="margin-bottom">5</property>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="compare">
-            <property name="visible">True</property>
-            <property name="label">Frame Lab: compare with…    L</property>
-            <property name="tooltip-text">Open a second video as B and compare it with this one, side by side or as a wipe</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="scopes">
-            <property name="visible">True</property>
-            <property name="label">Video scopes    Ctrl+I</property>
-            <property name="tooltip-text">RGB parade, waveform, vectorscope and histogram of the playing picture</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="deinterlace">
-            <property name="visible">True</property>
-            <property name="label">Deinterlace: off</property>
-            <property name="tooltip-text">Remove comb lines from interlaced video, such as TV recordings and DVDs. For this file only.</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="hwdec">
-            <property name="visible">True</property>
-            <property name="label">Hardware decoding: off</property>
-            <property name="tooltip-text">Decode video on the GPU when the driver supports it. Lower CPU use; software decoding stays the fallback.</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="screenshot">
-            <property name="visible">True</property>
-            <property name="label">Save frame as PNG</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="copy_frame">
-            <property name="visible">True</property>
-            <property name="label">Copy frame</property>
-            <property name="tooltip-text">Copy the picture to the clipboard (Ctrl+C)</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="reveal">
-            <property name="visible">True</property>
-            <property name="label">Show file in folder</property>
-            <property name="tooltip-text">Open the folder that holds this file, with it selected</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="help">
-            <property name="visible">True</property>
-            <property name="label">Keyboard shortcuts</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="update">
-            <property name="visible">True</property>
-            <property name="label">Check for updates</property>
-            <property name="tooltip-text">Ask GitHub for the latest stable Fio. Nothing is downloaded or installed unless you choose.</property>
-            <style>
-              <class name="soft"/>
-            </style>
+            <child>
+              <object class="GtkButton" id="help">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Keyboard shortcuts</property>
+                <style>
+                  <class name="row"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="update">
+                <property name="visible">True</property>
+                <property name="xalign">0</property>
+                <property name="label">Check for updates</property>
+                <property name="tooltip-text">Ask GitHub for the latest stable Fio. Nothing is downloaded or installed unless you choose.</property>
+                <style>
+                  <class name="row"/>
+                </style>
+              </object>
+            </child>
           </object>
         </child>
         <child>
@@ -1639,6 +1761,7 @@
         </child>
         <style>
           <class name="pcontent"/>
+          <class name="padded"/>
         </style>
       </object>
         </child>
@@ -1658,15 +1781,15 @@
         <property name="visible">True</property>
         <property name="spacing">8</property>
         <property name="orientation">vertical</property>
-        <property name="margin">14</property>
-        <property name="width-request">323</property>
+        <property name="margin">0</property>
+        <property name="width-request">351</property>
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
             <property name="label">Chapters</property>
             <property name="xalign">0</property>
             <style>
-              <class name="heading"/>
+              <class name="section"/>
             </style>
           </object>
         </child>
@@ -1697,7 +1820,7 @@
             <property name="xalign">0</property>
             <property name="margin-top">6</property>
             <style>
-              <class name="heading"/>
+              <class name="section"/>
             </style>
           </object>
         </child>
@@ -1771,7 +1894,7 @@
             <property name="label">Bookmarks</property>
             <property name="xalign">0</property>
             <style>
-              <class name="heading"/>
+              <class name="section"/>
             </style>
           </object>
         </child>
@@ -1843,7 +1966,7 @@
             <property name="label">Review notes</property>
             <property name="xalign">0</property>
             <style>
-              <class name="heading"/>
+              <class name="section"/>
             </style>
           </object>
         </child>
@@ -1941,7 +2064,7 @@
             <property name="label">Scene markers</property>
             <property name="xalign">0</property>
             <style>
-              <class name="heading"/>
+              <class name="section"/>
             </style>
           </object>
         </child>
@@ -2069,6 +2192,7 @@
         </child>
         <style>
           <class name="pcontent"/>
+          <class name="padded"/>
         </style>
       </object>
         </child>
@@ -2089,7 +2213,7 @@
         <property name="visible">True</property>
         <property name="spacing">8</property>
         <property name="orientation">vertical</property>
-        <property name="margin">14</property>
+        <property name="margin">0</property>
         <property name="width-request">290</property>
         <child>
           <object class="GtkLabel">
@@ -2097,7 +2221,7 @@
             <property name="label">Audio and subtitles</property>
             <property name="xalign">0</property>
             <style>
-              <class name="heading"/>
+              <class name="section"/>
             </style>
           </object>
         </child>
@@ -2434,6 +2558,7 @@
         </child>
         <style>
           <class name="pcontent"/>
+          <class name="padded"/>
         </style>
       </object>
         </child>

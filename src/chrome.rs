@@ -1,6 +1,7 @@
 //! Native buttons have real window text for UI Automation. Glyphs are presentation
 //! only. Paint on demand; no timer or animation when the player is idle.
 #![allow(unsafe_op_in_unsafe_fn)]
+pub mod menu_art;
 mod symbols;
 mod textmask;
 use std::ptr::{null, null_mut};
@@ -426,6 +427,31 @@ impl Drop for SharedFont {
         }
     }
 }
+/// How wide one line of text is, in DIPs, rounded up.
+pub fn text_width(s: &str, size: i32, weight: i32, dpi: i32) -> i32 {
+    if s.is_empty() {
+        return 0;
+    }
+    unsafe {
+        let dc = CreateCompatibleDC(null_mut());
+        let label = wide(s);
+        let mut extent = SIZE::default();
+        let mut ok = false;
+        if !dc.is_null() {
+            let f = shared_font("Segoe UI", size, weight, dpi);
+            let old = SelectObject(dc, f.handle);
+            let length = label.len() as i32 - 1;
+            ok = GetTextExtentPoint32W(dc, label.as_ptr(), length, &mut extent) != 0;
+            SelectObject(dc, old);
+            DeleteDC(dc);
+        }
+        if ok {
+            extent.cx * 96 / dpi.max(1) + 1
+        } else {
+            s.chars().count() as i32 * size / 2
+        }
+    }
+}
 pub(crate) fn shared_font(face: &str, h: i32, bold: i32, dpi: i32) -> SharedFont {
     type Key = (String, i32, i32, i32);
     thread_local! {
@@ -480,7 +506,10 @@ impl Canvas {
     }
     /// SetDIBitsToDevice copies exactly one opaque premultiplied pixel per
     /// output pixel. Convert RGBA to the top-down BGRA layout expected by GDI.
-    fn blit(&self, x: i32, y: i32, mut image: tiny_skia::Pixmap) {
+    fn blit(&self, x: i32, y: i32, image: tiny_skia::Pixmap) {
+        self.blit_px(px(x, self.dpi), px(y, self.dpi), image);
+    }
+    fn blit_px(&self, x: i32, y: i32, mut image: tiny_skia::Pixmap) {
         let (w, h) = (image.width(), image.height());
         let bitmap = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
@@ -500,8 +529,8 @@ impl Canvas {
         unsafe {
             SetDIBitsToDevice(
                 self.dc,
-                px(x, self.dpi),
-                px(y, self.dpi),
+                x,
+                y,
                 w,
                 h,
                 0,
@@ -513,6 +542,14 @@ impl Canvas {
                 DIB_RGB_COLORS,
             );
         }
+    }
+    /// Menu rows arrive in real pixels, so their edges never round apart.
+    pub fn menu_row(&self, r: RECT, row: &menu_art::Row) -> bool {
+        let Some(image) = row.render() else {
+            return false;
+        };
+        self.blit_px(r.left, r.top, image);
+        true
     }
     pub fn waveform(&self, cx: i32, cy: i32, span: i32) {
         use crate::art::*;

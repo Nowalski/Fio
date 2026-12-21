@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Windows: redesigned dark menus. Every command has an icon, a tick marks what is on, related commands sit together, the highlighted row is a rounded bar, and menus size themselves to their text. The right-click menu also closes its rows up on small screens instead of scrolling. High contrast and the light menus stay the ones Windows draws.
+- Linux and macOS preview: the menu is sorted into Playback, Picture, Sound, Tools, Preferences and Help, settings show a switch, and the black strip around menus in short windows is gone.
 - Windows: panels no longer hide their lower controls in a small player (Advanced, Scene markers, Sound); a page that doesn't fit opens at full height instead. An open panel also follows the player into and out of fullscreen and the compact audio window.
 - Windows: searching Preferences also finds the settings on the Advanced page, and **Esc** in the search box brings the full list back. The language and sound output menus open at the row you pressed, and the sound output row updates after a pick.
 - Windows: **Skip intros automatically** skips once per file, so going back to the intro plays it.

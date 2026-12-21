@@ -59,30 +59,12 @@ impl App {
                     self.timeline_enabled(),
                     false,
                 ),
-                normal(DECODE_TOOL, "Live decode and bitrate…"),
                 separator(),
+                enabled(AUDIO, "Audio tracks  ›\tA"),
                 (
-                    PICTURE_WINDOW,
-                    "Picture and viewing look…\tP".into(),
-                    self.info.motion_video(),
-                    false,
-                ),
-                (
-                    ASPECT_MENU,
-                    "Aspect ratio  ›".into(),
-                    self.available_aspect(),
-                    false,
-                ),
-                (
-                    SCOPES_WINDOW,
-                    "Video scopes + HDR inspector\tCtrl+I".into(),
-                    self.scope_available(),
-                    self.drawer == Drawer::Scopes,
-                ),
-                (
-                    PLAYBACK_MENU,
-                    "Playback options  ›".into(),
-                    self.loaded,
+                    SUB,
+                    "Subtitles  ›\tS".into(),
+                    self.loaded && self.info.motion_video(),
                     false,
                 ),
                 (
@@ -104,13 +86,27 @@ impl App {
                     self.local_viewing(),
                     false,
                 ),
-                enabled(AUDIO, "Audio tracks  ›\tA"),
+                separator(),
                 (
-                    SUB,
-                    "Subtitles  ›\tS".into(),
-                    self.loaded && self.info.motion_video(),
+                    PICTURE_WINDOW,
+                    "Picture and viewing look…\tP".into(),
+                    self.info.motion_video(),
                     false,
                 ),
+                (
+                    ASPECT_MENU,
+                    "Aspect ratio  ›".into(),
+                    self.available_aspect(),
+                    false,
+                ),
+                (
+                    SCOPES_WINDOW,
+                    "Video scopes + HDR inspector\tCtrl+I".into(),
+                    self.scope_available(),
+                    self.drawer == Drawer::Scopes,
+                ),
+                normal(DECODE_TOOL, "Live decode and bitrate…"),
+                separator(),
                 (
                     FULL,
                     if self.full.is_some() {
@@ -129,6 +125,12 @@ impl App {
                     self.sleep.armed(),
                 ),
                 normal(QUEUE, "Play queue\tQ"),
+                (
+                    PLAYBACK_MENU,
+                    "Playback options  ›".into(),
+                    self.loaded,
+                    false,
+                ),
                 separator(),
                 normal(OPEN, "Open media…\tCtrl+O"),
                 normal(OPEN_STREAM, "Open network stream…\tCtrl+U"),
@@ -579,6 +581,13 @@ impl App {
             }
             MEDIA_MENU => vec![
                 normal(OPEN_FOLDER, "Open folder…\tCtrl+Shift+O"),
+                (
+                    RECENT,
+                    "Recent files  ›".into(),
+                    !self.settings.recent.is_empty(),
+                    false,
+                ),
+                separator(),
                 normal(ADD, "Add to queue…\tCtrl+L"),
                 normal(LOAD_QUEUE, "Open saved queue…"),
                 (
@@ -587,21 +596,23 @@ impl App {
                     !self.queue.files.is_empty(),
                     false,
                 ),
-                (
-                    RECENT,
-                    "Recent files  ›".into(),
-                    !self.settings.recent.is_empty(),
-                    false,
-                ),
+                separator(),
+                normal(EXPORT_FOLDER, "Open export folder"),
                 (
                     DEMO,
                     "Try the Frame Lab demo".into(),
                     self.show_demo(),
                     false,
                 ),
-                normal(EXPORT_FOLDER, "Open export folder"),
             ],
             PLAYBACK_MENU => vec![
+                enabled(AUDIO, "Audio tracks  ›\tA"),
+                (
+                    SUB,
+                    "Subtitles  ›\tS".into(),
+                    self.info.motion_video(),
+                    false,
+                ),
                 (
                     CHAPTERS,
                     "Chapters  ›\tCtrl+J".into(),
@@ -621,13 +632,7 @@ impl App {
                     self.local_viewing(),
                     false,
                 ),
-                enabled(AUDIO, "Audio tracks  ›\tA"),
-                (
-                    SUB,
-                    "Subtitles  ›\tS".into(),
-                    self.info.motion_video(),
-                    false,
-                ),
+                separator(),
                 (
                     SPEED,
                     "Playback speed  ›".into(),
@@ -635,10 +640,36 @@ impl App {
                     false,
                 ),
                 (
+                    LOOP,
+                    "Repeat file\tR".into(),
+                    self.loaded && !self.info.still,
+                    self.repeat,
+                ),
+                normal(QUEUE_ORDER_MENU, "Queue and playback order  ›"),
+                (
                     SLEEP_MENU,
                     "Sleep timer  ›\tZ".into(),
                     true,
                     self.sleep.armed(),
+                ),
+                separator(),
+                (
+                    MARK_A,
+                    "Set loop start here".into(),
+                    self.timeline_enabled(),
+                    false,
+                ),
+                (
+                    MARK_B,
+                    "Set loop end here".into(),
+                    self.mark.0.is_some(),
+                    false,
+                ),
+                (
+                    REMOVE_LOOP,
+                    "Clear loop".into(),
+                    self.mark.0.is_some(),
+                    false,
                 ),
                 separator(),
                 (
@@ -665,31 +696,6 @@ impl App {
                     self.info.motion_video() && self.compare.is_none(),
                     self.state.deinterlace,
                 ),
-                (
-                    LOOP,
-                    "Repeat file\tR".into(),
-                    self.loaded && !self.info.still,
-                    self.repeat,
-                ),
-                normal(QUEUE_ORDER_MENU, "Queue and playback order  ›"),
-                (
-                    MARK_A,
-                    "Set loop start here".into(),
-                    self.timeline_enabled(),
-                    false,
-                ),
-                (
-                    MARK_B,
-                    "Set loop end here".into(),
-                    self.mark.0.is_some(),
-                    false,
-                ),
-                (
-                    REMOVE_LOOP,
-                    "Clear loop".into(),
-                    self.mark.0.is_some(),
-                    false,
-                ),
             ],
             QUEUE_ORDER_MENU => vec![
                 normal(QUEUE, "Open play queue\tQ"),
@@ -709,12 +715,6 @@ impl App {
                 ),
             ],
             REVIEW_MENU => vec![
-                (
-                    SCOPES_WINDOW,
-                    "Video scopes + HDR inspector\tCtrl+I".into(),
-                    self.scope_available(),
-                    self.drawer == Drawer::Scopes,
-                ),
                 (
                     LAB,
                     "Frame Lab\tL".into(),
@@ -736,6 +736,14 @@ impl App {
                     self.loaded && self.info.motion_video() && self.stream.is_none(),
                     false,
                 ),
+                (
+                    SCOPES_WINDOW,
+                    "Video scopes + HDR inspector\tCtrl+I".into(),
+                    self.scope_available(),
+                    self.drawer == Drawer::Scopes,
+                ),
+                enabled(DETAILS, "Playback Doctor\tI"),
+                separator(),
                 (
                     SCREENSHOT,
                     "Save video frame\tCtrl+S".into(),
@@ -760,7 +768,6 @@ impl App {
                     self.journal.notes.values().any(|n| !n.is_empty()),
                     false,
                 ),
-                enabled(DETAILS, "Playback Doctor\tI"),
             ],
             MORE => {
                 let mut items = vec![
@@ -773,11 +780,13 @@ impl App {
                         false,
                     ),
                     normal(MEDIA_MENU, "Folders, queues and recent files  ›"),
+                    separator(),
                     normal(PLAYBACK_MENU, "Playback options  ›"),
-                    separator(),
+                    normal(PICTURE_WINDOW, "Picture and viewing look\tP"),
+                    normal(SOUND_WINDOW, "Sound and volume\tV"),
                     normal(REVIEW_MENU, "Review and snapshots  ›"),
-                    self.pin_menu_item(),
                     separator(),
+                    self.pin_menu_item(),
                     normal(PREFERENCES, "Preferences\tCtrl+,"),
                     (
                         CHECK_UPDATES,
@@ -787,9 +796,8 @@ impl App {
                         true,
                         false,
                     ),
-                    normal(PICTURE_WINDOW, "Picture and viewing look\tP"),
-                    normal(SOUND_WINDOW, "Sound and volume\tV"),
                     normal(HELP_CENTER, "Help and about"),
+                    separator(),
                     normal(QUIT, "Close Fio\tCtrl+Q"),
                 ];
                 if self.live_timeline() || self.rejoining_live() {

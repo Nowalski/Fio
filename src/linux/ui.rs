@@ -1024,6 +1024,16 @@ impl Ui {
             if cur.is_null() || CStr::from_ptr(cur) != val.as_c_str() {
                 gtk_button_set_label(w, val.as_ptr());
             }
+            // Buttons that end in their state are drawn lit while it is on.
+            let style = gtk_widget_get_style_context(w);
+            let lit = text
+                .rsplit_once(": ")
+                .is_some_and(|(_, state)| state == "on" || state.starts_with("on ("));
+            if lit {
+                gtk_style_context_add_class(style, c"on".as_ptr());
+            } else {
+                gtk_style_context_remove_class(style, c"on".as_ptr());
+            }
         }
     }
     /// Brings the window to the front (MPRIS Raise).
