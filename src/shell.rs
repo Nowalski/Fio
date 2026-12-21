@@ -540,20 +540,27 @@ impl App {
                         "Go to a time (G). In fullscreen, switch between time played and time left."
                     })
                 } else {
-                    value
+                    wide(label.trim_end_matches('›').trim_end())
                 };
-                let tool = TTTOOLINFOW {
-                    cbSize: size_of::<TTTOOLINFOW>() as _,
-                    hwnd: self.control_host(id),
-                    uFlags: TTF_IDISHWND | TTF_SUBCLASS,
-                    uId: h as _,
-                    lpszText: caption.as_mut_ptr(),
-                    ..Default::default()
-                };
-                SendMessageW(self.tip, TTM_UPDATETIPTEXTW, 0, &tool as *const _ as _);
+                // A settings row already shows all of its text.
+                if !GetPropW(h, CARD_ROW).is_null() && id != SOUND_OUTPUT {
+                    caption = wide("");
+                }
+                self.set_tip(id, &mut caption);
                 InvalidateRect(h, null(), 0);
             }
         }
+    }
+    unsafe fn set_tip(&self, id: usize, caption: &mut [u16]) {
+        let tool = TTTOOLINFOW {
+            cbSize: size_of::<TTTOOLINFOW>() as _,
+            hwnd: self.control_host(id),
+            uFlags: TTF_IDISHWND | TTF_SUBCLASS,
+            uId: self.ctrl(id) as _,
+            lpszText: caption.as_mut_ptr(),
+            ..Default::default()
+        };
+        SendMessageW(self.tip, TTM_UPDATETIPTEXTW, 0, &tool as *const _ as _);
     }
     fn repaint(&self) {
         unsafe {

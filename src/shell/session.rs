@@ -961,7 +961,10 @@ impl App {
                 Notice::AudioDevices(list, now, missing) => {
                     self.audio_devices = list;
                     self.audio_device = now;
-                    if self.drawer == Drawer::Sound {
+                    if matches!(
+                        self.drawer,
+                        Drawer::Sound | Drawer::Advanced | Drawer::Preferences
+                    ) {
                         self.layout_tool();
                     }
                     if missing {

@@ -119,7 +119,7 @@ pub struct Track {
     pub selected: bool,
     pub secondary: bool,
     pub text_subtitle: bool,
-    /// Local sidecar file, for subtitle search. Never exported.
+    /// Local sidecar file, for subtitle search and transcribing. Never exported.
     #[serde(skip)]
     pub external: Option<PathBuf>,
 }
@@ -302,7 +302,7 @@ fn inspect(p: &Player) -> Info {
                 selected: !secondary && flagged("selected"),
                 secondary,
                 text_subtitle: kind == "sub" && crate::subtitle_cues::is_text_codec(value("codec")),
-                external: (kind == "sub" && flagged("external"))
+                external: flagged("external")
                     .then(|| value("external-filename"))
                     .filter(|f| !f.is_empty())
                     .map(PathBuf::from),

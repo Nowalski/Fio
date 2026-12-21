@@ -207,7 +207,11 @@ pub fn clean(raw: &str) -> String {
                     for _ in 0..=rest[..end].chars().count() {
                         chars.next();
                     }
-                    out.push(' ');
+                    // Only a line break separates words: `<b>W</b>ow` is one.
+                    let name = rest[..end].trim_end_matches('/').trim();
+                    if name.eq_ignore_ascii_case("br") {
+                        out.push(' ');
+                    }
                 } else {
                     out.push('<');
                 }
@@ -263,10 +267,26 @@ pub fn clean(raw: &str) -> String {
     text
 }
 
+/// Whether the blank line `lines` starts at is followed by another cue (its
+/// timing line, or a number right above one) or by nothing at all.
+fn srt_cue_ends<'a>(lines: impl Iterator<Item = &'a str>) -> bool {
+    let mut lines = lines.skip_while(|l| l.trim().is_empty());
+    let Some(first) = lines.next() else {
+        return true;
+    };
+    first.contains("-->")
+        || first.trim().bytes().all(|b| b.is_ascii_digit())
+            && lines.next().is_some_and(|l| l.contains("-->"))
+}
+
 pub fn parse(text: &str, format: Format, cancel: &AtomicBool) -> Vec<Cue> {
     let normalized;
     let text = if text.contains('\r') {
-        normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+        // A CRLF file converted twice ends its lines with `\r\r\n`.
+        normalized = text
+            .replace("\r\r\n", "\n")
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
         normalized.as_str()
     } else {
         text
@@ -310,7 +330,13 @@ pub fn parse(text: &str, format: Format, cancel: &AtomicBool) -> Vec<Cue> {
         let mut next_timing = false;
         while let Some(next) = lines.peek() {
             if next.trim().is_empty() {
-                break;
+                // Players show SRT text after a blank line inside a cue, so
+                // only a blank line before the next cue ends this one.
+                if format != Format::Srt || srt_cue_ends(lines.clone()) {
+                    break;
+                }
+                lines.next();
+                continue;
             }
             if timing(next).is_some() {
                 next_timing = true;
@@ -324,12 +350,12 @@ pub fn parse(text: &str, format: Format, cancel: &AtomicBool) -> Vec<Cue> {
         }
         // Without a blank separator, the next cue's number sits directly
         // above its timing line. It belongs to that cue, not this text.
-        if format == Format::Srt
-            && next_timing
-            && let Some(cut) = body.rfind('\n')
-            && body[cut + 1..].trim().bytes().all(|b| b.is_ascii_digit())
-        {
-            body.truncate(cut);
+        if format == Format::Srt && next_timing {
+            let cut = body.rfind('\n');
+            let last = &body[cut.map_or(0, |i| i + 1)..];
+            if last.trim().bytes().all(|b| b.is_ascii_digit()) {
+                body.truncate(cut.unwrap_or(0));
+            }
         }
         let text = clean(&body);
         if !text.is_empty() {
@@ -404,6 +430,10 @@ pub fn is_text_codec(codec: &str) -> bool {
 pub fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars().flat_map(char::to_lowercase) {
+        // Accents stored as separate marks, and the dot of a lowercased `İ`.
+        if ('\u{300}'..='\u{36f}').contains(&c) {
+            continue;
+        }
         out.push(match c {
             'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
             'ç' | 'ć' | 'č' | 'ĉ' | 'ċ' => 'c',
@@ -489,6 +519,26 @@ mod tests {
             Format::Srt,
         );
         assert_eq!(cues[0].text, "The answer is 42");
+        // An empty cue doesn't show the next cue's number.
+        let cues = run(
+            "1\n00:00:01,000 --> 00:00:02,000\n2\n00:00:03,000 --> 00:00:04,000\nTwo\n",
+            Format::Srt,
+        );
+        assert_eq!(cues.len(), 1);
+        assert_eq!(cues[0].text, "Two");
+    }
+
+    #[test]
+    fn srt_keeps_text_after_a_blank_line_and_reads_double_converted_files() {
+        let text =
+            "1\n00:00:01,000 --> 00:00:02,000\nA\n\nB\n\n2\n00:00:03,000 --> 00:00:04,000\nTwo\n\n";
+        for text in [text.to_owned(), text.replace('\n', "\r\r\n")] {
+            let cues = run(&text, Format::Srt);
+            assert_eq!(
+                cues.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(),
+                ["A B", "Two"]
+            );
+        }
     }
 
     #[test]
@@ -537,9 +587,10 @@ mod tests {
     fn cleaning_removes_invisible_and_bidi_controls() {
         assert_eq!(clean("a\u{202e}b\u{200f}c\u{7}d"), "a b c d");
         assert_eq!(clean("1 < 2 and 3 > 2"), "1 < 2 and 3 > 2");
+        assert_eq!(clean("a<00:00:01.500>b </i>c<font color=\"x\">d"), "ab cd");
         assert_eq!(
-            clean("a<00:00:01.500>b </i>c<font color=\"x\">d"),
-            "a b c d"
+            clean("<i>Hello</i>, <b>W</b>ow<br/>x<BR>y"),
+            "Hello, Wow x y"
         );
         assert_eq!(clean("R&D &unknown; &#65;&#x42;"), "R&D &unknown; AB");
         assert_eq!(clean(&"x".repeat(1000)).chars().count(), MAX_TEXT);
@@ -555,6 +606,8 @@ mod tests {
         assert_eq!(search(&cues, "cafe closed"), [1]);
         assert_eq!(search(&cues, "  "), [0, 1, 2]);
         assert!(search(&cues, "missing").is_empty());
+        assert_eq!(fold("İstanbul"), "istanbul");
+        assert_eq!(fold("Noe\u{308}l"), fold("Noël"));
     }
 
     #[test]

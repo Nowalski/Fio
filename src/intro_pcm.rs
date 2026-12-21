@@ -68,7 +68,7 @@ impl std::fmt::Display for IntroPcmError {
             Self::Cancelled => "Intro analysis was cancelled.",
             Self::Timeout => "The audio sample did not finish in time.",
             Self::UnsupportedLocalFile => {
-                "Choose an ordinary local MKV, MP4, MOV, AVI, TS, or WAV file."
+                "Choose an ordinary local file, such as MKV, MP4, MOV, AVI, TS, WMV or FLAC."
             }
             Self::MissingDuration => "The episode length is unavailable.",
             Self::TooShort => "This episode is too short for intro analysis.",
@@ -93,6 +93,18 @@ pub(super) fn media_format_bytes(header: &[u8]) -> Option<&'static str> {
         && header.get(8..12) == Some(b"WAVE")
     {
         Some("wav")
+    } else if header.starts_with(b"FLV\x01") {
+        Some("flv")
+    } else if header.starts_with(b"\x30\x26\xb2\x75\x8e\x66\xcf\x11") {
+        Some("asf")
+    } else if header.starts_with(b"\x00\x00\x01\xba") {
+        Some("mpeg")
+    } else if header.starts_with(b"OggS") {
+        Some("ogg")
+    } else if header.starts_with(b"fLaC") {
+        Some("flac")
+    } else if header.starts_with(b"ID3") {
+        Some("mp3")
     } else if [(0, 188), (4, 192)]
         .into_iter()
         .any(|(start, stride)| (0..3).all(|i| header.get(start + i * stride) == Some(&0x47)))
@@ -359,11 +371,13 @@ fn decode(
 
 /// Decode a whole local file's audio to a 16 kHz mono 16-bit WAV, the
 /// input whisper.cpp expects. The file goes to `out`, which the caller
-/// keeps in a private folder and deletes when done. Returns the media
-/// duration in milliseconds.
+/// keeps in a private folder and deletes when done. `track` is the audio
+/// track to read, or the file's default. Returns the media duration in
+/// milliseconds.
 pub(crate) fn whisper_wav(
     api: Arc<Api>,
     path: &Path,
+    track: Option<i64>,
     out: &Path,
     cancel: &AtomicBool,
     allow_mapped: bool,
@@ -372,6 +386,11 @@ pub(crate) fn whisper_wav(
     let path = path.to_str().ok_or(IntroPcmError::UnsupportedLocalFile)?;
     let out = out.to_str().ok_or(IntroPcmError::DecoderUnavailable)?;
     let player = open_decoder(api, out, format, 16_000)?;
+    if let Some(track) = track {
+        player
+            .set("aid", &track.to_string())
+            .map_err(|_| IntroPcmError::NoAudio)?;
+    }
     player
         .command(&["loadfile", path, "replace", "-1", "pause=yes"])
         .map_err(|_| IntroPcmError::UnsupportedLocalFile)?;
@@ -449,6 +468,10 @@ mod tests {
         assert_eq!(media_format_bytes(b"\x00\x00\x00\x20ftypisom"), Some("mov"));
         assert_eq!(media_format_bytes(b"RIFFrandWAVE"), Some("wav"));
         assert_eq!(media_format_bytes(b"RIFFrandWEBP"), None);
+        assert_eq!(media_format_bytes(b"FLV\x01\x05"), Some("flv"));
+        assert_eq!(media_format_bytes(b"\x00\x00\x01\xba\x44"), Some("mpeg"));
+        assert_eq!(media_format_bytes(b"\x00\x00\x01\xb3"), None);
+        assert_eq!(media_format_bytes(b"fLaC\x00"), Some("flac"));
         #[cfg(windows)]
         assert_eq!(
             local_format(Path::new(r"\\not-local\m\movie.mkv"), true),

@@ -3,7 +3,7 @@ window.fioReady = true;
 const root = document.documentElement;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-// Reveal sections as they scroll into view.
+// Grow the speed chart when it scrolls into view.
 const items = [...document.querySelectorAll('.reveal')];
 if ('IntersectionObserver' in window && !still.matches) {
   const seen = new IntersectionObserver(entries => {

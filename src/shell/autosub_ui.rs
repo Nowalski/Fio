@@ -1,7 +1,7 @@
 //! "Generate subtitles" with the viewer's own whisper.cpp program and model.
 //! See `crate::autosub` for the private decode and the external process.
 use super::*;
-use crate::autosub::{Job, TRACK, Tools};
+use crate::autosub::{Job, TRACK, Tools, Voice};
 
 pub(super) const READY: u32 = WM_APP + 51;
 
@@ -72,7 +72,12 @@ impl App {
         let wake = Box::new(move || unsafe {
             PostMessageW(owner as HWND, READY, 0, 0);
         });
-        match Job::start(api, path, cli, model, true, wake) {
+        let tracks = self.info.audio_tracks.iter();
+        let voice = Voice::heard(
+            path,
+            tracks.map(|t| (t.id, t.selected, t.external.as_deref())),
+        );
+        match Job::start(api, voice, cli, model, true, wake) {
             Ok(job) => {
                 self.autosub.job = Some((self.source_generation, job, false));
                 self.notify("Transcribing on this PC. Playback continues.");

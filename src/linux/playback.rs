@@ -35,11 +35,30 @@ impl Desktop {
         }
     }
 
+    /// Change the Recent list on disk, where another Fio window may have
+    /// added files meanwhile, and take over the result.
+    pub(super) fn recent_edit(
+        &self,
+        edit: impl Fn(&mut Vec<model::RecentItem>),
+    ) -> std::io::Result<()> {
+        match model::edit_recent(self.private, &edit) {
+            Ok(list) => {
+                self.recent.replace(list);
+                Ok(())
+            }
+            Err(e) => {
+                edit(&mut self.recent.borrow_mut());
+                Err(e)
+            }
+        }
+    }
+
     // ----- Resume ------------------------------------------------------
 
     /// Remember where this file stopped, or forget it near the start or end.
     pub(super) fn resume_save(&self) {
-        if !self.loaded || self.live {
+        // Turning recent files off keeps nothing about a file, as on Windows.
+        if !self.loaded || self.live || !self.prefs.history {
             return;
         }
         self.tracks_save();
@@ -53,14 +72,20 @@ impl Desktop {
         };
         // The start screen's Continue reads this from the Recent list.
         if let Some(Source::File(p)) = &self.source {
-            let mut recent = self.recent.borrow_mut();
-            if let Some(first) = recent.first_mut().filter(|r| r.path == *p) {
-                let pos = media::safe_resume(self.position, self.duration).unwrap_or_default();
-                if (first.pos - pos).abs() > 0.5 || first.length != self.duration {
-                    first.pos = pos;
-                    first.length = self.duration;
-                    let _ = model::save_recent(self.private, &recent);
-                }
+            let pos = media::safe_resume(self.position, self.duration).unwrap_or_default();
+            let length = self.duration;
+            let stale = self
+                .recent
+                .borrow()
+                .iter()
+                .any(|r| r.path == *p && ((r.pos - pos).abs() > 0.5 || r.length != length));
+            if stale {
+                let _ = self.recent_edit(|list| {
+                    if let Some(r) = list.iter_mut().find(|r| r.path == *p) {
+                        r.pos = pos;
+                        r.length = length;
+                    }
+                });
             }
         }
         match media::safe_resume(self.position, self.duration) {
@@ -161,6 +186,7 @@ impl Desktop {
         let saved = self
             .mark_file
             .as_deref()
+            .filter(|_| self.prefs.history)
             .and_then(model::tracks_for)
             .and_then(|path| std::fs::read(path).ok())
             .filter(|b| b.len() < 4096)
@@ -208,7 +234,7 @@ impl Desktop {
         if !self.ab.resume || !self.loaded || self.duration <= 0. {
             return;
         }
-        if !self.prefs.resume {
+        if !self.prefs.resume || !self.prefs.history {
             self.ab.resume = false;
             return;
         }
@@ -240,6 +266,9 @@ impl Desktop {
         if let Some(at) = media::safe_resume(saved.position, duration)
             && self.seek(at).is_ok()
         {
+            // The rest of this tick must not act on the start of the file,
+            // such as skipping an intro there and replacing this seek.
+            self.position = at;
             self.toast(&format!(
                 "Resumed at {}. Press Home to start over.",
                 stamp(at, false)
@@ -334,6 +363,7 @@ impl Desktop {
         }
         if let Some((id, _)) = self.second_choices().get(i - 1) {
             self.player.set("secondary-sid", &id.to_string())?;
+            self.captions_show();
         }
         Ok(())
     }

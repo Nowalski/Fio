@@ -2,6 +2,7 @@
 //! Menu labels remain Win32 strings so accessibility and keyboard lookup work.
 use super::*;
 use std::cell::Cell;
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 
 pub(super) type Item = (usize, String, bool, bool);
@@ -28,19 +29,50 @@ impl MenuTree {
             .iter()
             .map(|(item, child)| {
                 let (label, shortcut) = menu_label(&item.1, is_branch(item.0));
-                52 + label.chars().count() as i32 * 7
-                    + if shortcut.is_empty() {
-                        0
+                let key = text_width(shortcut, KEY_SIZE, 500, dpi);
+                let text = if item.0 == 0 {
+                    CAPTION_LEFT + text_width(label, CAPTION_SIZE, 600, dpi)
+                } else {
+                    LABEL_LEFT + text_width(label, LABEL_SIZE, 500, dpi)
+                };
+                text + if key > 0 { key + KEY_GAP } else { 0 }
+                    + if child.0.is_empty() {
+                        EDGE
                     } else {
-                        shortcut.chars().count() as i32 * 7 + 17
+                        EDGE_BRANCH
                     }
-                    + if child.0.is_empty() { 0 } else { 16 }
             })
             .max()
             .unwrap_or_default();
         // Long track labels must not expand unrelated menus.
-        px(ideal.clamp(223, 430), dpi) as u32
+        px(ideal.clamp(232, 450), dpi) as u32
     }
+    /// Roomy rows, unless the whole menu would then need to scroll.
+    fn row_height(&self, room: i32) -> i32 {
+        let gaps = self.0.iter().filter(|(item, _)| is_gap(item)).count() as i32;
+        let rows = self.0.len() as i32 - gaps;
+        if rows * ROW + gaps * GAP + 12 > room {
+            ROW_TIGHT
+        } else {
+            ROW
+        }
+    }
+}
+// One row, in DIPs: icon or tick, label, shortcut, submenu arrow.
+const ROW: i32 = 33;
+const ROW_TIGHT: i32 = 28;
+const GAP: i32 = 9;
+const LABEL_LEFT: i32 = 42;
+const LABEL_SIZE: i32 = 14;
+const CAPTION_LEFT: i32 = 15;
+const CAPTION_SIZE: i32 = 12;
+const KEY_SIZE: i32 = 12;
+const KEY_GAP: i32 = 28;
+const EDGE: i32 = 17;
+const EDGE_BRANCH: i32 = 32;
+
+fn is_gap(item: &Item) -> bool {
+    item.0 == 0 && item.1.is_empty()
 }
 fn is_branch(id: usize) -> bool {
     matches!(
@@ -79,17 +111,88 @@ fn menu_label(text: &str, branch: bool) -> (&str, &str) {
         shortcut,
     )
 }
+/// Rows that only choose from a list (tracks, speeds, languages) have none.
+fn icon(id: usize, label: &str) -> Option<&'static str> {
+    use menu_art as art;
+    Some(match id {
+        PLAY if label.starts_with("Pause") => art::PAUSE,
+        PLAY | TL_PLAY_LOOP | AUTONEXT => art::PLAY,
+        GO_START => art::BEGINNING,
+        LOOP | QUEUE_REPEAT => art::REPEAT,
+        QUEUE_SHUFFLE => art::SHUFFLE,
+        AUDIO => art::AUDIO,
+        VOL if label.starts_with("Unmute") => art::MUTED,
+        VOL | SOUND_WINDOW | DEVICE_MENU => art::SPEAKER,
+        ALANG_MENU | SLANG_MENU | OPEN_STREAM => art::GLOBE,
+        SUB | DUAL_MENU | ADD_CAPTION => art::SUBTITLES,
+        AUTOSUB => art::SPEECH,
+        TOGGLE_CAPTIONS | SCENE_UNLOAD => art::HIDE,
+        CAPTIONS_WINDOW => art::TEXT,
+        SUB_SEARCH => art::SEARCH,
+        CAPTION_TUNING | AUDIO_SYNC_MENU | RECENT => art::CLOCK,
+        CHAPTERS => art::CHAPTERS,
+        BOOKMARKS_MENU | BOOKMARK_ADD => art::BOOKMARK,
+        BOOKMARK_REMOVE_MENU | CLEAR => art::BIN,
+        SCENE_MENU | INTRO_MARK => art::FLAG,
+        SCENE_EDITOR | INTRO_FROM_CHAPTER | INTRO_REVIEW => art::EDIT,
+        SCENE_IMPORT | CHECK_UPDATES | SAVE_QUEUE => art::DOWNLOAD,
+        SCENE_EXPORT_BUTTON | EXPORT_REVIEW => art::UPLOAD,
+        INTRO_FIND => art::SEARCH,
+        PICTURE_WINDOW | PREVIEW_TOGGLE => art::PICTURE,
+        ASPECT_MENU | FRAME_WINDOW => art::ASPECT,
+        CROP_WINDOW => art::CROP,
+        ROTATE => art::ROTATE,
+        RESET_ROTATION | TL_RESET | AUDIO_SYNC_RESET | CAPTION_DELAY_RESET | TOP_DELAY_RESET => {
+            art::UNDO
+        }
+        DEINTERLACE => art::LINES,
+        SCOPES_WINDOW => art::SCOPES,
+        DECODE_TOOL => art::CHIP,
+        SPEED => art::SPEED,
+        PLAYBACK_MENU => art::SLIDERS,
+        FULL if label.starts_with("Exit") => art::WINDOWED,
+        FULL => art::FULLSCREEN,
+        PIN_WINDOW => art::PIN,
+        SLEEP_MENU | SLEEP_END => art::MOON,
+        SLEEP_EXTEND | ADD | ADD_AUDIO => art::PLUS,
+        QUEUE | QUEUE_ORDER_MENU | LOAD_QUEUE => art::QUEUE,
+        OPEN | OPEN_FOLDER | MEDIA_MENU | EXPORT_FOLDER | SHOW_IN_FOLDER => art::FOLDER,
+        PREFERENCES => art::GEAR,
+        MORE => art::MORE,
+        LAB | COMPARE | REVIEW_MENU | DEMO => art::LAB,
+        SCREENSHOT => art::CAMERA,
+        COPY_FRAME => art::COPY,
+        DETAILS => art::INFO,
+        HELP_CENTER => art::HELP,
+        QUIT => art::POWER,
+        STOP_STREAM => art::STOP,
+        STOP_COMPARE | REMOVE_LOOP | INTRO_CANCEL | SLEEP_OFF => art::CROSS,
+        TL_GO | REJOIN_LIVE => art::JUMP,
+        TL_ZOOM_IN => art::ZOOM_IN,
+        TL_ZOOM_OUT => art::ZOOM_OUT,
+        TL_PAN_BACK | AUDIO_EARLY | DELAY_DOWN | DUAL_EARLY => art::LEFT,
+        TL_PAN_FWD | AUDIO_LATE | DELAY_UP | DUAL_LATE => art::RIGHT,
+        TL_MARK_START | MARK_A => art::LOOP_START,
+        TL_MARK_END | MARK_B => art::LOOP_END,
+        _ => return None,
+    })
+}
 struct PaintRow {
     item: Item,
     width: u32,
+    height: i32,
     branch: bool,
 }
 struct Paint {
     items: Vec<PaintRow>,
     dpi: i32,
+    /// Height of the screen the menu opens on, in DIPs.
+    room: i32,
 }
 thread_local! {
     static OPEN_MENU:RefCell<Option<Paint>>=const {RefCell::new(None)};
+    /// The menu windows that already have Fio's frame.
+    static FRAMED:RefCell<Vec<HWND>>=const {RefCell::new(Vec::new())};
     static TRACKING:Cell<bool>=const {Cell::new(false)};
 }
 pub(super) fn tracking() -> bool {
@@ -110,6 +213,70 @@ unsafe fn high_contrast() -> bool {
         && hc.dwFlags & HCF_HIGHCONTRASTON != 0
 }
 
+/// The work area's height on the player's screen, in DIPs.
+unsafe fn screen_room(hwnd: HWND, dpi: i32) -> i32 {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as _,
+        ..Default::default()
+    };
+    if GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut info) == 0 {
+        return i32::MAX;
+    }
+    dp(info.rcWork.bottom - info.rcWork.top, dpi)
+}
+
+/// Windows owns the menu window, but its corners and edge can match Fio.
+/// Windows 10 ignores both.
+unsafe fn frame_menu(window: HWND) {
+    // Listed before the calls below, which may send this window messages.
+    let new = FRAMED.with(|x| {
+        x.try_borrow_mut().is_ok_and(|mut framed| {
+            let new = !framed.contains(&window);
+            if new {
+                framed.push(window);
+            }
+            new
+        })
+    });
+    if !new {
+        return;
+    }
+    for (attr, value) in [
+        (DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND as u32),
+        (DWMWA_BORDER_COLOR, rgb(0x33404f)),
+    ] {
+        DwmSetWindowAttribute(window, attr as _, &value as *const _ as _, 4);
+    }
+}
+
+/// Sees each menu window of this thread before it is first shown, so it never
+/// appears with square corners and a pale edge.
+unsafe extern "system" fn menu_hook(code: i32, w: usize, l: isize) -> isize {
+    if code >= 0 && l != 0 {
+        let sent = &*(l as *const CWPSTRUCT);
+        if matches!(
+            sent.message,
+            WM_NCCREATE | WM_CREATE | WM_SHOWWINDOW | WM_WINDOWPOSCHANGING
+        ) {
+            let mut class = [0u16; 8];
+            let n = GetClassNameW(sent.hwnd, class.as_mut_ptr(), class.len() as i32);
+            if n == 6 && class[..6].iter().copied().eq("#32768".encode_utf16()) {
+                if sent.message == WM_NCCREATE {
+                    // A new window can get the handle of a closed submenu.
+                    FRAMED.with(|x| {
+                        if let Ok(mut framed) = x.try_borrow_mut() {
+                            framed.retain(|h| *h != sent.hwnd);
+                        }
+                    });
+                } else {
+                    frame_menu(sent.hwnd);
+                }
+            }
+        }
+    }
+    CallNextHookEx(null_mut(), code, w, l)
+}
+
 pub(super) fn show(hwnd: HWND, id: usize, position: Option<POINT>) {
     if tracking() {
         return;
@@ -124,7 +291,14 @@ pub(super) fn show(hwnd: HWND, id: usize, position: Option<POINT>) {
         let target = (id == TIMELINE_MENU).then(|| a.timeline_target(position));
         let entries = target.map_or_else(|| a.menu(id), |t| a.timeline_commands(t));
         let items = MenuTree::build(a, entries, 0);
-        let button = a.ctrl(if id == RECENT { RECENT_HOME } else { id });
+        // Menus opened from a panel row appear at that row.
+        let button = a.ctrl(match id {
+            RECENT => RECENT_HOME,
+            ALANG_MENU => PREF_ALANG,
+            SLANG_MENU => PREF_SLANG,
+            DEVICE_MENU => SOUND_OUTPUT,
+            _ => id,
+        });
         (
             items,
             a.settings.dark_menus,
@@ -154,6 +328,7 @@ pub(super) fn show(hwnd: HWND, id: usize, position: Option<POINT>) {
         let mut painting = Paint {
             items: Vec::new(),
             dpi,
+            room: screen_room(hwnd, dpi),
         };
         insert_tree(menu, items, dark, brush, &mut painting);
         if dark {
@@ -200,7 +375,21 @@ pub(super) fn show(hwnd: HWND, id: usize, position: Option<POINT>) {
             }
         };
         TRACKING.with(|active| active.set(true));
+        let hook = if dark {
+            FRAMED.with(|x| x.borrow_mut().clear());
+            SetWindowsHookExW(
+                WH_CALLWNDPROC,
+                Some(menu_hook),
+                null_mut(),
+                GetCurrentThreadId(),
+            )
+        } else {
+            null_mut()
+        };
         let selected = TrackPopupMenu(menu, flags, point.x, point.y, 0, hwnd, null());
+        if !hook.is_null() {
+            UnhookWindowsHookEx(hook);
+        }
         TRACKING.with(|active| active.set(false));
         DestroyMenu(menu);
         if dark {
@@ -239,6 +428,7 @@ unsafe fn insert_tree(menu: HMENU, tree: MenuTree, dark: bool, brush: HBRUSH, pa
         SetMenuInfo(menu, &info);
     }
     let width = tree.width(paint.dpi);
+    let height = tree.row_height(paint.room);
     for (index, (item, children)) in tree.0.into_iter().enumerate() {
         let (action, label, enabled, checked) = &item;
         let (clean, shortcut) = menu_label(label, is_branch(*action));
@@ -265,7 +455,10 @@ unsafe fn insert_tree(menu: HMENU, tree: MenuTree, dark: bool, brush: HBRUSH, pa
                 | MIIM_STRING
                 | MIIM_DATA
                 | if sub.is_null() { 0 } else { MIIM_SUBMENU },
-            fType: if dark {
+            // Arrow keys pass over separators only when they are typed so.
+            fType: if dark && gap {
+                MFT_OWNERDRAW | MFT_SEPARATOR
+            } else if dark {
                 MFT_OWNERDRAW
             } else if gap {
                 MFT_SEPARATOR
@@ -284,6 +477,7 @@ unsafe fn insert_tree(menu: HMENU, tree: MenuTree, dark: bool, brush: HBRUSH, pa
             ..Default::default()
         };
         paint.items.push(PaintRow {
+            height: if gap { GAP } else { height },
             item,
             width,
             branch: !sub.is_null(),
@@ -353,14 +547,7 @@ pub(super) fn measure(m: &mut MEASUREITEMSTRUCT) -> bool {
         let Some(row) = menu.items.get(m.itemData.wrapping_sub(1)) else {
             return false;
         };
-        m.itemHeight = px(
-            if row.item.0 == 0 && row.item.1.is_empty() {
-                9
-            } else {
-                30
-            },
-            menu.dpi,
-        ) as _;
+        m.itemHeight = px(row.height, menu.dpi) as _;
         m.itemWidth = row.width;
         true
     })
@@ -383,48 +570,68 @@ pub(super) fn draw(m: &DRAWITEMSTRUCT) -> bool {
                 let top = dp(rect.top, d);
                 let w = dp(rect.right - rect.left, d);
                 let h = dp(rect.bottom - rect.top, d);
-                let selected = *enabled && m.itemState & ODS_SELECTED != 0;
-                p.fill(left, top, w + 1, h + 1, PANEL);
-                if selected {
-                    p.fill(left + 5, top + 1, w - 10, h - 2, 0x25403f);
-                    p.fill(left + 5, top + 5, 2, h - 10, ACCENT);
+                let (label, shortcut) = menu_label(text, is_branch(*id));
+                let selected = m.itemState & ODS_SELECTED != 0;
+                let face = menu_art::Row {
+                    width: rect.right - rect.left,
+                    height: rect.bottom - rect.top,
+                    dpi: d,
+                    icon: icon(*id, label),
+                    separator: is_gap(&row.item),
+                    enabled: *enabled,
+                    selected,
+                    checked: *checked,
+                    branch: row.branch,
+                };
+                if !p.menu_row(rect, &face) {
+                    p.fill(left, top, w + 1, h + 1, PANEL);
                 }
-                if *id == 0 && text.is_empty() {
-                    p.fill(left + 12, top + h / 2, w - 24, 1, LINE);
+                if face.separator {
                     return;
                 }
-                let (label, shortcut) = menu_label(text, is_branch(*id));
-                let arrow_w = if row.branch { 16 } else { 0 };
-                let c = if *enabled { TEXT } else { 0x8a97a9 };
-                if *checked {
-                    p.label([left + 7, top, 24, h], "✓", 17, 700, ACCENT, CENTER);
+                if *id == 0 {
+                    // Not a command: a status line or a note about this menu.
+                    p.label(
+                        [left + CAPTION_LEFT, top, w - CAPTION_LEFT - EDGE + 3, h],
+                        label,
+                        CAPTION_SIZE,
+                        600,
+                        MUTED,
+                        LEFT,
+                    );
+                    return;
                 }
-                let key_w = if shortcut.is_empty() {
-                    0
-                } else {
-                    (shortcut.chars().count() as i32 * 7 + 10).min(102)
-                };
+                let edge = if row.branch { EDGE_BRANCH } else { EDGE };
+                let key_w = text_width(shortcut, KEY_SIZE, 500, d);
+                let used = if key_w > 0 { key_w + 12 } else { 0 };
                 p.label(
-                    [left + 31, top, w - 44 - key_w - arrow_w, h],
+                    [left + LABEL_LEFT, top, w - LABEL_LEFT - edge - used + 3, h],
                     label,
-                    14,
+                    LABEL_SIZE,
                     500,
-                    c,
+                    if *enabled { TEXT } else { 0x8a97a9 },
                     LEFT,
                 );
-                if row.branch {
-                    p.label([left + w - 24, top, 12, h], "›", 17, 600, MUTED, RIGHT);
-                }
                 if key_w > 0 {
-                    p.mono(
-                        [left + w - 12 - key_w - arrow_w, top, key_w, h],
+                    let ink = if *enabled && selected {
+                        0xc3d0df
+                    } else {
+                        0x8d9bae
+                    };
+                    p.label(
+                        [left + w - edge - key_w - 2, top, key_w + 2, h],
                         shortcut,
-                        12,
-                        MUTED,
+                        KEY_SIZE,
+                        500,
+                        ink,
                         RIGHT,
                     );
                 }
             });
+            if row.branch {
+                // Windows adds its own arrow after this unless it can't paint.
+                ExcludeClipRect(m.hDC, rect.left, rect.top, rect.right, rect.bottom);
+            }
         }
         true
     })

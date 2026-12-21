@@ -49,6 +49,9 @@ versions or CPUs is implied.
 - The queue (**Q**) can be searched by file name. **Move up** and **Move down**
   change where the playing file sits, **Shuffle** mixes the files after it, and
   **Repeat** starts again at the first file after the last one.
+  **Remove a file…** takes one out of the queue without deleting it. For
+  interlaced recordings, turn on **Deinterlace** in the menu; it resets with
+  the next file.
 - Desktop media widgets, media keys and Bluetooth headsets can play, pause,
   skip and seek while Fio is in the background (MPRIS, as
   `org.mpris.MediaPlayer2.fio`). They see the file name, or "Private playback"
@@ -92,7 +95,7 @@ versions or CPUs is implied.
   a bounded end. When a chapter late in the file is named as end credits,
   **Next episode** (or **Skip credits**) appears; nothing skips by itself.
 - **C → Find intro using episodes in this folder…** compares the start of up
-  to five episodes of the same season (names like `S01E09`) and proposes a
+  to five episodes of the same season (names like `S01E09` or `1x09`) and proposes a
   repeated section. **Use current chapter as intro…** drafts the playing
   chapter instead. Nothing is skipped until you choose **Use as intro**; the
   range applies to this file only and is not saved. Scans run only when you

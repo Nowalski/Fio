@@ -20,9 +20,14 @@ const SCENE_PREVIEW_Y: i32 = 432;
 const SCENE_STATUS_Y: i32 = 470;
 const SCENE_SAVE_Y: i32 = 505;
 const HELP_LINKS_Y: i32 = 112;
-const ADVANCED_TOP: i32 = 102;
-const ADVANCED_GROUP: i32 = 34;
-const ADVANCED_STEP: i32 = 48;
+/// First heading, card and row heights of the Advanced page: two cards of four.
+const ADVANCED_TOP: i32 = 78;
+const ADVANCED_ROW: i32 = 44;
+const ADVANCED_CARD: i32 = 4 * ADVANCED_ROW + 2 * CARD_PAD;
+const ADVANCED_SECOND: i32 = ADVANCED_TOP + CARD_HEAD + ADVANCED_CARD + 12;
+/// The heading above a settings card, and the space inside its edge.
+const CARD_HEAD: i32 = 24;
+const CARD_PAD: i32 = 3;
 const ADVANCED_ROWS: [usize; 8] = [
     PREF_SKIP_INTROS,
     PREF_PREVIEWS,
@@ -34,6 +39,26 @@ const ADVANCED_ROWS: [usize; 8] = [
     ABOUT_UPDATES,
 ];
 const ABOUT_LINKS_Y: i32 = 236;
+/// Fixed-title buttons of which one per group is selected.
+const CHOICES: [usize; 17] = [
+    TAB_PICTURE,
+    TAB_SOUND,
+    TAB_CAPTIONS,
+    PICTURE_ORIGINAL,
+    PICTURE_CINEMA,
+    FRAME_ORIGINAL,
+    FRAME_CLASSIC,
+    FRAME_WIDE,
+    FRAME_SCOPE,
+    FRAME_SQUARE,
+    SCOPE_QUAD,
+    SCOPE_PARADE,
+    SCOPE_WAVE,
+    SCOPE_VECTOR,
+    SCOPE_HIST,
+    ABOUT_LICENSE,
+    ABOUT_NOTICES,
+];
 
 fn scene_list_height(window_height: i32) -> i32 {
     (window_height - 466).clamp(74, 112)
@@ -176,7 +201,7 @@ impl Drawer {
             Self::Queue => (PANEL_W, 556),
             Self::Lab => (PANEL_W, 602),
             Self::Doctor => (PANEL_W, 524),
-            Self::Preferences => (PANEL_W, 573),
+            Self::Preferences => (PANEL_W, 660),
             Self::Help => (PANEL_W, 344),
             Self::About => (PANEL_W, 436),
             Self::Licenses => (PANEL_W, 600),
@@ -195,6 +220,33 @@ impl Drawer {
             Self::Crop => (PANEL_W, 392),
             Self::Advanced => (PANEL_W, 540),
             Self::None => (PANEL_W, 420),
+        }
+    }
+
+    /// The smallest client size that still shows every control of the page.
+    fn min_size(self) -> (i32, i32) {
+        match self {
+            Self::Queue => (376, 447),
+            Self::Network => (335, 312),
+            Self::Updates => (350, 360),
+            Self::Lab => (424, 505),
+            Self::Preferences => (364, 399),
+            Self::Help => (385, 318),
+            Self::About => (380, 432),
+            Self::Licenses => (420, 365),
+            Self::ReviewExit => (392, 260),
+            // These three show their tabs beside Close.
+            Self::Picture => (424, 377),
+            Self::Sound => (424, 480),
+            Self::Framing => (342, 323),
+            Self::Captions => (424, 453),
+            Self::Scopes => (400, 500),
+            Self::Scenes => (514, 552),
+            Self::Decode => (455, 472),
+            Self::Transcript => (420, 430),
+            Self::Crop => (380, 380),
+            Self::Advanced => (380, 530),
+            _ => (343, 363),
         }
     }
 
@@ -227,6 +279,15 @@ impl Drawer {
                 PREF_AUTO_INTRO,
                 PREF_HISTORY,
                 PREF_RESUME,
+                // Shown here only as search results.
+                PREF_SKIP_INTROS,
+                PREF_PREVIEWS,
+                PREF_PAUSE_MIN,
+                PREF_SEEK_STEP,
+                PREF_ALANG,
+                PREF_SLANG,
+                SOUND_OUTPUT,
+                ABOUT_UPDATES,
                 PREF_CLEAR,
                 PREF_ADVANCED,
                 HELP_CENTER_BUTTON,
@@ -484,24 +545,52 @@ unsafe extern "system" fn list_surface(
 }
 
 struct PrefGeometry {
-    groups: [i32; 3],
+    /// Tops of the three headings and of the cards under them.
+    heads: [i32; 3],
+    cards: [i32; 3],
     row: i32,
     footer: i32,
+    footer_h: i32,
 }
 
+/// Rows in each card: Player window, Playback, History and privacy.
+const PREF_GROUPS: [i32; 3] = [2, 3, 3];
+
+/// The shortest Preferences panel that still has its search box.
+const PREF_SEARCH_H: i32 = 450;
+
 fn prefs_geometry(h: i32) -> PrefGeometry {
-    let start = if h >= 520 { 112 } else { 79 };
-    let footer = if h >= 495 { h - 61 } else { h - 57 };
-    // Seven switches: 2 Window, 3 Playback, 2 History. Keep footer free
-    // across both the minimum and full-size tool height.
-    let row = ((footer - start - 90) / 7).clamp(24, 39);
-    let playback = start + 19 + 2 * (row + 3) + 5;
-    let history = playback + 19 + 3 * (row + 3) + 5;
+    // The explanations, the status line and then the search box go when the
+    // panel is short.
+    let (start, head, gap, footer_h) = if h >= 520 {
+        (123, CARD_HEAD, 11, 40)
+    } else if h >= PREF_SEARCH_H {
+        (118, 18, 5, 32)
+    } else {
+        (73, 18, 5, 32)
+    };
+    let footer = h - footer_h - if h >= 495 { 32 } else { 10 };
+    let fixed = 3 * (head + 2 * CARD_PAD + gap);
+    let row = ((footer - start - fixed) / 8).clamp(24, 46);
+    let mut heads = [start; 3];
+    let mut cards = [start + head; 3];
+    for i in 1..3 {
+        heads[i] = cards[i - 1] + PREF_GROUPS[i - 1] * row + 2 * CARD_PAD + gap;
+        cards[i] = heads[i] + head;
+    }
     PrefGeometry {
-        groups: [start, playback, history],
+        heads,
+        cards,
         row,
         footer,
+        footer_h,
     }
+}
+
+/// Search results that fit above the footer.
+fn hits_shown(prefs: &PrefGeometry, hits: usize) -> usize {
+    let room = prefs.footer - prefs.cards[0] - 2 * CARD_PAD - 5;
+    hits.min((room / prefs.row).max(0) as usize)
 }
 
 fn screen_work(window: HWND, last: Option<&RECT>) -> Option<RECT> {
@@ -1079,10 +1168,12 @@ impl App {
             let room_h = client.bottom - client.top - top - px(super::layout::FOOT + 8, dpi);
             // Keep some picture visible to the left; a panel that covers the
             // whole player is better off beside it.
-            if room_w < w + px(160, dpi) || room_h < px(300, dpi) {
+            // The same goes for a player too short for the page's controls.
+            let least = px(self.drawer.min_size().1.min(height), dpi);
+            if room_w < w + px(160, dpi) || room_h < least {
                 return None;
             }
-            let h = h.min(room_h.max(px(300, dpi)));
+            let h = h.min(room_h);
             let right = client.right - px(12, dpi);
             Some(RECT {
                 left: right - w,
@@ -1105,7 +1196,7 @@ impl App {
         let dpi = unsafe { GetDpiForWindow(self.hwnd).max(96) as i32 };
         let (width, height) = self.drawer.size();
         let Some(frame) = self.dock_frame(dpi, width, height) else {
-            // The player shrank (compact audio window): sit beside it.
+            // The player is too small now (compact audio window): sit beside it.
             self.fit_tool(false);
             return;
         };
@@ -1211,6 +1302,9 @@ impl App {
         if key == VK_ESCAPE {
             if id == PREF_SEARCH && !self.pref_query().is_empty() {
                 SetWindowTextW(from, wide("").as_ptr());
+                // The edit's own change notice arrives while the app is
+                // busy here, so bring the full list back now.
+                self.layout_tool();
                 return true;
             }
             self.close_tool(true);
@@ -1315,8 +1409,8 @@ impl App {
             (Drawer::Queue, SEARCH) => Some((MARGIN, 236, width)),
             (Drawer::Network, URL_FIELD) => Some((MARGIN, 110, width)),
             (Drawer::Transcript, CUE_QUERY) => Some((MARGIN, 104, width)),
-            (Drawer::Preferences, PREF_SEARCH) if self.tool.height >= 520 => {
-                Some((MARGIN, 74, width))
+            (Drawer::Preferences, PREF_SEARCH) if self.tool.height >= PREF_SEARCH_H => {
+                Some((MARGIN, 80, width))
             }
             (Drawer::Lab, TIME) => Some((MARGIN, 200, width - 75)),
             (Drawer::Lab, ENTRY) => Some((MARGIN, 261, width - 75)),
@@ -1332,6 +1426,25 @@ impl App {
             }
             _ => None,
         }
+    }
+
+    /// Names an Advanced row with its current value; true when usable.
+    fn name_advanced(&self, id: usize) -> bool {
+        let title = button_title(id);
+        let text = match id {
+            PREF_SKIP_INTROS..=PREF_SEEK_STEP => {
+                format!(
+                    "{title}    {}",
+                    if self.pref_value(id) { "On" } else { "Off" }
+                )
+            }
+            PREF_ALANG => format!("{title}: {}  ›", self.settings.audio_lang.name()),
+            PREF_SLANG => format!("{title}: {}  ›", self.settings.sub_lang.name()),
+            SOUND_OUTPUT => format!("{title}: {}  ›", self.device_name()),
+            _ => return true,
+        };
+        self.name(id, &text);
+        id != SOUND_OUTPUT || self.audio_devices.len() > 1
     }
 
     pub(super) fn layout_tool(&mut self) {
@@ -1391,6 +1504,16 @@ impl App {
                     }
                     SetWindowLongPtrW(c, GWLP_USERDATA, isize::from(selected));
                     EnableWindow(c, i32::from(active));
+                    // The chosen tab or option is only painted; say it too.
+                    if CHOICES.contains(&id) {
+                        let title = button_title(id);
+                        let said = if selected {
+                            format!("{title}, selected")
+                        } else {
+                            title.to_owned()
+                        };
+                        announce::name(c, &said);
+                    }
                 }
                 let mut old = RECT::default();
                 GetWindowRect(c, &mut old);
@@ -1415,6 +1538,30 @@ impl App {
                 }
                 seen[id] = true;
             };
+            // The same button is a plain link on other pages.
+            let cards = matches!(
+                self.drawer,
+                Drawer::Preferences | Drawer::Advanced | Drawer::Sound
+            );
+            for &id in Drawer::Preferences.tab()[1..]
+                .iter()
+                .chain(&[SOUND_DIALOGUE])
+            {
+                let c = self.ctrl(id);
+                if cards == !GetPropW(c, CARD_ROW).is_null() {
+                    continue;
+                }
+                let mut tip = wide("");
+                if cards {
+                    SetPropW(c, CARD_ROW, 1 as _);
+                } else {
+                    RemovePropW(c, CARD_ROW);
+                    tip = wide(&text(c));
+                }
+                if id != SOUND_OUTPUT {
+                    self.set_tip(id, &mut tip);
+                }
+            }
             let x = MARGIN;
             let a = w - x * 2;
             let y = h - 61;
@@ -1576,14 +1723,27 @@ impl App {
                 Drawer::Preferences => {
                     let prefs = prefs_geometry(h);
                     let query = self.pref_query();
-                    if h >= 520 {
-                        put(PREF_SEARCH, x, 74, a, 32, true);
+                    if h >= PREF_SEARCH_H {
+                        put(PREF_SEARCH, x, 80, a, 32, true);
                     }
-                    let mut found = 0;
+                    // Searching: the matches in one card, no groups.
+                    let hits = pref_hits(&query);
+                    let shown = hits_shown(&prefs, hits.len());
+                    let row_y = |card: usize, at: usize| {
+                        prefs.cards[card] + CARD_PAD + at as i32 * prefs.row
+                    };
                     for (i, (id, label)) in mini::PREF_ROWS.iter().enumerate() {
-                        if i < 7 && !query.is_empty() && !pref_matches(*id, label, &query) {
+                        let y = if query.is_empty() {
+                            match i {
+                                0..=1 => row_y(0, i),
+                                2..=4 => row_y(1, i - 2),
+                                _ => row_y(2, i - 5),
+                            }
+                        } else if let Some(at) = hits[..shown].iter().position(|h| h == id) {
+                            row_y(0, at)
+                        } else {
                             continue;
-                        }
+                        };
                         self.name(
                             *id,
                             &if *id == PREF_CLEAR {
@@ -1597,20 +1757,10 @@ impl App {
                         );
                         put(
                             *id,
-                            x,
-                            match i {
-                                // Searching: the matches in one list, no groups.
-                                0..=6 if !query.is_empty() => {
-                                    found += 1;
-                                    prefs.groups[0] + 19 + (found - 1) * (prefs.row + 3)
-                                }
-                                0..=1 => prefs.groups[0] + 19 + i as i32 * (prefs.row + 3),
-                                2..=4 => prefs.groups[1] + 19 + (i as i32 - 2) * (prefs.row + 3),
-                                5..=6 => prefs.groups[2] + 19 + (i as i32 - 5) * (prefs.row + 3),
-                                _ => prefs.footer,
-                            },
-                            if i == 7 { (a - 16) / 3 } else { a },
-                            if i == 7 { 30 } else { prefs.row },
+                            x + CARD_PAD + 1,
+                            y,
+                            a - 2 * CARD_PAD - 2,
+                            prefs.row - 1,
                             (!self.private
                                 || !matches!(
                                     *id,
@@ -1620,17 +1770,35 @@ impl App {
                                 && (*id != PREF_CLEAR || !self.settings.recent.is_empty()),
                         );
                     }
-                    // Clear recent files | Advanced › | Help and guides ›
-                    let col = (a - 16) / 3;
-                    put(PREF_ADVANCED, x + col + 8, prefs.footer, col, 30, true);
-                    put(
+                    for (at, &id) in hits[..shown].iter().enumerate() {
+                        if ADVANCED_ROWS.contains(&id) {
+                            let active = self.name_advanced(id);
+                            put(
+                                id,
+                                x + CARD_PAD + 1,
+                                row_y(0, at),
+                                a - 2 * CARD_PAD - 2,
+                                prefs.row - 1,
+                                active,
+                            );
+                        }
+                    }
+                    // Two cards side by side: Advanced, and Help and guides.
+                    let col = (a - 10) / 2;
+                    self.name(
                         HELP_CENTER_BUTTON,
-                        x + 2 * (col + 8),
-                        prefs.footer,
-                        a - 2 * (col + 8),
-                        30,
-                        true,
+                        if col < 200 { "Help" } else { "Help and guides" },
                     );
+                    for (i, id) in [PREF_ADVANCED, HELP_CENTER_BUTTON].into_iter().enumerate() {
+                        put(
+                            id,
+                            x + i as i32 * (col + 10) + CARD_PAD + 1,
+                            prefs.footer + CARD_PAD,
+                            col - 2 * CARD_PAD - 2,
+                            prefs.footer_h - 2 * CARD_PAD,
+                            true,
+                        );
+                    }
                 }
                 Drawer::Help => {
                     for (i, id) in [HELP_SHORTCUTS, HELP_DOCTOR, HELP_ABOUT]
@@ -1641,6 +1809,7 @@ impl App {
                     }
                 }
                 Drawer::About => {
+                    self.name(HELP_CENTER_BUTTON, "Help and guides");
                     for (i, id) in [OPEN_LICENSES, ABOUT_UPDATES, HELP_CENTER_BUTTON]
                         .into_iter()
                         .enumerate()
@@ -1811,7 +1980,7 @@ impl App {
                             }
                         ),
                     );
-                    put(SOUND_DIALOGUE, x, 245, a, 44, true);
+                    put(SOUND_DIALOGUE, x + 4, 248, a - 8, 38, true);
                     self.name(
                         SOUND_RECONNECT,
                         if self.audio_reconnect == Some(self.source_generation) {
@@ -1824,7 +1993,8 @@ impl App {
                         SOUND_OUTPUT,
                         &format!("Sound output: {}  ›", self.device_name()),
                     );
-                    put(SOUND_OUTPUT, x, y - 43, a, 35, self.audio_devices.len() > 1);
+                    let choice = self.audio_devices.len() > 1;
+                    put(SOUND_OUTPUT, x + 4, y - 41, a - 8, 29, choice);
                     put(SOUND_RECONNECT, x, y, a, 35, self.can_reconnect_audio());
                     let slider = self.ctrl(VOLUME_SLIDER);
                     let ceiling = self.volume_ceiling() as isize;
@@ -2121,43 +2291,16 @@ impl App {
                 Drawer::Crop => self.layout_crop_tool(&mut put),
                 Drawer::Advanced => {
                     for (i, &id) in ADVANCED_ROWS.iter().enumerate() {
-                        let switch = (PREF_SKIP_INTROS..=PREF_SEEK_STEP).contains(&id);
-                        if switch {
-                            let label = BUTTONS
-                                .iter()
-                                .find(|(b, _)| *b == id)
-                                .and_then(|(_, l)| l.split("    ").next())
-                                .unwrap_or_default();
-                            self.name(
-                                id,
-                                &format!(
-                                    "{label}    {}",
-                                    if self.pref_value(id) { "On" } else { "Off" }
-                                ),
-                            );
-                        }
-                        match id {
-                            PREF_ALANG => self.name(
-                                id,
-                                &format!("Audio language: {}  ›", self.settings.audio_lang.name()),
-                            ),
-                            PREF_SLANG => self.name(
-                                id,
-                                &format!("Subtitle language: {}  ›", self.settings.sub_lang.name()),
-                            ),
-                            SOUND_OUTPUT => {
-                                self.name(id, &format!("Sound output: {}  ›", self.device_name()))
-                            }
-                            _ => {}
-                        }
-                        let y = ADVANCED_TOP
-                            + i as i32 * ADVANCED_STEP
-                            + if i >= 4 { ADVANCED_GROUP } else { 0 };
-                        let active = match id {
-                            SOUND_OUTPUT => self.audio_devices.len() > 1,
-                            _ => true,
-                        };
-                        put(id, x, y, a, ADVANCED_STEP - 4, active);
+                        let active = self.name_advanced(id);
+                        let top = if i < 4 { ADVANCED_TOP } else { ADVANCED_SECOND };
+                        put(
+                            id,
+                            x + CARD_PAD + 1,
+                            top + CARD_HEAD + CARD_PAD + (i as i32 % 4) * ADVANCED_ROW,
+                            a - 2 * CARD_PAD - 2,
+                            ADVANCED_ROW - 1,
+                            active,
+                        );
                     }
                 }
                 Drawer::None => {}
@@ -2192,13 +2335,14 @@ impl App {
             Drawer::Picture | Drawer::Sound | Drawer::Captions
         );
         // The tab row replaces the eyebrow and title, level with Close.
-        if !tabs {
+        let plain = matches!(self.drawer, Drawer::Preferences | Drawer::Advanced);
+        if !tabs && !plain {
             p.mono([x, 8, a - 38, 23], eyebrow, 11, ACCENT, LEFT);
         }
         p.label(
             [
                 x,
-                28,
+                if plain { 17 } else { 28 },
                 if tabs {
                     0
                 } else if self.drawer == Drawer::ReviewExit {
@@ -2218,6 +2362,20 @@ impl App {
         );
         let section = |y, label| p.label([x, y, a, 20], label, 13, 550, MUTED, LEFT);
         let text = |y, label| p.label([x, y, a, 21], label, 13, 400, MUTED, LEFT);
+        // A heading and the box its rows sit in, with hairlines between them.
+        let group = |head: i32, top: i32, label: &str, rows: i32, row: i32| {
+            p.label([x + 2, head, a - 4, 18], label, 12, 650, ACCENT, LEFT);
+            p.card(x, top, a, rows * row + 2 * CARD_PAD);
+            for i in 1..rows {
+                p.fill(
+                    x + 48,
+                    top + CARD_PAD + i * row - 1,
+                    a - 62,
+                    1,
+                    menu_art::CARD_EDGE,
+                );
+            }
+        };
         for id in EDITS {
             if let Some((left, y, width)) = self.tool_field(id) {
                 p.field(left, y, width, unsafe { GetFocus() == self.ctrl(id) });
@@ -2375,25 +2533,27 @@ impl App {
                 let prefs = prefs_geometry(h);
                 let query = self.pref_query();
                 if query.is_empty() {
-                    for (i, label) in ["PLAYER WINDOW", "PLAYBACK", "HISTORY & PRIVACY"]
+                    for (i, label) in ["Player window", "Playback", "History and privacy"]
                         .into_iter()
                         .enumerate()
                     {
-                        let top = prefs.groups[i];
-                        p.mono([x, top, a, 16], label, 11, ACCENT, LEFT);
-                        p.fill(x, top + 17, a, 1, LINE);
+                        let (head, top) = (prefs.heads[i], prefs.cards[i]);
+                        group(head, top, label, PREF_GROUPS[i], prefs.row);
                     }
                 } else {
-                    let top = prefs.groups[0];
-                    let n = mini::PREF_ROWS[..7]
-                        .iter()
-                        .filter(|(id, label)| pref_matches(*id, label, &query))
-                        .count();
-                    p.mono([x, top, a, 16], "MATCHES", 11, ACCENT, LEFT);
-                    p.fill(x, top + 17, a, 1, LINE);
-                    if n == 0 {
+                    let (head, top) = (prefs.heads[0], prefs.cards[0]);
+                    let hits = pref_hits(&query).len();
+                    let shown = hits_shown(&prefs, hits);
+                    if shown > 0 {
+                        let label = if shown < hits {
+                            format!("Matches: {shown} of {hits}. Type more to narrow them down.")
+                        } else {
+                            "Matches".into()
+                        };
+                        group(head, top, &label, shown as i32, prefs.row);
+                    } else {
                         p.label(
-                            [x, top + 26, a, 24],
+                            [x + 2, top, a - 4, 24],
                             "No preference matches. Clear the search to see all.",
                             13,
                             450,
@@ -2402,27 +2562,17 @@ impl App {
                         );
                     }
                 }
+                let col = (a - 10) / 2;
+                for left in [x, x + col + 10] {
+                    p.card(left, prefs.footer, col, prefs.footer_h);
+                }
                 if h >= 495 && self.toast.is_none() {
-                    let (message, badge) = if self.private {
-                        ("Changes last only for this session.", "PRIVATE")
+                    let message = if self.private {
+                        "Private session: changes last until Fio closes."
                     } else {
-                        ("Preferences stay on this PC.  ·  Esc closes.", "LOCAL")
+                        "Preferences stay on this PC.  ·  Esc closes."
                     };
-                    p.label(
-                        [x, prefs.footer + 34, a - 80, 21],
-                        message,
-                        13,
-                        400,
-                        MUTED,
-                        LEFT,
-                    );
-                    p.mono(
-                        [x + a - 80, prefs.footer + 34, 80, 21],
-                        badge,
-                        11,
-                        ACCENT,
-                        RIGHT,
-                    );
+                    p.label([x + 2, h - 26, a - 4, 19], message, 12, 400, MUTED, LEFT);
                 }
             }
             Drawer::Help => {
@@ -2632,6 +2782,8 @@ impl App {
                 p.mono([x, 150, a, 19], "150%", 11, CORAL, RIGHT);
                 text(213, "Fio only. Over 100% can be loud or clip.");
                 section(305, "Audio signal");
+                p.card(x, 245, a, 44);
+                p.card(x, h - 61 - 44, a, 35);
                 let source = crate::audio_output::Format::describe(
                     &self.info.audio_layout,
                     self.info.audio_channels,
@@ -2663,15 +2815,11 @@ impl App {
             Drawer::Transcript => self.paint_cue_tool(p, x, a),
             Drawer::Crop => self.paint_crop_tool(p, x, a),
             Drawer::Advanced => {
-                for (y, label) in [
-                    (ADVANCED_TOP - 22, "PLAYBACK"),
-                    (
-                        ADVANCED_TOP + 4 * ADVANCED_STEP + ADVANCED_GROUP - 22,
-                        "LANGUAGE, SOUND AND UPDATES",
-                    ),
+                for (head, label) in [
+                    (ADVANCED_TOP, "Playback"),
+                    (ADVANCED_SECOND, "Languages, sound and updates"),
                 ] {
-                    p.mono([x, y, a, 16], label, 11, ACCENT, LEFT);
-                    p.fill(x, y + 17, a, 1, LINE);
+                    group(head, head + CARD_HEAD, label, 4, ADVANCED_ROW);
                 }
             }
             Drawer::Scenes => {
@@ -3085,28 +3233,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             let m = &mut *(l as *mut MINMAXINFO);
             let dpi = GetDpiForWindow(hwnd).max(96) as i32;
             let selected = inspect(|a| a.drawer).unwrap_or(Drawer::None);
-            let client_min = match selected {
-                Drawer::Queue => (376, 447),
-                Drawer::Network => (335, 312),
-                Drawer::Updates => (350, 360),
-                Drawer::Lab => (424, 505),
-                Drawer::Preferences => (364, 399),
-                Drawer::Help => (385, 318),
-                Drawer::About => (380, 432),
-                Drawer::Licenses => (420, 365),
-                Drawer::ReviewExit => (392, 260),
-                Drawer::Picture => (352, 377),
-                Drawer::Sound => (365, 480),
-                Drawer::Framing => (342, 323),
-                Drawer::Captions => (380, 453),
-                Drawer::Scopes => (400, 500),
-                Drawer::Scenes => (514, 552),
-                Drawer::Decode => (455, 472),
-                Drawer::Transcript => (420, 430),
-                Drawer::Crop => (380, 380),
-                Drawer::Advanced => (380, 530),
-                _ => (343, 363),
-            };
+            let client_min = selected.min_size();
             let r = rect(dpi, 0, 0, client_min.0, client_min.1);
             let size = (r.right - r.left, r.bottom - r.top);
             let work = screen_work(hwnd, None);
@@ -3311,6 +3438,29 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
     DefWindowProcW(hwnd, msg, w, l)
 }
 
+/// A button's title without the state painted after it.
+fn button_title(id: usize) -> &'static str {
+    BUTTONS
+        .iter()
+        .find(|(b, _)| *b == id)
+        .and_then(|(_, l)| l.split("    ").next())
+        .unwrap_or_default()
+}
+
+/// Rows a Preferences search shows, those on the Advanced page last.
+fn pref_hits(query: &str) -> Vec<usize> {
+    if query.is_empty() {
+        return Vec::new();
+    }
+    mini::PREF_ROWS[..7]
+        .iter()
+        .copied()
+        .chain(ADVANCED_ROWS.iter().map(|&id| (id, button_title(id))))
+        .filter(|(id, label)| pref_matches(*id, label, query))
+        .map(|(id, _)| id)
+        .collect()
+}
+
 /// Words people may search Preferences with, beyond each row's title.
 fn pref_matches(id: usize, label: &str, query: &str) -> bool {
     let extra = match id {
@@ -3321,6 +3471,14 @@ fn pref_matches(id: usize, label: &str, query: &str) -> bool {
         PREF_AUTO_INTRO => "intro skip opening episodes",
         PREF_HISTORY => "history recent privacy",
         PREF_RESUME => "resume continue position history",
+        PREF_SKIP_INTROS => "opening episodes automatic",
+        PREF_PREVIEWS => "thumbnail hover seek bar",
+        PREF_PAUSE_MIN => "minimize background",
+        PREF_SEEK_STEP => "arrows 10 seconds skip step",
+        PREF_ALANG => "track dub preferred",
+        PREF_SLANG => "captions track preferred",
+        SOUND_OUTPUT => "audio device speakers headphones hdmi",
+        ABOUT_UPDATES => "version nightly stable channel",
         _ => "",
     };
     let hay = format!("{label} {extra}").to_lowercase();
@@ -3361,6 +3519,11 @@ mod tests {
             "saved time"
         ));
         assert!(!pref_matches(PREF_DARK, "Dark menus", "gpu"));
+        // Settings on the Advanced page are found too.
+        assert_eq!(pref_hits("sound output"), [SOUND_OUTPUT]);
+        assert_eq!(pref_hits("language"), [PREF_ALANG, PREF_SLANG]);
+        assert_eq!(pref_hits("intros"), [PREF_AUTO_INTRO, PREF_SKIP_INTROS]);
+        assert!(pref_hits("").is_empty());
         assert!(!pref_matches(
             PREF_NEXT,
             "Play next automatically",
@@ -3379,13 +3542,27 @@ mod tests {
     }
 
     #[test]
-    fn preferences_fit_seven_switches_and_the_status_line() {
+    fn preferences_fit_every_row_and_the_status_line() {
         for h in 399..=720 {
             let p = prefs_geometry(h);
-            assert!(p.groups[0] + 19 + 2 * (p.row + 3) < p.groups[1]);
-            assert!(p.groups[1] + 19 + 3 * (p.row + 3) < p.groups[2]);
-            assert!(p.groups[2] + 19 + 2 * (p.row + 3) <= p.footer);
-            assert!(p.footer + 30 < h - 23);
+            let end = |i: usize| p.cards[i] + PREF_GROUPS[i] * p.row + 2 * CARD_PAD;
+            assert!(end(0) < p.heads[1] && end(1) < p.heads[2]);
+            assert!(end(2) < p.footer, "history reaches the links at {h}");
+            assert!(p.footer + p.footer_h <= h - if h >= 495 { 26 } else { 8 });
+            let most = hits_shown(&p, 99) as i32;
+            assert!(p.cards[0] + most * p.row + 2 * CARD_PAD < p.footer);
+        }
+        let end = ADVANCED_SECOND + CARD_HEAD + ADVANCED_CARD;
+        assert!(end < Drawer::Advanced.min_size().1 - 23);
+        // At the usual size every row has room for its explanation.
+        assert!(prefs_geometry(660).row > 36);
+    }
+
+    #[test]
+    fn tabs_never_reach_close() {
+        for page in [Drawer::Picture, Drawer::Sound, Drawer::Captions] {
+            let tabs_end = MARGIN + 2 * 100 + 96;
+            assert!(tabs_end < page.min_size().0 - MARGIN - 82);
         }
     }
 

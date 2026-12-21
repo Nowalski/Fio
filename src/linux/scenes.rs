@@ -18,6 +18,8 @@ pub(super) struct Scenes {
     store: Option<PathBuf>,
     /// Markers were read for the open file.
     read: bool,
+    /// The saved file could not be read; keep it aside before saving.
+    unread: bool,
     mode: Warnings,
     start: Option<f64>,
     /// The warning that was skipped automatically; not again until left.
@@ -142,7 +144,10 @@ impl Desktop {
         {
             match viewing::read_ranges(store, self.duration) {
                 Ok(ranges) => self.scenes.ranges = ranges,
-                Err(why) => self.scenes.note = why.into(),
+                Err(why) => {
+                    self.scenes.note = why.into();
+                    self.scenes.unread = true;
+                }
             }
         }
         let intro = self
@@ -185,9 +190,17 @@ impl Desktop {
         let ranges = viewing::validate_ranges(next, self.duration)?;
         if let Some(store) = &self.scenes.store {
             let bytes = viewing::encode_ranges(&ranges, self.duration)?;
-            model::write_private(store, &bytes)
-                .map_err(|_| "Could not save scene markers. Nothing changed.")?;
+            let failed = "Could not save scene markers. Nothing changed.";
+            let aside = store.with_extension("unread.json");
+            if self.scenes.unread {
+                std::fs::rename(store, &aside).map_err(|_| failed)?;
+            }
+            model::write_private(store, &bytes).map_err(|_| failed)?;
             self.scenes.note.clear();
+            if std::mem::take(&mut self.scenes.unread) {
+                self.scenes.note =
+                    format!("Unreadable earlier markers kept in {}", aside.display());
+            }
         } else {
             self.scenes.note = "Private playback: markers last until this file closes.".into();
         }
@@ -309,9 +322,10 @@ impl Desktop {
 
     /// Shareable JSON without the media path.
     pub(super) fn scenes_export(&mut self, path: &Path) -> Result<(), String> {
-        if !path.is_absolute() || !crate::media::extension(path, &["json"]) {
-            return Err("Save with the .json extension.".into());
+        if !path.is_absolute() {
+            return Err("Choose a local folder.".into());
         }
+        let path = model::save_name(path, "json")?;
         let bytes = viewing::encode_ranges(&self.scenes.ranges, self.duration)?;
         std::fs::write(path, bytes).map_err(|_| "Could not export scene markers.")?;
         self.toast("Scene markers exported.");

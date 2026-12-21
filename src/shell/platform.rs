@@ -1283,7 +1283,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             return 0;
         }
         REPAINT => {
-            mutate(App::layout);
+            // Also after Fio resized itself (fullscreen, compact audio),
+            // when the size message found the app busy.
+            mutate(|a| {
+                a.layout();
+                a.follow_player();
+            });
             return 0;
         }
         WM_MEASUREITEM => {

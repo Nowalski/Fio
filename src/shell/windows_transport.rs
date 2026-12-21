@@ -621,6 +621,13 @@ impl App {
         if !self.loaded || self.loading || self.closing {
             return false;
         }
+        // A choice made while minimized outlives the automatic pause.
+        if matches!(
+            action,
+            Action::Toggle | Action::Play | Action::Pause | Action::Stop
+        ) {
+            self.paused_for_minimize = false;
+        }
         match action {
             Action::Next if self.queue_neighbor(1).is_some() => self.action(NEXT),
             Action::Previous if self.queue_neighbor(-1).is_some() => self.action(PREV),
