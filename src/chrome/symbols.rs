@@ -752,8 +752,8 @@ impl Button<'_> {
             };
             let caption = caption.trim_end_matches('›').trim_end();
             if h >= 44 {
-                p.label([14, 6, w - 50, 21], caption, 14, 600, fg, LEFT);
-                p.label([14, 27, w - 50, h - 31], detail, 11, 400, muted, LEFT);
+                p.label([14, h / 2 - 19, w - 50, 21], caption, 14, 600, fg, LEFT);
+                p.label([14, h / 2 + 1, w - 50, 17], detail, 11, 400, muted, LEFT);
             } else {
                 p.label([14, 0, w - 50, h], caption, 13, 600, fg, LEFT);
             }

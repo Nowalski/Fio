@@ -2,6 +2,7 @@
 //! Menu labels remain Win32 strings so accessibility and keyboard lookup work.
 use super::*;
 use std::cell::Cell;
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 
 pub(super) type Item = (usize, String, bool, bool);
@@ -187,11 +188,11 @@ struct Paint {
     dpi: i32,
     /// Height of the screen the menu opens on, in DIPs.
     room: i32,
-    /// The menu windows that already have Fio's frame.
-    framed: Vec<HWND>,
 }
 thread_local! {
     static OPEN_MENU:RefCell<Option<Paint>>=const {RefCell::new(None)};
+    /// The menu windows that already have Fio's frame.
+    static FRAMED:RefCell<Vec<HWND>>=const {RefCell::new(Vec::new())};
     static TRACKING:Cell<bool>=const {Cell::new(false)};
 }
 pub(super) fn tracking() -> bool {
@@ -226,18 +227,54 @@ unsafe fn screen_room(hwnd: HWND, dpi: i32) -> i32 {
 
 /// Windows owns the menu window, but its corners and edge can match Fio.
 /// Windows 10 ignores both.
-unsafe fn frame_menu(dc: HDC, framed: &mut Vec<HWND>) {
-    let window = WindowFromDC(dc);
-    if window.is_null() || framed.contains(&window) {
+unsafe fn frame_menu(window: HWND) {
+    // Listed before the calls below, which may send this window messages.
+    let new = FRAMED.with(|x| {
+        x.try_borrow_mut().is_ok_and(|mut framed| {
+            let new = !framed.contains(&window);
+            if new {
+                framed.push(window);
+            }
+            new
+        })
+    });
+    if !new {
         return;
     }
-    framed.push(window);
     for (attr, value) in [
         (DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND as u32),
         (DWMWA_BORDER_COLOR, rgb(0x33404f)),
     ] {
         DwmSetWindowAttribute(window, attr as _, &value as *const _ as _, 4);
     }
+}
+
+/// Sees each menu window of this thread before it is first shown, so it never
+/// appears with square corners and a pale edge.
+unsafe extern "system" fn menu_hook(code: i32, w: usize, l: isize) -> isize {
+    if code >= 0 && l != 0 {
+        let sent = &*(l as *const CWPSTRUCT);
+        if matches!(
+            sent.message,
+            WM_NCCREATE | WM_CREATE | WM_SHOWWINDOW | WM_WINDOWPOSCHANGING
+        ) {
+            let mut class = [0u16; 8];
+            let n = GetClassNameW(sent.hwnd, class.as_mut_ptr(), class.len() as i32);
+            if n == 6 && class[..6].iter().copied().eq("#32768".encode_utf16()) {
+                if sent.message == WM_NCCREATE {
+                    // A new window can get the handle of a closed submenu.
+                    FRAMED.with(|x| {
+                        if let Ok(mut framed) = x.try_borrow_mut() {
+                            framed.retain(|h| *h != sent.hwnd);
+                        }
+                    });
+                } else {
+                    frame_menu(sent.hwnd);
+                }
+            }
+        }
+    }
+    CallNextHookEx(null_mut(), code, w, l)
 }
 
 pub(super) fn show(hwnd: HWND, id: usize, position: Option<POINT>) {
@@ -292,7 +329,6 @@ pub(super) fn show(hwnd: HWND, id: usize, position: Option<POINT>) {
             items: Vec::new(),
             dpi,
             room: screen_room(hwnd, dpi),
-            framed: Vec::new(),
         };
         insert_tree(menu, items, dark, brush, &mut painting);
         if dark {
@@ -339,7 +375,21 @@ pub(super) fn show(hwnd: HWND, id: usize, position: Option<POINT>) {
             }
         };
         TRACKING.with(|active| active.set(true));
+        let hook = if dark {
+            FRAMED.with(|x| x.borrow_mut().clear());
+            SetWindowsHookExW(
+                WH_CALLWNDPROC,
+                Some(menu_hook),
+                null_mut(),
+                GetCurrentThreadId(),
+            )
+        } else {
+            null_mut()
+        };
         let selected = TrackPopupMenu(menu, flags, point.x, point.y, 0, hwnd, null());
+        if !hook.is_null() {
+            UnhookWindowsHookEx(hook);
+        }
         TRACKING.with(|active| active.set(false));
         DestroyMenu(menu);
         if dark {
@@ -405,7 +455,10 @@ unsafe fn insert_tree(menu: HMENU, tree: MenuTree, dark: bool, brush: HBRUSH, pa
                 | MIIM_STRING
                 | MIIM_DATA
                 | if sub.is_null() { 0 } else { MIIM_SUBMENU },
-            fType: if dark {
+            // Arrow keys pass over separators only when they are typed so.
+            fType: if dark && gap {
+                MFT_OWNERDRAW | MFT_SEPARATOR
+            } else if dark {
                 MFT_OWNERDRAW
             } else if gap {
                 MFT_SEPARATOR
@@ -501,8 +554,8 @@ pub(super) fn measure(m: &mut MEASUREITEMSTRUCT) -> bool {
 }
 pub(super) fn draw(m: &DRAWITEMSTRUCT) -> bool {
     OPEN_MENU.with(|x| {
-        let mut x = x.borrow_mut();
-        let Some(menu) = x.as_mut() else {
+        let x = x.borrow();
+        let Some(menu) = x.as_ref() else {
             return false;
         };
         let Some(row) = menu.items.get(m.itemData.wrapping_sub(1)) else {
@@ -512,7 +565,6 @@ pub(super) fn draw(m: &DRAWITEMSTRUCT) -> bool {
         let d = menu.dpi;
         let rect = m.rcItem;
         unsafe {
-            frame_menu(m.hDC, &mut menu.framed);
             buffered(m.hDC, d, rect, |p| {
                 let left = dp(rect.left, d);
                 let top = dp(rect.top, d);
@@ -576,6 +628,10 @@ pub(super) fn draw(m: &DRAWITEMSTRUCT) -> bool {
                     );
                 }
             });
+            if row.branch {
+                // Windows adds its own arrow after this unless it can't paint.
+                ExcludeClipRect(m.hDC, rect.left, rect.top, rect.right, rect.bottom);
+            }
         }
         true
     })
