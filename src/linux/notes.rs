@@ -145,7 +145,8 @@ impl Desktop {
             return Err("Add a note before exporting.".into());
         }
         let dest = if dest.extension().is_none() {
-            dest.with_extension("md")
+            // The dialog asked only about the name as typed.
+            super::model::save_name(dest, "md")?
         } else {
             dest.to_path_buf()
         };

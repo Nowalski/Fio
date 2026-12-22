@@ -44,6 +44,19 @@ pub fn replay_gain_label(on: bool) -> &'static str {
     }
 }
 
+/// mpv's `audio-channels` value: two speakers, or what the output takes.
+pub fn stereo(on: bool) -> &'static str {
+    if on { "stereo" } else { "auto-safe" }
+}
+
+pub fn stereo_label(on: bool) -> &'static str {
+    if on {
+        "Stereo mix on."
+    } else {
+        "Stereo mix off."
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

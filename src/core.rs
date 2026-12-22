@@ -241,6 +241,8 @@ pub struct Settings {
     pub dialogue_boost: bool,
     /// ReplayGain: even out the volume of tagged music.
     pub replay_gain: bool,
+    /// Mix surround sound down for two speakers.
+    pub stereo_mix: bool,
     /// Preferences › Advanced.
     pub skip_intros: bool,
     pub pause_minimized: bool,
@@ -280,6 +282,7 @@ struct Preferences {
     automatic_intros: bool,
     dialogue_boost: bool,
     replay_gain: bool,
+    stereo_mix: bool,
     skip_intros: bool,
     pause_minimized: bool,
     long_seek: bool,
@@ -304,6 +307,7 @@ impl Default for Settings {
             automatic_intros: true,
             dialogue_boost: false,
             replay_gain: false,
+            stereo_mix: false,
             skip_intros: false,
             pause_minimized: false,
             long_seek: false,
@@ -353,6 +357,7 @@ impl Settings {
             automatic_intros: self.automatic_intros,
             dialogue_boost: self.dialogue_boost,
             replay_gain: self.replay_gain,
+            stereo_mix: self.stereo_mix,
             skip_intros: self.skip_intros,
             pause_minimized: self.pause_minimized,
             long_seek: self.long_seek,
@@ -480,6 +485,7 @@ impl Settings {
             automatic_intros,
             dialogue_boost,
             replay_gain,
+            stereo_mix,
             skip_intros,
             pause_minimized,
             long_seek,

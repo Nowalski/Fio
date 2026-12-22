@@ -48,6 +48,14 @@ unsafe extern "C" {
     pub fn gtk_clipboard_get(selection: Ptr) -> Ptr;
     pub fn gtk_clipboard_set_image(clipboard: Ptr, pixbuf: Ptr);
     pub fn gtk_clipboard_store(clipboard: Ptr);
+    pub fn gtk_clipboard_wait_for_uris(clipboard: Ptr) -> *mut *mut std::ffi::c_char;
+    pub fn gtk_clipboard_wait_for_text(clipboard: Ptr) -> *mut std::ffi::c_char;
+    pub fn gtk_entry_get_type() -> usize;
+    pub fn gtk_editable_paste_clipboard(e: Ptr);
+    pub fn gtk_editable_copy_clipboard(e: Ptr);
+    pub fn gtk_editable_cut_clipboard(e: Ptr);
+    pub fn gtk_editable_select_region(e: Ptr, from: i32, to: i32);
+    pub fn gtk_window_iconify(w: Ptr);
     pub fn gtk_widget_set_name(w: Ptr, text: Str);
     pub fn gtk_widget_set_tooltip_text(w: Ptr, text: Str);
     pub fn gtk_widget_set_has_tooltip(w: Ptr, has: i32);
@@ -172,6 +180,8 @@ unsafe extern "C" {
     pub fn gdk_event_get_root_coords(e: Ptr, x: *mut f64, y: *mut f64) -> i32;
     pub fn gtk_widget_get_window(w: Ptr) -> Ptr;
     pub fn gtk_widget_get_toplevel(w: Ptr) -> Ptr;
+    pub fn gdk_cursor_new_from_name(display: Ptr, name: Str) -> Ptr;
+    pub fn gdk_window_set_cursor(w: Ptr, cursor: Ptr);
     pub fn gdk_window_get_origin(w: Ptr, x: *mut i32, y: *mut i32) -> i32;
     pub fn gtk_widget_translate_coordinates(
         src: Ptr,
@@ -340,6 +350,14 @@ unsafe extern "C" {
     pub fn cairo_image_surface_create(format: i32, w: i32, h: i32) -> Ptr;
     pub fn cairo_surface_status(s: Ptr) -> i32;
     pub fn cairo_surface_flush(s: Ptr);
+    pub fn cairo_surface_finish(s: Ptr);
+    pub fn cairo_image_surface_create_for_data(
+        data: Ptr,
+        format: i32,
+        w: i32,
+        h: i32,
+        stride: i32,
+    ) -> Ptr;
     pub fn cairo_image_surface_get_stride(s: Ptr) -> i32;
     pub fn cairo_image_surface_get_data(s: Ptr) -> Ptr;
     pub fn cairo_surface_mark_dirty(s: Ptr);

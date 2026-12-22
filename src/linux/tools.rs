@@ -272,6 +272,9 @@ impl Desktop {
     pub(super) fn offsets_ui(&self) {
         let sub = self.player.number("sub-delay").unwrap_or_default();
         let audio = self.player.number("audio-delay").unwrap_or_default();
+        let speed = self.player.number("sub-speed").unwrap_or(1.);
+        self.ui
+            .choose("sub_speed", crate::media::subtitle_speed(speed));
         self.ui.label("sub_delay_text", &format!("{sub:+.2} s"));
         self.ui
             .label("audio_delay_text", &format!("{:+.0} ms", audio * 1000.));
@@ -314,6 +317,7 @@ impl Desktop {
     pub(super) fn offsets_reset(&mut self) {
         let _ = self.player.set("sub-delay", "0");
         let _ = self.player.set("audio-delay", "0");
+        let _ = self.player.set("sub-speed", "1");
         self.offsets_ui();
     }
 
@@ -498,8 +502,13 @@ impl Desktop {
             .enable("cue_play", !rows.is_empty() && self.can_seek());
     }
 
-    fn cue_delay(&self) -> f64 {
-        self.player.number("sub-delay").unwrap_or_default()
+    /// The subtitle delay and speed: a line written for `t` shows at
+    /// `t * speed + delay`.
+    fn cue_shift(&self) -> (f64, f64) {
+        (
+            self.player.number("sub-delay").unwrap_or_default(),
+            self.player.number("sub-speed").unwrap_or(1.).max(0.1),
+        )
     }
 
     /// Play from the chosen row (or the first match).
@@ -516,8 +525,8 @@ impl Desktop {
         else {
             return Ok(());
         };
-        // A subtitle delay shifts when each line appears on screen.
-        self.seek(cue.start + self.cue_delay())
+        let (delay, speed) = self.cue_shift();
+        self.seek(cue.start * speed + delay)
     }
 
     /// Keep the current line selected while the list shows every line.
@@ -525,7 +534,8 @@ impl Desktop {
         if self.tools.cues.is_empty() || !self.ui.entry("cue_query").trim().is_empty() {
             return;
         }
-        let at = subtitle_cues::active(&self.tools.cues, self.position - self.cue_delay());
+        let (delay, speed) = self.cue_shift();
+        let at = subtitle_cues::active(&self.tools.cues, (self.position - delay) / speed);
         if at != self.tools.cue_active {
             self.tools.cue_active = at;
             if let Some(i) = at.filter(|&i| i < SHOWN_RESULTS) {

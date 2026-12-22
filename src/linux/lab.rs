@@ -32,6 +32,16 @@ pub(super) struct Lab {
     tone: super::tone::Tone,
 }
 
+/// A swap waiting for the old B to open as A.
+pub(super) struct Swap {
+    /// The old A, which becomes B.
+    path: PathBuf,
+    offset: f64,
+    wipe: bool,
+    divider: f64,
+    at: f64,
+}
+
 impl Drop for Lab {
     /// libmpv aborts if a player is destroyed while its render context
     /// lives, and fields drop in declaration order (player first).
@@ -100,6 +110,7 @@ impl Desktop {
             playing: false,
             tone: Default::default(),
         });
+        self.ui.value("lab_divider", 0.5);
         self.lab_layout();
         Ok(())
     }
@@ -163,6 +174,7 @@ impl Desktop {
                 text.push_str("   ·   outside B");
             }
             self.ui.label("lab_label", &text);
+            self.ui.tooltip("lab_label", &text);
         }
     }
 
@@ -252,6 +264,7 @@ impl Desktop {
             return Ok(());
         };
         let (b, offset, wipe) = (lab.path.clone(), lab.offset, lab.wipe);
+        let divider = lab.divider;
         let at = self.position + offset;
         self.lab_close();
         // Keep the queue position, so Next and Previous still work. A B
@@ -262,7 +275,13 @@ impl Desktop {
             Some(i)
         });
         self.open(Source::File(b), index, true)?;
-        self.lab_pending = Some((a, -offset, wipe, at));
+        self.lab_pending = Some(Swap {
+            path: a,
+            offset: -offset,
+            wipe,
+            divider,
+            at,
+        });
         Ok(())
     }
 
@@ -271,17 +290,19 @@ impl Desktop {
         if !self.loaded || self.lab.is_some() {
             return Ok(());
         }
-        let Some((path, offset, wipe, at)) = self.lab_pending.take() else {
+        let Some(swap) = self.lab_pending.take() else {
             return Ok(());
         };
         // The swap's position wins over the file's saved resume time.
         self.ab.resume = false;
-        self.seek(at)?;
-        self.lab_open(path)?;
+        self.seek(swap.at)?;
+        self.lab_open(swap.path)?;
         if let Some(lab) = &mut self.lab {
-            lab.offset = offset;
+            lab.offset = swap.offset;
+            lab.divider = swap.divider;
         }
-        if wipe {
+        self.ui.value("lab_divider", swap.divider);
+        if swap.wipe {
             self.lab_toggle_mode()?;
         }
         Ok(())

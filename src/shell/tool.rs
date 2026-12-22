@@ -22,9 +22,13 @@ const SCENE_SAVE_Y: i32 = 505;
 const HELP_LINKS_Y: i32 = 112;
 /// First heading, card and row heights of the Advanced page: two cards of four.
 const ADVANCED_TOP: i32 = 78;
-const ADVANCED_ROW: i32 = 44;
-const ADVANCED_CARD: i32 = 4 * ADVANCED_ROW + 2 * CARD_PAD;
-const ADVANCED_SECOND: i32 = ADVANCED_TOP + CARD_HEAD + ADVANCED_CARD + 12;
+/// Advanced in a panel `height` high: the row height and where the second
+/// group starts. Rows are lower on a short screen, so the last one stays on.
+fn advanced_geometry(height: i32) -> (i32, i32) {
+    let row = ((height - 158) / 8).clamp(34, 44);
+    let card = 4 * row + 2 * CARD_PAD;
+    (row, ADVANCED_TOP + CARD_HEAD + card + 12)
+}
 /// The heading above a settings card, and the space inside its edge.
 const CARD_HEAD: i32 = 24;
 const CARD_PAD: i32 = 3;
@@ -63,7 +67,7 @@ const CHOICES: [usize; 17] = [
 ];
 
 fn scene_list_height(window_height: i32) -> i32 {
-    (window_height - 466).clamp(74, 112)
+    (window_height - 466).clamp(36, 112)
 }
 
 fn scene_shift(window_height: i32) -> i32 {
@@ -753,6 +757,7 @@ impl App {
                     null(),
                 );
                 SendMessageW(h, EM_SETCUEBANNER, 1, wide(label).as_ptr() as _);
+                announce::name(h, label);
                 SendMessageW(h, EM_SETMARGINS, 3, 3 | (3 << 16));
                 SendMessageW(
                     h,
@@ -2071,21 +2076,14 @@ impl App {
                             "CPU requested"
                         },
                     );
-                    put(
-                        DECODE_GPU,
-                        x,
-                        118,
-                        width,
-                        34,
-                        self.can_switch_decode() && !self.effective_hwdec(),
-                    );
+                    put(DECODE_GPU, x, 118, width, 34, self.can_switch_decode());
                     put(
                         DECODE_CPU,
                         x + width + 8,
                         118,
                         width,
                         34,
-                        self.can_switch_decode() && self.effective_hwdec(),
+                        self.can_switch_decode(),
                     );
                     put(
                         DECODE_OVERLAY,
@@ -2301,15 +2299,16 @@ impl App {
                 Drawer::Transcript => self.layout_cue_tool(&mut put),
                 Drawer::Crop => self.layout_crop_tool(&mut put),
                 Drawer::Advanced => {
+                    let (row, second) = advanced_geometry(h);
                     for (i, &id) in ADVANCED_ROWS.iter().enumerate() {
                         let active = self.name_advanced(id);
-                        let top = if i < 4 { ADVANCED_TOP } else { ADVANCED_SECOND };
+                        let top = if i < 4 { ADVANCED_TOP } else { second };
                         put(
                             id,
                             x + CARD_PAD + 1,
-                            top + CARD_HEAD + CARD_PAD + (i as i32 % 4) * ADVANCED_ROW,
+                            top + CARD_HEAD + CARD_PAD + (i as i32 % 4) * row,
                             a - 2 * CARD_PAD - 2,
-                            ADVANCED_ROW - 1,
+                            row - 1,
                             active,
                         );
                     }
@@ -2682,11 +2681,11 @@ impl App {
             Drawer::Updates => {
                 use crate::update::Channel;
                 let info = format!(
-                    "INSTALLED   {}   /   {}",
+                    "Installed: {} · {}",
                     env!("FIO_BUILD_VERSION"),
                     Channel::installed().label()
                 );
-                p.mono([x, 85, a, 22], &info, 12, ACCENT, LEFT);
+                p.label([x, 85, a, 22], &info, 13, 500, MUTED, LEFT);
                 section(114, "Release channel");
                 text(
                     185,
@@ -2831,11 +2830,12 @@ impl App {
             Drawer::Transcript => self.paint_cue_tool(p, x, a),
             Drawer::Crop => self.paint_crop_tool(p, x, a),
             Drawer::Advanced => {
+                let (row, second) = advanced_geometry(h);
                 for (head, label) in [
                     (ADVANCED_TOP, "Playback"),
-                    (ADVANCED_SECOND, "Languages, sound and updates"),
+                    (second, "Languages, sound and updates"),
                 ] {
-                    group(head, head + CARD_HEAD, label, 4, ADVANCED_ROW);
+                    group(head, head + CARD_HEAD, label, 4, row);
                 }
             }
             Drawer::Scenes => {
@@ -2851,15 +2851,18 @@ impl App {
                 );
                 p.fill(x, 117, a, scene_list_height(h) + 2, LINE);
                 p.fill(x + 1, 118, a - 2, scene_list_height(h), ROW_BASE);
+                let short = scene_list_height(h) < 74;
                 if count == 0 {
                     p.label(
-                        [x + 12, 130, a - 24, 26],
+                        [x + 12, if short { 124 } else { 130 }, a - 24, 26],
                         "No scene markers yet",
                         15,
                         620,
                         TEXT,
                         LEFT,
                     );
+                }
+                if count == 0 && !short {
                     p.label(
                         [x + 12, 158, a - 24, 24],
                         "Name a scene and mark where it starts and ends.",
@@ -3566,8 +3569,12 @@ mod tests {
             let most = hits_shown(&p, 99) as i32;
             assert!(p.cards[0] + most * p.row + 2 * CARD_PAD < p.footer);
         }
-        let end = ADVANCED_SECOND + CARD_HEAD + ADVANCED_CARD;
-        assert!(end < Drawer::Advanced.min_size().1 - 23);
+        for h in 464..=720 {
+            let (row, second) = advanced_geometry(h);
+            let end = second + CARD_HEAD + 4 * row + 2 * CARD_PAD;
+            assert!(end <= h - 2, "Advanced ends at {end} of {h}");
+        }
+        assert_eq!(advanced_geometry(Drawer::Advanced.min_size().1).0, 44);
         // At the usual size every row has room for its explanation.
         assert!(prefs_geometry(660).row > 36);
     }
@@ -3584,6 +3591,10 @@ mod tests {
     fn scene_editor_shrinks_marker_list_before_overlapping_footer() {
         assert_eq!(scene_list_height(583), 112);
         assert_eq!(scene_list_height(552), 86);
+        // Short screens: the buttons stay on the panel.
+        for height in [464, 492] {
+            assert!(SCENE_SAVE_Y + scene_shift(height) + 35 <= height);
+        }
         for height in [548, 552, 583, 720] {
             let shift = scene_shift(height);
             assert!(118 + scene_list_height(height) < 235 + shift);

@@ -31,6 +31,11 @@ const ROWS: &[(&str, &str, &str)] = &[
         "Plays tagged music at an even level",
     ),
     (
+        "stereo",
+        glyphs::AUDIO,
+        "Mixes surround sound for two speakers",
+    ),
+    (
         "compare",
         glyphs::LAB,
         "Compares this video with another  ·  L",
@@ -54,6 +59,11 @@ const ROWS: &[(&str, &str, &str)] = &[
         "copy_frame",
         glyphs::COPY,
         "Puts the picture on the clipboard  ·  Ctrl+C",
+    ),
+    (
+        "copy_time",
+        glyphs::CLOCK,
+        "Puts the playing time on the clipboard",
     ),
     (
         "reveal",
@@ -403,7 +413,7 @@ pub unsafe fn queue(
             gtk_box_pack_start(face, name, 1, 1, 0);
             let cross = gtk_button_new();
             let image = gtk_image_new();
-            glyph(image, glyphs::CROSS, 12, RESTING);
+            glyph(image, glyphs::CROSS, 14, RESTING);
             gtk_container_add(cross, image);
             let tip = "Remove from the queue. The file itself is not deleted.";
             gtk_widget_set_tooltip_text(cross, c(tip).as_ptr());
@@ -424,6 +434,10 @@ pub unsafe fn queue(
             gtk_list_box_insert(list, face, -1);
             if here {
                 let row = gtk_widget_get_parent(face);
+                atk_object_set_name(
+                    gtk_widget_get_accessible(row),
+                    c(&format!("Now playing: {title}")).as_ptr(),
+                );
                 gtk_style_context_add_class(gtk_widget_get_style_context(row), c"here".as_ptr());
             }
         }

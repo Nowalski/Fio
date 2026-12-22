@@ -109,8 +109,8 @@ versions or CPUs is implied.
   adds files to the queue and **Ctrl+S** saves the current frame (**Ctrl+C** copies it).
   **F1** or **/** shows shortcut help; **Alt+M** or **Shift+F10** opens the menu and **Ctrl+,** its **Settings** tab; **I** shows the live decode readout; **Ctrl+Q** closes Fio.
 - **Ctrl+F** (or **Search lines…** under **S**) searches the lines of a
-  local SRT or WebVTT file, ignoring case and accents. Choose a line to play
-  from it. Embedded, ASS/SSA and picture subtitles are named as unsupported.
+  local SRT, WebVTT or ASS/SSA file, ignoring case and accents. Choose a line to play
+  from it. Embedded and picture subtitles are named as unsupported.
   Nothing is uploaded or stored.
 - **Z** opens the menu at the **Sleep timer**: pause after 15 minutes
   to 2 hours, or when this file ends instead of moving to the next one. A
@@ -126,6 +126,10 @@ versions or CPUs is implied.
 - **Stills**: JPEG, PNG, WebP, AVIF, TIFF, GIF and **JPEG XL** open like
   video when the system FFmpeg can decode them. Debian 13's FFmpeg includes
   JPEG XL (libjxl).
+- **Ctrl+V** opens a copied file, path or web address. **Tools → Copy current
+  time** puts the exact position on the clipboard, and **Save** in the queue
+  writes an M3U8 playlist when the name ends in `.m3u8`.
+- **Sound → Stereo mix** mixes surround sound down for two speakers.
 - **Compact audio window**: while music or another audio-only file plays,
   the window shrinks to a small now-playing player with the same controls,
   then returns to its earlier size when video plays. It leaves maximized and
@@ -148,7 +152,9 @@ versions or CPUs is implied.
   **Audio offset** moves audio by 50 ms, and **Keep on top** floats the window (on X11;
   Wayland leaves that to the window's own menu).
   Under **S**, **Previous line now** and **Next line now** shift the timing so
-  that line shows at this moment, and **Copy subtitle line** copies its text.
+  that line shows at this moment, and **Copy line** copies its text.
+  The list beside it sets the subtitle speed, for subtitles made for another
+  frame rate.
   Offsets you set are remembered for that file only. **Add file…** beside the audio list loads a
   separate audio track.
 - Rest the pointer on the seek bar to see a small preview frame of that

@@ -42,9 +42,10 @@ ticked. The workflow:
 3. verifies the signature, attaches it as `Fio-<v>-Setup-x64.msi.sigstore.json`,
    refreshes the checksums and publishes the draft as the latest release.
 
-Before publishing, rename the changelog's `## Unreleased` heading to
-`## <version> - <title>` so the notes read well; until then the draft uses
-the Unreleased section. Filling in the digest, size and commit by hand still
+To give the release notes a title, rename the changelog's `## Unreleased`
+heading to `## <version> - <title>` before **Build release**. Any change to
+main after it makes Approve stop. Without a title the draft uses the
+Unreleased section. Filling in the digest, size and commit by hand still
 works for an MSI built elsewhere; then nothing is uploaded.
 
 ## 4. After publishing

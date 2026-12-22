@@ -120,7 +120,7 @@ impl Desktop {
                 p.history = !p.history;
                 if !p.history {
                     // As on Windows: turning history off forgets it.
-                    let cleared = self.recent_edit(Vec::clear).is_ok();
+                    let cleared = self.history_clear();
                     self.recent_ui();
                     self.toast(if cleared {
                         "Recent files cleared. Fio won't keep new ones."

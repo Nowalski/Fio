@@ -25,12 +25,12 @@ button.ic { border-radius: 20px; min-width: 24px; min-height: 24px; padding: 6px
 button:hover, combobox button:hover { background: #344859; color: #fff; }
 button:active { background: #1c6b62; color: #edfffc; }
 button:focus, entry:focus, combobox button:focus { border-color: #68daca; outline-width: 0; }
-button:disabled, entry:disabled, combobox button:disabled { color: #657380; background: transparent; }
+button:disabled, entry:disabled, combobox button:disabled { color: #687884; background: transparent; }
 button.primary, button.play { padding: 7px 19px; background: #87efcf; color: #092328; font-weight: 700; }
 button.play { padding: 8px; min-width: 26px; min-height: 26px; border-radius: 24px; margin: 0 4px; }
 button.primary:hover, button.play:hover { background: #b6ffec; }
 button.primary:focus, button.play:focus { border-color: white; }
-button.primary:disabled, button.play:disabled { background: #293942; color: #74818a; }
+button.primary:disabled, button.play:disabled { background: #293942; color: #a3b1bb; }
 button#repeat-on { background: #234c4b; color: #8dfcdd; }
 .time, .vol { font-size: 9.5pt; font-weight: 600; color: #c8d2dc; font-feature-settings: "tnum"; }
 .vol { margin-right: 10px; }
@@ -60,11 +60,11 @@ popover undershoot.bottom { background-image: linear-gradient(to top, #131b24 4p
 popover undershoot.top { background-image: linear-gradient(to bottom, #131b24 4px, rgba(19, 27, 36, 0) 34px); }
 .group combobox button, .group button.soft, .group entry { background: #243140; }
 .group combobox button:hover, .group button.soft:hover { background: #344859; }
-.group button.soft:disabled, .group combobox button:disabled { background: transparent; }
+.group button.soft:disabled, .group combobox button:disabled { color: #8796a4; background: transparent; border-color: #2f3d4c; }
 .rowtitle { font-weight: 600; }
 .rowdetail { font-size: 8.5pt; font-weight: 400; color: #9fb0bf; }
 button:disabled image { opacity: 0.35; }
-.group button.row:disabled { opacity: 0.45; color: #e4eef5; }
+.group button.row:disabled { opacity: 0.6; color: #e4eef5; }
 .group button.row:disabled image { opacity: 1; }
 /* The queue: number, name and a quiet cross that shows on the row. */
 list { background: transparent; }
@@ -72,9 +72,9 @@ list row { padding: 1px 4px; border-radius: 7px; color: #dbe6ee; background: tra
 list row:hover { background: #2b3d4c; }
 list row:focus { background: #2b3d4c; box-shadow: inset 0 0 0 1px #68daca; outline-width: 0; }
 list row.here { background: #1b3a3a; color: #8dfcdd; font-weight: 600; }
-list row .rank { color: #8396a6; font-size: 9pt; }
+list row .rank { color: #9aadbf; font-size: 9pt; }
 list row .none { padding: 14px; }
-button.cross { padding: 4px; min-width: 16px; min-height: 16px; background: transparent; opacity: 0.45; }
+button.cross { padding: 4px; min-width: 16px; min-height: 16px; background: transparent; opacity: 0.8; }
 list row:hover button.cross, button.cross:focus { opacity: 1; }
 button.cross:hover { background: #4a3037; }
 .group button.row { padding: 5px 10px; border-radius: 7px; background-color: transparent; }
@@ -100,3 +100,8 @@ button.labclose { padding: 5px 12px; }
 .mini .headline { font-size: 17pt; letter-spacing: 0; }
 .mini .kicker { font-size: 8.5pt; }
 .helpkey { color: #82f4d9; font-weight: 700; }
+/* Pressed: last, so no hover rule above wins. */
+button:active, .group button.soft:active, .group combobox button:active,
+.labgroup button:active, .tabs button:active { background: #1c6b62; color: #edfffc; }
+button.primary:active, button.play:active { background: #5fd3b5; color: #092328; }
+button.cross:active { background: #6a3a44; }

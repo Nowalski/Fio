@@ -97,6 +97,7 @@ fn is_branch(id: usize) -> bool {
             | ALANG_MENU
             | DEVICE_MENU
             | SLANG_MENU
+            | SUB_SPEED_MENU
     )
 }
 fn menu_label(text: &str, branch: bool) -> (&str, &str) {
@@ -138,7 +139,10 @@ fn icon(id: usize, label: &str) -> Option<&'static str> {
         SCENE_IMPORT | CHECK_UPDATES | SAVE_QUEUE => art::DOWNLOAD,
         SCENE_EXPORT_BUTTON | EXPORT_REVIEW => art::UPLOAD,
         INTRO_FIND => art::SEARCH,
-        REPLAY_GAIN => art::SLIDERS,
+        REPLAY_GAIN | STEREO_MIX => art::SLIDERS,
+        COPY_TIME => art::CLOCK,
+        SAVE_PLAYLIST => art::DOWNLOAD,
+        SUB_SPEED_MENU => art::SPEED,
         COPY_SUB_LINE | COPY_FRAME_SUBS => art::COPY,
         SCREENSHOT_SUBS => art::CAMERA,
         PICTURE_WINDOW | PREVIEW_TOGGLE => art::PICTURE,
@@ -496,6 +500,7 @@ fn media_action(id: usize) -> bool {
         || (CAP..CAP + 128).contains(&id)
         || (CHAP..CHAP + 512).contains(&id)
         || (DUAL_TRACK..DUAL_TRACK + 128).contains(&id)
+        || (SUB_SPEED..SUB_SPEED + crate::media::SUBTITLE_SPEEDS.len()).contains(&id)
         || (ASPECT_ORIGINAL..=ASPECT_SQUARE).contains(&id)
         || (SCENE_IMPORT..=SCENE_KIND_ACTION).contains(&id)
         || matches!(
@@ -512,6 +517,7 @@ fn media_action(id: usize) -> bool {
             PLAY | GO_START
                 | SCREENSHOT
                 | COPY_FRAME
+                | COPY_TIME
                 | COMPARE
                 | STOP_COMPARE
                 | ADD_AUDIO

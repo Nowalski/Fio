@@ -191,6 +191,16 @@ impl App {
             self.notify(crate::dialogue::replay_gain_label(on));
         }
     }
+    pub(super) fn toggle_stereo(&mut self) {
+        let on = !self.settings.stereo_mix;
+        self.settings.stereo_mix = on;
+        self.set("audio-channels", crate::dialogue::stereo(on));
+        if !self.private && self.settings.write().is_err() {
+            self.notify("Changed for this session. Couldn't save preferences.");
+        } else {
+            self.notify(crate::dialogue::stereo_label(on));
+        }
+    }
     pub(super) fn pref_value(&self, id: usize) -> bool {
         match id {
             SCOPE_QUAD..=SCOPE_HIST => self.scopes.mode == id,
@@ -200,6 +210,8 @@ impl App {
             PREF_PREVIEWS => self.settings.timeline_previews,
             PREF_PAUSE_MIN => self.settings.pause_minimized,
             PREF_SEEK_STEP => self.settings.long_seek,
+            DECODE_GPU => self.effective_hwdec(),
+            DECODE_CPU => !self.effective_hwdec(),
             TAB_SOUND => self.drawer == Drawer::Sound,
             TAB_CAPTIONS => self.drawer == Drawer::Captions,
             PREF_DARK => self.settings.dark_menus,

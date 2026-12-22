@@ -122,8 +122,8 @@ jobs:
              Open Anyway next to Fio, then confirm with your password.
           After that it opens normally.
 
-          To open a file, drag it onto Fio's window. Double-clicking a file in
-          Finder doesn't open it in Fio yet.
+          To open a file, drag it onto Fio's window, or right-click it in
+          Finder and choose Open With > Fio.
 
           Please report problems at https://github.com/Nowalski/Fio/issues
           and say which Mac and macOS version you used.

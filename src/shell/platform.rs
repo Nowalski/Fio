@@ -193,6 +193,16 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
     if settings.replay_gain {
         engine.run(&["set", "replaygain", crate::dialogue::replay_gain(true)]);
     }
+    if settings.stereo_mix {
+        engine.run(&["set", "audio-channels", crate::dialogue::stereo(true)]);
+    }
+    // Before the first file, which would otherwise pick its tracks and
+    // output without them.
+    engine.run(&["set", "alang", settings.audio_lang.mpv()]);
+    engine.run(&["set", "slang", settings.sub_lang.mpv()]);
+    if !settings.audio_device.is_empty() {
+        engine.send(Command::AudioDevice(Some(settings.audio_device.clone())));
+    }
     if let Some(path) = first.as_ref() {
         engine.send(Command::Open(
             1,
@@ -253,6 +263,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         expand_on_restore: false,
         moving: false,
         paused_for_minimize: false,
+        minimize_check: false,
         engine,
         state,
         a_seen: Instant::now(),
@@ -990,7 +1001,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
         windows_transport::MEDIA_COMMAND => {
             if let Some(action) = windows_transport::Action::from_message(w) {
                 mutate(|a| {
-                    if a.source_generation == l as u64 && a.native_transport.active() {
+                    use windows_transport::Action::{Next, Previous};
+                    // While the next file opens, the media session still
+                    // sends the last one's number; skipping on is meant
+                    // whatever is playing.
+                    let skip = matches!(action, Next | Previous);
+                    if (skip || a.source_generation == l as u64) && a.native_transport.active() {
                         a.windows_transport_action(action);
                     }
                 });
@@ -1495,12 +1511,15 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             } else if w == TIMER_CLOSE {
                 PostQuitMessage(2);
             } else if w == TIMER_NATIVE_TRANSPORT {
-                mutate(|a| {
+                let ran = mutate(|a| {
                     a.native_transport.ready = true;
                     a.sync_windows_transport();
                 });
+                if ran.is_none() {
+                    SetTimer(hwnd, w, 50, None);
+                }
             } else if w == ETIP {
-                mutate(|a| {
+                let ran = mutate(|a| {
                     a.toast = None;
                     a.partial(0, 0, a.w, 56);
                     if a.hud_open() {
@@ -1508,6 +1527,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                     }
                     a.repaint_tool();
                 });
+                if ran.is_none() {
+                    SetTimer(hwnd, ETIP, 50, None);
+                }
             }
             return 0;
         }

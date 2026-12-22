@@ -1,6 +1,8 @@
 //! A GTK-owned video surface. libmpv never receives a window ID: the
-//! same GtkGLArea works under native Wayland and X11. The Cairo fallback
-//! is also the exact software render path used by the optical probe.
+//! same GtkGLArea works under native Wayland and X11. In software, mpv draws
+//! on a thread of its own and GTK only copies the finished picture: mpv's
+//! core waits up to 200 ms for its picture to be taken, so taking it on the
+//! GTK thread froze the window whenever that thread was asking mpv something.
 use super::ffi::*;
 #[cfg(target_os = "macos")]
 use crate::macos::{get_proc, glBindFramebuffer, glGetIntegerv, glReadPixels};
@@ -8,19 +10,14 @@ use crate::mpv::{Api, Param, Player};
 use std::{
     ptr::{self, null_mut},
     sync::{
-        Arc,
+        Arc, Condvar, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
+    thread::JoinHandle,
     time::{Duration, Instant},
 };
 
 pub static REDRAW: AtomicBool = AtomicBool::new(true);
-/// A software frame scheduled with [`Surface::frame_due`] has reached its time.
-pub static DUE: AtomicBool = AtomicBool::new(false);
-unsafe extern "C" fn due(_: Ptr) -> i32 {
-    DUE.store(true, Ordering::Release);
-    0 // G_SOURCE_REMOVE
-}
 /// `mpv_render_frame_info`.
 #[repr(C)]
 #[derive(Default)]
@@ -46,6 +43,203 @@ unsafe extern "C" fn wake(_: Ptr) {
     REDRAW.store(true, Ordering::Release);
     // Only GLib's documented thread-safe wakeup, never GTK or mpv here.
     unsafe { g_main_context_wakeup(null_mut()) };
+}
+/// A finished picture, in rows that start on 64-byte boundaries as mpv's
+/// scaler prefers.
+#[derive(Default)]
+struct Picture {
+    rows: Vec<Line>,
+    w: i32,
+    h: i32,
+    stride: usize,
+    /// Counts finished pictures; 0 means none yet.
+    number: u64,
+    /// The number GTK last showed.
+    shown: u64,
+}
+#[repr(C, align(64))]
+#[derive(Clone, Copy)]
+struct Line([u8; 64]);
+impl Picture {
+    fn fit(&mut self, w: i32, h: i32) {
+        let lines = (w as usize * 4).div_ceil(64);
+        self.stride = lines * 64;
+        self.rows.resize(lines * h as usize, Line([0; 64]));
+        (self.w, self.h) = (w, h);
+    }
+}
+#[derive(Default)]
+struct Asks {
+    /// mpv has a new picture, or wants the current one drawn again.
+    update: bool,
+    /// Physical pixels of the area; zero until GTK first draws it.
+    size: (i32, i32),
+    stop: bool,
+}
+/// Shared by mpv's callback, the drawing thread and GTK. mpv is never called
+/// with either lock held.
+#[derive(Default)]
+struct Shared {
+    asks: Mutex<Asks>,
+    asked: Condvar,
+    front: Mutex<Picture>,
+    failed: AtomicBool,
+}
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+unsafe extern "C" fn ask(shared: Ptr) {
+    let shared = unsafe { &*shared.cast::<Shared>() };
+    lock(&shared.asks).update = true;
+    shared.asked.notify_one();
+}
+/// GTK hasn't shown the last few pictures: the window is minimized or the
+/// area is hidden, so scaling more of them would be wasted.
+fn unseen(front: &Picture) -> bool {
+    front.number.saturating_sub(front.shown) >= 3
+}
+fn size_ok(w: i32, h: i32) -> bool {
+    (1..=16384).contains(&w)
+        && (1..=16384).contains(&h)
+        && i64::from(w) * i64::from(h) <= 40_000_000
+}
+/// The drawing thread: the only one that takes pictures from this context.
+struct Painter {
+    api: Arc<Api>,
+    handle: Ptr,
+    shared: Arc<Shared>,
+}
+// The render context is used by this thread alone until it is joined.
+unsafe impl Send for Painter {}
+impl Painter {
+    fn run(self) {
+        let mut back = Picture::default();
+        loop {
+            let size = {
+                let mut asks = self
+                    .shared
+                    .asked
+                    .wait_while(lock(&self.shared.asks), |a| !a.update && !a.stop)
+                    .unwrap_or_else(PoisonError::into_inner);
+                if asks.stop {
+                    return;
+                }
+                asks.update = false;
+                asks.size
+            };
+            let due = self.due();
+            if !size_ok(size.0, size.1) || unseen(&lock(&self.shared.front)) {
+                // Take the picture without drawing it, so mpv doesn't wait.
+                // GTK asks again when it shows the area.
+                let mut skip = 1i32;
+                let mut block = 0i32;
+                let _ = self.render(&mut [param(13, &mut skip), param(12, &mut block), stop()]);
+                continue;
+            }
+            back.fit(size.0, size.1);
+            if self.draw(&mut back).is_err() {
+                self.shared.failed.store(true, Ordering::Release);
+                unsafe { wake(null_mut()) };
+                return;
+            }
+            if let Some(due) = due
+                && !self.wait(due)
+            {
+                return;
+            }
+            {
+                let mut front = lock(&self.shared.front);
+                (back.number, back.shown) = (front.number + 1, front.shown);
+                std::mem::swap(&mut *front, &mut back);
+            }
+            unsafe { wake(null_mut()) };
+        }
+    }
+    /// When the picture mpv holds should be shown, if that is still ahead.
+    fn due(&self) -> Option<Instant> {
+        unsafe {
+            if (self.api.mpv_render_context_update)(self.handle) & 1 == 0 {
+                return None;
+            }
+            let mut info = FrameInfo::default();
+            if (self.api.mpv_render_context_get_info)(self.handle, param(11, &mut info)) < 0
+                || info.flags & 1 == 0
+            {
+                return None;
+            }
+            frame_wait(info.target_time, (self.api.mpv_get_time_us)(self.handle))
+                .map(|wait| Instant::now() + wait)
+        }
+    }
+    /// Hold a drawn picture until its time, or until mpv has a newer one
+    /// (after a seek). False when the thread should end.
+    fn wait(&self, due: Instant) -> bool {
+        let mut again = false;
+        let mut asks = lock(&self.shared.asks);
+        loop {
+            if asks.stop {
+                return false;
+            }
+            let left = due.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            if std::mem::take(&mut asks.update) {
+                again = true;
+                drop(asks);
+                let newer = unsafe { (self.api.mpv_render_context_update)(self.handle) } & 1 != 0;
+                asks = lock(&self.shared.asks);
+                if newer {
+                    break;
+                }
+                continue;
+            }
+            asks = self
+                .shared
+                .asked
+                .wait_timeout(asks, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        asks.update |= again;
+        !asks.stop
+    }
+    fn render(&self, params: &mut [Param]) -> Result<(), String> {
+        self.api.check(unsafe {
+            (self.api.mpv_render_context_render)(self.handle, params.as_mut_ptr())
+        })
+    }
+    fn draw(&self, to: &mut Picture) -> Result<(), String> {
+        let mut size = [to.w, to.h];
+        let mut stride = to.stride;
+        // The display time is kept by `wait`, which a seek can interrupt.
+        let mut block = 0i32;
+        self.render(&mut [
+            param(17, &mut size),
+            pixels(),
+            param(19, &mut stride),
+            Param {
+                kind: 20,
+                data: to.rows.as_mut_ptr().cast(),
+            },
+            param(12, &mut block),
+            stop(),
+        ])
+    }
+}
+/// Cairo's RGB24 in memory.
+fn pixels() -> Param {
+    Param {
+        kind: 18,
+        data: if cfg!(target_endian = "little") {
+            c"bgr0"
+        } else {
+            c"0rgb"
+        }
+        .as_ptr()
+        .cast_mut()
+        .cast(),
+    }
 }
 #[repr(C)]
 struct GlInit {
@@ -93,6 +287,8 @@ struct Context {
     handler: usize,
     gl: bool,
     failed: bool,
+    shared: Arc<Shared>,
+    painter: Option<JoinHandle<()>>,
     frames: u64,
     sample: bool,
     color_pixels: usize,
@@ -154,6 +350,8 @@ impl Context {
                 handler: 0,
                 gl,
                 failed: false,
+                shared: Arc::default(),
+                painter: None,
                 frames: 0,
                 sample: false,
                 color_pixels: 0,
@@ -175,7 +373,27 @@ impl Context {
                     0,
                 );
             }
-            (p.api.mpv_render_context_set_update_callback)(ctx, Some(wake), null_mut());
+            if gl || area.is_null() {
+                (p.api.mpv_render_context_set_update_callback)(ctx, Some(wake), null_mut());
+            } else {
+                let painter = Painter {
+                    api: p.api.clone(),
+                    handle: ctx,
+                    shared: this.shared.clone(),
+                };
+                this.painter = Some(
+                    std::thread::Builder::new()
+                        .name("fio-draw".into())
+                        .spawn(move || painter.run())
+                        .map_err(|e| format!("Could not start drawing: {e}"))?,
+                );
+                // Cleared in `drop`, before the shared state goes away.
+                (p.api.mpv_render_context_set_update_callback)(
+                    ctx,
+                    Some(ask),
+                    Arc::as_ptr(&this.shared).cast_mut().cast(),
+                );
+            }
             Ok(this)
         }
     }
@@ -188,11 +406,9 @@ impl Context {
             ))
         }
     }
+    /// The frame check's own synchronous draw, without a window.
     fn software(&mut self, w: i32, h: i32, scale: i32) -> Result<Ptr, String> {
-        if !(1..=16384).contains(&w)
-            || !(1..=16384).contains(&h)
-            || i64::from(w) * i64::from(h) > 40_000_000
-        {
+        if !size_ok(w, h) {
             return Err("Unsupported frame size.".into());
         }
         unsafe {
@@ -214,20 +430,10 @@ impl Context {
                 return Err("Invalid video surface.".into());
             }
             let mut size = [w, h];
-            // Never wait for the frame's display time on the GTK thread: the
-            // main loop already scheduled this paint for that time.
             let mut block = 0i32;
-            let fmt = if cfg!(target_endian = "little") {
-                c"bgr0"
-            } else {
-                c"0rgb"
-            };
             self.render(&mut [
                 param(17, &mut size),
-                Param {
-                    kind: 18,
-                    data: fmt.as_ptr().cast_mut().cast(),
-                },
+                pixels(),
                 param(19, &mut stride),
                 Param { kind: 20, data },
                 param(12, &mut block),
@@ -286,13 +492,92 @@ impl Context {
         self.sample_strip(&row);
         Ok(())
     }
-    fn paint(&mut self, cr: Ptr) -> Result<(), String> {
+    /// Copy the finished picture to the window. Returns false when it was
+    /// already shown (a menu or message above it changed).
+    fn copy(&mut self, cr: Ptr, w: i32, h: i32, scale: i32) -> Result<bool, String> {
+        if self.shared.failed.load(Ordering::Acquire) {
+            return Err("The picture could not be drawn.".into());
+        }
+        let (lw, lh) = (
+            f64::from(w) / f64::from(scale),
+            f64::from(h) / f64::from(scale),
+        );
+        let shared = self.shared.clone();
+        let mut front = lock(&shared.front);
+        let new = front.number != front.shown;
+        let slept = unseen(&front);
+        front.shown = front.number;
+        if new && self.sample {
+            let row = front.h as usize / 2 * front.stride;
+            // Whole rows of plain bytes, inside `rows`.
+            let strip = unsafe {
+                std::slice::from_raw_parts(
+                    front.rows.as_ptr().cast::<u8>().add(row),
+                    front.w as usize * 4,
+                )
+            };
+            self.sample_strip(strip);
+        }
+        unsafe {
+            let seam = self.clip_from.map(|from| {
+                let x = (lw * from.clamp(0., 1.)).round();
+                cairo_rectangle(cr, x, 0., lw - x, lh);
+                cairo_clip(cr);
+                x
+            });
+            cairo_set_source_rgba(cr, 0., 0., 0., 1.);
+            cairo_paint(cr);
+            if !self.dark && front.number != 0 {
+                let image = cairo_image_surface_create_for_data(
+                    front.rows.as_mut_ptr().cast(),
+                    1,
+                    front.w,
+                    front.h,
+                    front.stride as i32,
+                );
+                if cairo_surface_status(image) != 0 {
+                    cairo_surface_destroy(image);
+                    return Err("Could not show the picture.".into());
+                }
+                // While the window is being resized the last picture is
+                // stretched until one of the new size is ready.
+                cairo_surface_set_device_scale(
+                    image,
+                    f64::from(front.w) / lw,
+                    f64::from(front.h) / lh,
+                );
+                cairo_set_source_surface(cr, image, 0., 0.);
+                cairo_paint(cr);
+                // Cairo must not look at the pixels after the lock is gone.
+                cairo_set_source_rgba(cr, 0., 0., 0., 1.);
+                cairo_surface_finish(image);
+                cairo_surface_destroy(image);
+            }
+            // A thin seam so the wipe position is visible on flat pictures.
+            if let Some(x) = seam {
+                cairo_reset_clip(cr);
+                cairo_set_source_rgba(cr, 0.51, 0.96, 0.85, 0.9);
+                cairo_rectangle(cr, x - 1., 0., 2., lh);
+                cairo_fill(cr);
+            }
+        }
+        drop(front);
+        let mut asks = lock(&shared.asks);
+        if asks.size != (w, h) || slept {
+            asks.size = (w, h);
+            asks.update = true;
+            shared.asked.notify_one();
+        }
+        Ok(new)
+    }
+    /// Returns true when a new picture was shown.
+    fn paint(&mut self, cr: Ptr) -> Result<bool, String> {
         unsafe {
             let scale = gtk_widget_get_scale_factor(self.area).max(1);
             let w = gtk_widget_get_allocated_width(self.area).saturating_mul(scale);
             let h = gtk_widget_get_allocated_height(self.area).saturating_mul(scale);
             if w < 1 || h < 1 {
-                return Ok(());
+                return Ok(false);
             }
             if self.gl {
                 let mut fbo = 0i32;
@@ -312,38 +597,9 @@ impl Context {
                     self.read_gl_strip(w, h)?;
                 }
             } else {
-                let data = self.software(w, h, scale)?;
-                if self.sample {
-                    let stride = cairo_image_surface_get_stride(self.surface) as usize;
-                    let pixels = std::slice::from_raw_parts(
-                        data.cast::<u8>().add((h as usize / 2) * stride),
-                        w as usize * 4,
-                    );
-                    self.sample_strip(pixels);
-                }
-                let seam = self.clip_from.map(|from| {
-                    let lw = f64::from(w) / f64::from(scale);
-                    let lh = f64::from(h) / f64::from(scale);
-                    let x = (lw * from.clamp(0., 1.)).round();
-                    cairo_rectangle(cr, x, 0., lw - x, lh);
-                    cairo_clip(cr);
-                    (x, lh)
-                });
-                if self.dark {
-                    cairo_set_source_rgba(cr, 0., 0., 0., 1.);
-                } else {
-                    cairo_set_source_surface(cr, self.surface, 0., 0.);
-                }
-                cairo_paint(cr);
-                // A thin seam so the wipe position is visible on flat pictures.
-                if let Some((x, lh)) = seam {
-                    cairo_reset_clip(cr);
-                    cairo_set_source_rgba(cr, 0.51, 0.96, 0.85, 0.9);
-                    cairo_rectangle(cr, x - 1., 0., 2., lh);
-                    cairo_fill(cr);
-                }
+                return self.copy(cr, w, h, scale);
             }
-            Ok(())
+            Ok(true)
         }
     }
 }
@@ -354,7 +610,8 @@ unsafe extern "C" fn draw(_area: Ptr, context: Ptr, data: Ptr) -> i32 {
     if !ctx.failed {
         let began = std::time::Instant::now();
         let painted = ctx.paint(context);
-        if let Some(times) = &mut ctx.paint_ms
+        if painted != Ok(false)
+            && let Some(times) = &mut ctx.paint_ms
             && times.len() < 1_000_000
         {
             times.push((
@@ -362,10 +619,9 @@ unsafe extern "C" fn draw(_area: Ptr, context: Ptr, data: Ptr) -> i32 {
                 began.elapsed().as_secs_f32() * 1000.,
             ));
         }
-        if painted.is_err() {
-            ctx.failed = true;
-        } else {
-            ctx.frames = ctx.frames.saturating_add(1);
+        match painted {
+            Err(_) => ctx.failed = true,
+            Ok(new) => ctx.frames = ctx.frames.saturating_add(u64::from(new)),
         }
     }
     1
@@ -380,6 +636,11 @@ impl Drop for Context {
                 gtk_gl_area_make_current(self.area);
             }
             (self.api.mpv_render_context_set_update_callback)(self.handle, None, null_mut());
+            if let Some(painter) = self.painter.take() {
+                lock(&self.shared.asks).stop = true;
+                self.shared.asked.notify_one();
+                let _ = painter.join();
+            }
             (self.api.mpv_render_context_free)(self.handle);
             if !self.surface.is_null() {
                 cairo_surface_destroy(self.surface);
@@ -446,35 +707,6 @@ impl Surface {
             );
         }
     }
-    /// After an update callback: how long until the next software frame
-    /// should be shown. A timer then sets [`DUE`]. OpenGL keeps mpv's own
-    /// blocking timing, so it always paints now.
-    pub fn frame_due(&self) -> Option<Duration> {
-        let ctx = &self.0;
-        if ctx.gl || ctx.failed {
-            return None;
-        }
-        unsafe {
-            let flags = (ctx.api.mpv_render_context_update)(ctx.handle);
-            if flags & 1 == 0 {
-                return None;
-            }
-            let mut info = FrameInfo::default();
-            if (ctx.api.mpv_render_context_get_info)(ctx.handle, param(11, &mut info)) < 0
-                || info.flags & 1 == 0
-            {
-                return None;
-            }
-            frame_wait(info.target_time, (ctx.api.mpv_get_time_us)(ctx.handle))
-        }
-    }
-    /// Paint the scheduled frame when `wait` has passed.
-    pub fn schedule(wait: Duration) {
-        let ms = u32::try_from(wait.as_millis()).unwrap_or(250).max(1);
-        unsafe {
-            g_timeout_add(ms, due, null_mut());
-        }
-    }
     pub fn set_clip(&mut self, from: Option<f64>) {
         self.0.clip_from = from;
     }
@@ -504,7 +736,7 @@ impl Surface {
         self.0.frames
     }
     pub fn failed(&self) -> bool {
-        self.0.failed
+        self.0.failed || self.0.shared.failed.load(Ordering::Acquire)
     }
     pub fn gl(&self) -> bool {
         self.0.gl

@@ -198,6 +198,8 @@ pub struct State {
     pub audio_delay: f64,
     pub rotation: i64,
     pub deinterlace: bool,
+    /// mpv's `sub-speed`; 0 until first read.
+    pub sub_speed: f64,
     pub indexed_seeks: u64,
     pub index_fallbacks: u64,
 }
@@ -215,6 +217,7 @@ impl State {
             audio_delay: p.number("audio-delay").unwrap_or_default(),
             rotation: p.number("video-rotate").unwrap_or_default() as i64,
             deinterlace: p.flag("deinterlace"),
+            sub_speed: p.number("sub-speed").unwrap_or(1.),
             ..Self::default()
         };
         state.refresh_dynamic(p);
@@ -564,6 +567,7 @@ const OBSERVERS: &[(&str, bool)] = &[
     ("audio-delay", false),
     ("video-rotate", false),
     ("deinterlace", false),
+    ("sub-speed", false),
     ("track-list", true),
     // Sound outputs: sent on their own, without a full inspect().
     ("audio-device-list", false),
@@ -738,6 +742,7 @@ fn drive(
                             ("video-pan-x", "0"),
                             ("video-pan-y", "0"),
                             ("sub-delay", "0"),
+                            ("sub-speed", "1"),
                             ("audio-delay", "0"),
                             ("video-rotate", "0"),
                             ("video-crop", ""),

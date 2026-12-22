@@ -1,4 +1,4 @@
-//! Searchable text from local SRT and WebVTT files. Data only: cue text is
+//! Searchable text from local SRT, WebVTT and ASS/SSA files. Data only: cue text is
 //! never interpreted as markup, a command or a link, and nothing is uploaded.
 use crate::languages::Lang;
 use std::{
@@ -15,6 +15,8 @@ const MAX_TEXT: usize = 320;
 pub enum Format {
     Srt,
     WebVtt,
+    /// ASS and the older SSA: styled lines, of which only the text is read.
+    Ass,
 }
 
 impl Format {
@@ -23,6 +25,8 @@ impl Format {
             Some(Self::Srt)
         } else if crate::media::extension(path, &["vtt", "webvtt"]) {
             Some(Self::WebVtt)
+        } else if crate::media::extension(path, &["ass", "ssa"]) {
+            Some(Self::Ass)
         } else {
             None
         }
@@ -51,7 +55,7 @@ impl Cue {
 
 /// `lang` is the preferred subtitle language, for files in an old encoding.
 pub fn read(path: &Path, lang: Lang, cancel: &AtomicBool) -> Result<Vec<Cue>, &'static str> {
-    let format = Format::of(path).ok_or("Only SRT and WebVTT files can be searched.")?;
+    let format = Format::of(path).ok_or("Only SRT, WebVTT and ASS files can be searched.")?;
     let file = std::fs::File::open(path).map_err(|_| "Couldn't read this subtitle file.")?;
     let mut raw = Vec::new();
     file.take(MAX_BYTES + 1)
@@ -327,6 +331,71 @@ fn srt_cue_ends<'a>(lines: impl Iterator<Item = &'a str>) -> bool {
             && lines.next().is_some_and(|l| l.contains("-->"))
 }
 
+/// `Dialogue:` lines of the `[Events]` section. Its `Format:` line names the
+/// columns; the text is always last, as it may contain commas.
+fn parse_ass(text: &str, cancel: &AtomicBool) -> Vec<Cue> {
+    // ASS v4+ and SSA v4 both put start and end second and third.
+    let (mut start_at, mut end_at, mut columns) = (1, 2, 10);
+    let mut cues = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        if cues.len() >= MAX_CUES || (i % 1024 == 0 && cancel.load(Ordering::Acquire)) {
+            break;
+        }
+        let Some((kind, rest)) = line.split_once(':') else {
+            continue;
+        };
+        if kind.trim() == "Format" {
+            let names: Vec<_> = rest.split(',').map(str::trim).collect();
+            let at = |name| names.iter().position(|n| *n == name);
+            // The styles section has a Format line too, without times.
+            if let (Some(s), Some(e), Some("Text")) =
+                (at("Start"), at("End"), names.last().copied())
+            {
+                (start_at, end_at, columns) = (s, e, names.len());
+            }
+            continue;
+        }
+        if kind.trim() != "Dialogue" {
+            continue;
+        }
+        let fields: Vec<_> = rest.splitn(columns, ',').collect();
+        let time = |at: usize| fields.get(at).and_then(|t| timestamp(t));
+        let (Some(start), Some(end), true) =
+            (time(start_at), time(end_at), fields.len() == columns)
+        else {
+            continue;
+        };
+        let raw = fields[columns - 1];
+        // Vector drawings (signs, karaoke shapes) are numbers, not words.
+        if drawing(raw) {
+            continue;
+        }
+        let text = clean(raw);
+        if !text.is_empty() {
+            cues.push(Cue::new(start, end.max(start), text));
+        }
+    }
+    cues
+}
+
+/// Whether an ASS override tag turns on drawing mode (`\p1`, not `\pos`).
+fn drawing(raw: &str) -> bool {
+    raw.split('{').skip(1).any(|tag| {
+        let tag = tag.split('}').next().unwrap_or_default();
+        tag.split('\\').any(|t| {
+            t.strip_prefix('p')
+                .is_some_and(|n| n.trim().parse::<u32>().is_ok_and(|n| n > 0))
+        })
+    })
+}
+
+fn in_order(mut cues: Vec<Cue>) -> Vec<Cue> {
+    cues.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.end.total_cmp(&b.end)));
+    // Layered ASS lines repeat the same words at the same time.
+    cues.dedup_by(|b, a| a.start == b.start && a.text == b.text);
+    cues
+}
+
 pub fn parse(text: &str, format: Format, cancel: &AtomicBool) -> Vec<Cue> {
     let normalized;
     let text = if text.contains('\r') {
@@ -339,6 +408,9 @@ pub fn parse(text: &str, format: Format, cancel: &AtomicBool) -> Vec<Cue> {
     } else {
         text
     };
+    if format == Format::Ass {
+        return in_order(parse_ass(text, cancel));
+    }
     let mut cues = Vec::new();
     let mut lines = text.lines().peekable();
     let mut first = true;
@@ -410,9 +482,7 @@ pub fn parse(text: &str, format: Format, cancel: &AtomicBool) -> Vec<Cue> {
             cues.push(Cue::new(start, end, text));
         }
     }
-    cues.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.end.total_cmp(&b.end)));
-    cues.dedup_by(|b, a| a.start == b.start && a.text == b.text);
-    cues
+    in_order(cues)
 }
 
 /// What a player shell knows about one subtitle track.
@@ -452,7 +522,7 @@ pub fn pick_source(subs: &[TrackRef<'_>]) -> Result<(std::path::PathBuf, String)
             return Ok((path, format!("{label}  (not the subtitles on screen)")));
         }
         return Err(if t.external.is_some() {
-            "This subtitle file is styled (ASS/SSA) or another format. Search reads SRT and WebVTT."
+            "Search can't read this subtitle format. It reads SRT, WebVTT and ASS files."
         } else if !t.text {
             "These subtitles are images (PGS, VobSub or DVB), so they have no text. Load an SRT or WebVTT file."
         } else {
@@ -549,6 +619,26 @@ mod tests {
         assert_eq!((cues[0].start, cues[0].end), (1., 2.5));
         assert_eq!(cues[1].text, "Second line");
         assert!((cues[1].start - 3.2).abs() < 1e-9);
+    }
+
+    #[test]
+    fn reads_the_words_of_ass_and_ssa_lines() {
+        let cues = run(
+            "[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,20\n\n[Events]\n\
+             Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n\
+             Dialogue: 0,0:00:05.50,0:00:07.00,Default,,0,0,0,,{\\i1}Well, hello{\\i0}\\Nthere\n\
+             Dialogue: 1,0:00:05.50,0:00:07.00,Default,,0,0,0,,{\\blur3}Well, hello\\Nthere\n\
+             Comment: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,hidden note\n\
+             Dialogue: 0,0:00:01.00,0:00:02.00,Sign,,0,0,0,,{\\pos(5,5)\\p1}m 0 0 l 10 0\n\
+             Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,{\\pos(5,5)}First\n",
+            Format::Ass,
+        );
+        let got: Vec<_> = cues.iter().map(|c| (c.start, c.text.as_str())).collect();
+        assert_eq!(got, [(3., "First"), (5.5, "Well, hello there")]);
+        // SSA without a Format line, and a cut-off last line.
+        let ssa = "Dialogue: Marked=0,0:00:01.00,0:00:02.00,D,,0,0,0,,Hi\nDialogue: 0,0:00";
+        let cues = run(ssa, Format::Ass);
+        assert_eq!((cues.len(), cues[0].text.as_str()), (1, "Hi"));
     }
 
     #[test]
@@ -713,9 +803,9 @@ mod tests {
             "a.en.srt"
         );
         assert!(
-            pick_source(&[t(true, true, Some("/a.ass"))])
+            pick_source(&[t(true, true, Some("/a.smi"))])
                 .unwrap_err()
-                .contains("ASS")
+                .contains("can't read")
         );
         assert!(
             pick_source(&[t(true, false, None)])

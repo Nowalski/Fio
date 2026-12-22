@@ -79,12 +79,23 @@ impl std::fmt::Display for IntroPcmError {
     }
 }
 
+/// An MP3 without an ID3 tag starts with a frame header: sync, a real
+/// version, layer 3, and neither a free nor an invalid rate.
+fn mpeg_audio(header: &[u8]) -> bool {
+    matches!(header, [0xff, b, c, ..]
+        if b & 0xe0 == 0xe0
+            && b & 0x18 != 0x08
+            && b & 0x06 == 0x02
+            && !matches!(c >> 4, 0 | 15)
+            && c & 0x0c != 0x0c)
+}
+
 pub(super) fn media_format_bytes(header: &[u8]) -> Option<&'static str> {
     if header.starts_with(b"\x1a\x45\xdf\xa3") {
         Some("matroska")
     } else if header
         .get(4..8)
-        .is_some_and(|b| matches!(b, b"ftyp" | b"moov" | b"wide"))
+        .is_some_and(|b| matches!(b, b"ftyp" | b"moov" | b"wide" | b"mdat" | b"free" | b"skip"))
     {
         Some("mov")
     } else if header.starts_with(b"RIFF") && header.get(8..12) == Some(b"AVI ") {
@@ -110,6 +121,16 @@ pub(super) fn media_format_bytes(header: &[u8]) -> Option<&'static str> {
         .any(|(start, stride)| (0..3).all(|i| header.get(start + i * stride) == Some(&0x47)))
     {
         Some("mpegts")
+    } else if header.starts_with(b"FORM") && matches!(header.get(8..12), Some(b"AIFF" | b"AIFC")) {
+        Some("aiff")
+    } else if header.starts_with(b"\x0b\x77") {
+        Some("ac3")
+    } else if header.starts_with(b"wvpk") {
+        Some("wv")
+    } else if matches!(header, [0xff, 0xf0 | 0xf1 | 0xf8 | 0xf9, ..]) {
+        Some("aac")
+    } else if mpeg_audio(header) {
+        Some("mp3")
     } else {
         None
     }
@@ -472,6 +493,13 @@ mod tests {
         assert_eq!(media_format_bytes(b"\x00\x00\x01\xba\x44"), Some("mpeg"));
         assert_eq!(media_format_bytes(b"\x00\x00\x01\xb3"), None);
         assert_eq!(media_format_bytes(b"fLaC\x00"), Some("flac"));
+        assert_eq!(media_format_bytes(b"\xff\xfb\x90\x64"), Some("mp3"));
+        assert_eq!(media_format_bytes(b"\xff\xf3\x40\xc4"), Some("mp3"));
+        assert_eq!(media_format_bytes(b"\xff\xf1\x50\x80"), Some("aac"));
+        assert_eq!(media_format_bytes(b"FORM\0\0\0\0AIFF"), Some("aiff"));
+        assert_eq!(media_format_bytes(b"\0\0\0\x08free\0\0"), Some("mov"));
+        // A UTF-16 text file (a playlist) is not audio.
+        assert_eq!(media_format_bytes(b"\xff\xfe#\0E\0X\0T\0"), None);
         #[cfg(windows)]
         assert_eq!(
             local_format(Path::new(r"\\not-local\m\movie.mkv"), true),

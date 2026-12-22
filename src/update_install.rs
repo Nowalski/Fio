@@ -254,12 +254,13 @@ fn download_with(
         bytes += data.len() as u64;
         progress(bytes, inner.bytes)
     })
-    .map_err(|e| {
-        if e.kind() == io::ErrorKind::Interrupted {
-            "Download cancelled. Nothing was installed."
-        } else {
-            "Update download failed or was the wrong size. Try again."
+    .map_err(|e| match e.kind() {
+        io::ErrorKind::Interrupted => "Download cancelled. Nothing was installed.",
+        io::ErrorKind::StorageFull => {
+            "Not enough free space for the update. Nothing was installed."
         }
+        io::ErrorKind::NotFound => "That build was replaced. Check for updates again.",
+        _ => "Update download failed or was the wrong size. Try again.",
     })?;
     if !payload_matches(inner, received, &hash.finish()) {
         return Err(

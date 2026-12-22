@@ -19,7 +19,7 @@ impl Button<'_> {
     fn base(&self) -> u32 {
         match self.id {
             START | FOLDER | DEMO | CONTINUE | RECENT_HOME | SKIP_FILE | RETRY_MEDIA => BLACK,
-            CLOSE | TAB_PICTURE | TAB_SOUND | TAB_CAPTIONS => 0x181f2b,
+            CLOSE | LEGAL_BACK | TAB_PICTURE | TAB_SOUND | TAB_CAPTIONS => 0x181f2b,
             ADD..=DETAILS
             | COPY
             | PREF_COMPACT..=PREF_CLEAR
@@ -43,6 +43,11 @@ impl Button<'_> {
             | SOUND_RESET
             | SOUND_MUTE
             | FRAME_FROM_PICTURE..=LAST_BUTTON
+            | HDR_MEASURE
+            | SOUND_RECONNECT
+            | DECODE_GPU
+            | DECODE_CPU
+            | DECODE_OVERLAY
             | CUE_GO
             | CUE_LOAD
             | CROP_DETECT..=CROP_RESET => PANEL,
@@ -305,7 +310,7 @@ impl Button<'_> {
             } else if self.active {
                 0x2d776e
             } else {
-                0x506075
+                0x5d6f88
             };
             let inside = if disabled {
                 0x202936

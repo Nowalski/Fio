@@ -1,4 +1,4 @@
-//! Search the lines of a local SRT or WebVTT subtitle file and jump to one.
+//! Search the lines of a local SRT, WebVTT or ASS subtitle file and jump to one.
 //! Embedded, styled (ASS/SSA) and image subtitles are explained, not guessed.
 //! Nothing is uploaded, stored or looked up online.
 use super::*;
@@ -40,6 +40,15 @@ impl App {
             self.state.delay
         } else {
             0.
+        }
+    }
+
+    /// A line written for `t` shows at `t * speed + delay`.
+    fn cue_speed(&self) -> f64 {
+        if self.state.sub_speed > 0.1 {
+            self.state.sub_speed
+        } else {
+            1.
         }
     }
 
@@ -221,7 +230,8 @@ impl App {
         if self.cues.lines.is_empty() {
             return;
         }
-        let at = subtitle_cues::active(&self.cues.lines, self.state.position - self.cue_delay());
+        let at = (self.state.position - self.cue_delay()) / self.cue_speed();
+        let at = subtitle_cues::active(&self.cues.lines, at);
         if at == self.cues.active {
             return;
         }
@@ -267,8 +277,7 @@ impl App {
         else {
             return;
         };
-        // A subtitle delay shifts when each line appears on screen.
-        self.seek(start + self.cue_delay());
+        self.seek(start * self.cue_speed() + self.cue_delay());
     }
 
     pub(super) fn cue_query_down(&mut self) {
@@ -290,9 +299,9 @@ impl App {
         if total == 0 {
             String::new()
         } else if self.cues.query.trim().is_empty() {
-            format!("{total} LINES")
+            format!("{total} lines")
         } else {
-            format!("{} OF {total}", self.cues.matches.len())
+            format!("{} of {total}", self.cues.matches.len())
         }
     }
 
@@ -357,7 +366,7 @@ impl App {
                 ),
                 None => (
                     "Nothing to search yet".into(),
-                    "Load an SRT or WebVTT subtitle file.".into(),
+                    "Load an SRT, WebVTT or ASS subtitle file.".into(),
                     false,
                 ),
             };

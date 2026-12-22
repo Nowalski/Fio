@@ -286,17 +286,28 @@ impl App {
         };
         if let Some(Some(id)) = find(&saved.audio, &self.info.audio_tracks) {
             self.set("aid", &id.to_string());
+            for t in &mut self.info.audio_tracks {
+                t.selected = t.id == id;
+            }
         }
-        match find(&saved.subtitles, &self.info.subs) {
-            Some(Some(id)) => self.set("sid", &id.to_string()),
-            Some(None) => self.set("sid", "no"),
-            None => {}
+        // Shown at once, as the engine will confirm: moving on before it
+        // does must not save the file's defaults over these.
+        if let Some(pick) = find(&saved.subtitles, &self.info.subs) {
+            match pick {
+                Some(id) => self.set("sid", &id.to_string()),
+                None => self.set("sid", "no"),
+            }
+            for t in &mut self.info.subs {
+                t.selected = Some(t.id) == pick;
+            }
         }
         if saved.audio_delay != 0. {
             self.set("audio-delay", &saved.audio_delay.to_string());
+            self.state.audio_delay = saved.audio_delay;
         }
         if saved.sub_delay != 0. {
             self.set("sub-delay", &saved.sub_delay.to_string());
+            self.state.delay = saved.sub_delay;
         }
         self.tracks_saved = saved;
     }
@@ -775,6 +786,13 @@ impl App {
             || self.state.speed != s.speed;
         let was_live = self.live_timeline();
         self.state = s;
+        // The queue reached a video, or it opened slowly, while minimized.
+        if self.loaded
+            && std::mem::take(&mut self.minimize_check)
+            && unsafe { IsIconic(self.hwnd) } != 0
+        {
+            self.pause_for_minimize();
+        }
         let live = self.live_timeline();
         let live_tick = live
             && self.live_clock.observe(
@@ -875,6 +893,7 @@ impl App {
                     }
                     self.source_identity = identity;
                     self.tracks_pending = self.stream.is_none();
+                    self.minimize_check = true;
                     self.tracks_auto = None;
                     self.tracks_saved = Default::default();
                     // The worker skipped a saved time recorded for other bytes.
@@ -1042,7 +1061,9 @@ impl App {
                         Notice::Problem(e) | Notice::OpenFailed(_, e) => e,
                         _ => unreachable!(),
                     };
-                    if self.loading || open_failed || !self.ready {
+                    // While a file opens, a plain problem comes from an
+                    // earlier command; the open reports its own failure.
+                    if open_failed || !self.ready {
                         // Lost mid-playback (drive or output gone): keep the
                         // place for Retry, and stop B with it.
                         if self.loaded {
@@ -1205,7 +1226,7 @@ unsafe fn copy_frame(owner: HWND, w: usize, h: usize, mut px: Vec<u8>) -> Result
     Ok(())
 }
 /// Puts plain text on the clipboard, with Windows line ends.
-unsafe fn copy_text(owner: HWND, text: &str) -> Result<(), String> {
+pub(super) unsafe fn copy_text(owner: HWND, text: &str) -> Result<(), String> {
     use windows_sys::Win32::Foundation::GlobalFree;
     use windows_sys::Win32::System::DataExchange::{
         CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,

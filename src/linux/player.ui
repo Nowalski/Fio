@@ -929,6 +929,7 @@
                   <object class="GtkButton" id="save">
                     <property name="visible">True</property>
                     <property name="label">Save</property>
+                    <property name="tooltip-text">Save the queue. A name ending in .m3u8 makes a playlist for other players.</property>
                     <style>
                       <class name="soft"/>
                     </style>
@@ -949,7 +950,7 @@
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">Open a local playlist or .fioqueue with Open.</property>
+                <property name="label">To load a saved queue or playlist, use Open.</property>
                 <property name="xalign">0</property>
                 <style>
                   <class name="small"/>
@@ -1609,6 +1610,15 @@
                         </style>
                       </object>
                     </child>
+                    <child>
+                      <object class="GtkButton" id="stereo">
+                        <property name="visible">True</property>
+                        <property name="label">Stereo mix: off</property>
+                        <style>
+                          <class name="row"/>
+                        </style>
+                      </object>
+                    </child>
                   </object>
                 </child>
                 <style>
@@ -1681,6 +1691,15 @@
                         <property name="xalign">0</property>
                         <property name="label">Copy frame</property>
                         <property name="tooltip-text">Copy the picture to the clipboard (Ctrl+C)</property>
+                        <style>
+                          <class name="row"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="copy_time">
+                        <property name="visible">True</property>
+                        <property name="label">Copy current time</property>
                         <style>
                           <class name="row"/>
                         </style>
@@ -2491,7 +2510,7 @@
                           <object class="GtkButton" id="search_subs">
                             <property name="visible">True</property>
                             <property name="label">Search lines…</property>
-                            <property name="tooltip-text">Find a line in an SRT or WebVTT file and play from it</property>
+                            <property name="tooltip-text">Find a line in an SRT, WebVTT or ASS file and play from it</property>
                             <style>
                               <class name="soft"/>
                             </style>
@@ -2591,13 +2610,26 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkButton" id="copy_sub">
+                      <object class="GtkBox">
                         <property name="visible">True</property>
-                        <property name="label">Copy subtitle line</property>
-                        <property name="tooltip-text">Copy the subtitle text on screen to the clipboard</property>
-                        <style>
-                          <class name="soft"/>
-                        </style>
+                        <property name="spacing">6</property>
+                        <property name="homogeneous">True</property>
+                        <child>
+                          <object class="GtkComboBoxText" id="sub_speed">
+                            <property name="visible">True</property>
+                            <property name="tooltip-text">Subtitle speed, for subtitles made for another frame rate that drift further off as the film goes on</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="copy_sub">
+                            <property name="visible">True</property>
+                            <property name="label">Copy line</property>
+                            <property name="tooltip-text">Copy the subtitle text on screen to the clipboard</property>
+                            <style>
+                              <class name="soft"/>
+                            </style>
+                          </object>
+                        </child>
                       </object>
                     </child>
                     <style>

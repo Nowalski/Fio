@@ -183,6 +183,11 @@ impl App {
                         "Even out music volume (ReplayGain)",
                         self.settings.replay_gain,
                     ),
+                    toggle(
+                        STEREO_MIX,
+                        "Mix surround sound to stereo",
+                        self.settings.stereo_mix,
+                    ),
                     (
                         DEVICE_MENU,
                         format!("Sound output: {}", self.device_name()),
@@ -352,12 +357,26 @@ impl App {
                 ),
                 separator(),
                 (
+                    SUB_SPEED_MENU,
+                    "Speed for another frame rate  ›".into(),
+                    self.info.subs.iter().any(|t| t.selected),
+                    false,
+                ),
+                (
                     CAPTION_DELAY_RESET,
                     "Reset subtitle delay".into(),
                     self.state.delay.abs() > 0.0001,
                     false,
                 ),
             ],
+            SUB_SPEED_MENU => {
+                let now = crate::media::subtitle_speed(self.state.sub_speed);
+                crate::media::SUBTITLE_SPEEDS
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (label, _))| toggle(SUB_SPEED + i, label, i == now))
+                    .collect()
+            }
             DUAL_MENU => {
                 let mut items = vec![toggle(
                     DUAL_OFF,
@@ -629,6 +648,12 @@ impl App {
                     !self.queue.files.is_empty(),
                     false,
                 ),
+                (
+                    SAVE_PLAYLIST,
+                    "Save queue as M3U8 playlist".into(),
+                    !self.queue.files.is_empty(),
+                    false,
+                ),
                 separator(),
                 normal(EXPORT_FOLDER, "Open export folder"),
                 (
@@ -805,6 +830,12 @@ impl App {
                     COPY_FRAME_SUBS,
                     "Copy frame with subtitles".into(),
                     self.frame_has_subtitles(),
+                    false,
+                ),
+                (
+                    COPY_TIME,
+                    "Copy current time".into(),
+                    self.timeline_enabled(),
                     false,
                 ),
                 (
@@ -1163,6 +1194,8 @@ impl App {
         let result = match id {
             SAVE_QUEUE => crate::media::encode_queue(&self.queue.files)
                 .and_then(|encoded| workspace::save("Queue", "fioqueue", &encoded)),
+            SAVE_PLAYLIST => crate::media::encode_playlist(&self.queue.files)
+                .and_then(|encoded| workspace::save("Queue", "m3u8", &encoded)),
             EXPORT_REVIEW => {
                 let review = self.journal.packet();
                 if review["items"].as_array().is_none_or(Vec::is_empty) {
@@ -1656,7 +1689,7 @@ impl App {
                         }
                     }
                 }
-                EXPORT | COPY | SAVE_QUEUE | EXPORT_REVIEW => self.export(id),
+                EXPORT | COPY | SAVE_QUEUE | SAVE_PLAYLIST | EXPORT_REVIEW => self.export(id),
                 EXPORT_FOLDER => {
                     let opened = workspace::savedir().is_ok_and(|dir| {
                         ShellExecuteW(
@@ -1755,6 +1788,20 @@ impl App {
                 }
                 ADD_FOLLOWING => self.add_following(),
                 REPLAY_GAIN => self.toggle_replay_gain(),
+                STEREO_MIX => self.toggle_stereo(),
+                COPY_TIME if self.timeline_enabled() => {
+                    let at = crate::media::exact_time(self.state.position);
+                    self.notify(match session::copy_text(self.hwnd, &at) {
+                        Ok(()) => format!("Copied {at}"),
+                        Err(e) => e,
+                    });
+                }
+                _ if (SUB_SPEED..SUB_SPEED + crate::media::SUBTITLE_SPEEDS.len()).contains(&id) => {
+                    let (label, speed) = crate::media::SUBTITLE_SPEEDS[id - SUB_SPEED];
+                    self.set("sub-speed", &format!("{speed:.6}"));
+                    self.state.sub_speed = speed;
+                    self.notify(format!("Subtitles: {}", label.to_lowercase()));
+                }
                 COPY_FRAME | SCREENSHOT => self.notify("Open a video to copy or save a frame."),
                 SHOW_IN_FOLDER => {
                     if let Some(file) = self.playing_file() {

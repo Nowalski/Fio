@@ -44,7 +44,7 @@
             <RegistryValue Root="HKCU" Key="$(InstallerKey)\Capabilities" Name="ApplicationDescription" Value="Play videos, music and network streams." Type="string" />
             <RegistryValue Root="HKCU" Key="$(InstallerKey)\Capabilities" Name="ApplicationIcon" Value="&quot;[INSTALLFOLDER]FioPlayer.exe&quot;,0" Type="string" />
             <RegistryValue Root="HKCU" Key="Software\RegisteredApplications" Name="$(InstallName)" Value="$(InstallerKey)\Capabilities" Type="string" />
-            <?foreach FioExtension in .mp4;.mkv;.mov;.webm;.avi;.m4v;.ts;.m2ts;.m2t;.mts;.mpg;.mpeg;.vob;.wmv;.asf;.flv;.f4v;.ogv;.3gp;.3g2;.divx;.mxf;.rm;.rmvb;.mp3;.mp2;.flac;.wav;.m4a;.m4b;.aac;.ac3;.dts;.ogg;.oga;.opus;.wma;.mka;.aiff;.aif;.alac;.ape;.wv;.caf;.weba;.m3u;.m3u8;.pls ?>
+            <?foreach FioExtension in .mp4;.mkv;.mov;.webm;.avi;.m4v;.ts;.m2ts;.m2t;.mts;.mpg;.mpeg;.vob;.wmv;.asf;.flv;.f4v;.ogv;.3gp;.3g2;.divx;.mxf;.rm;.rmvb;.mp3;.mp2;.flac;.wav;.m4a;.m4b;.aac;.ac3;.dts;.ogg;.oga;.opus;.wma;.mka;.aiff;.aif;.alac;.ape;.wv;.caf;.weba;.qt;.m2v;.wtv;.eac3;.amr;.dsf;.dff;.m4r;.tta;.spx;.fioqueue;.m3u;.m3u8;.pls ?>
             <RegistryValue Root="HKCU" Key="Software\Classes\$(FioExtension)\OpenWithProgids"
                            Name="$(FioOpenWithId)" Value="" Type="string" />
             <RegistryValue Root="HKCU" Key="$(InstallerKey)\Capabilities\FileAssociations"

@@ -223,6 +223,8 @@ const CLICKS: &[&str] = &[
     "sub_shift_prev",
     "sub_shift_next",
     "copy_sub",
+    "copy_time",
+    "stereo",
     "replay_gain",
     "about",
     "about_license",
@@ -260,6 +262,7 @@ const COMBOS: &[&str] = &[
     "audio_device",
     "recent",
     "slang",
+    "sub_speed",
     "sleep",
     "cue_results",
     "scene_warnings",
@@ -390,12 +393,24 @@ unsafe extern "C" fn dismissed(w: Ptr, _: Ptr) {
     }
 }
 unsafe extern "C" fn mouse(_: Ptr, e: Ptr, _: Ptr) -> i32 {
+    // GTK passes a press on a menu's empty parts on to the window; it must
+    // not reach the picture below.
+    if !POP.get().is_null() {
+        return 0;
+    }
     let mut b = 0;
     unsafe {
         gdk_event_get_button(e, &mut b);
     }
     if b == 3 {
         emit(Action::Click("more"));
+        return 1;
+    }
+    // The mouse's back and forward buttons.
+    if matches!(b, 8 | 9) {
+        if unsafe { gdk_event_get_event_type(e) } == 4 {
+            emit(Action::Click(if b == 8 { "prev" } else { "next" }));
+        }
         return 1;
     }
     let kind = unsafe { gdk_event_get_event_type(e) };
@@ -512,6 +527,9 @@ fn smooth_notches(y: f64) -> i32 {
     })
 }
 unsafe extern "C" fn scroll(_: Ptr, e: Ptr, _: Ptr) -> i32 {
+    if !POP.get().is_null() {
+        return 0;
+    }
     let mut d = 0;
     let (mut x, mut y) = (0., 0.);
     let mut mods = 0;
@@ -599,6 +617,30 @@ unsafe fn button_has_ring(window: Ptr) -> bool {
             && g_type_check_instance_is_a(focus, gtk_button_get_type()) != 0
     }
 }
+/// ⌘ keys GTK doesn't handle by itself on a Mac: editing in text fields,
+/// minimizing, and closing the scopes window without quitting Fio.
+unsafe fn mac_key(window: Ptr, k: u32) -> bool {
+    unsafe {
+        let focus = gtk_window_get_focus(window);
+        if !focus.is_null() && g_type_check_instance_is_a(focus, gtk_entry_get_type()) != 0 {
+            match k | 32 {
+                118 => gtk_editable_paste_clipboard(focus),
+                99 => gtk_editable_copy_clipboard(focus),
+                120 => gtk_editable_cut_clipboard(focus),
+                97 => gtk_editable_select_region(focus, 0, -1),
+                _ => return false,
+            }
+            return true;
+        }
+        match k | 32 {
+            109 => gtk_window_iconify(window),
+            119 if gtk_widget_get_toplevel(FILMS.get()) == window => return false,
+            119 => gtk_widget_hide(window),
+            _ => return false,
+        }
+    }
+    true
+}
 unsafe extern "C" fn key(window: Ptr, e: Ptr, _: Ptr) -> i32 {
     if !NATIVE.get().is_null() {
         return 0;
@@ -608,6 +650,10 @@ unsafe extern "C" fn key(window: Ptr, e: Ptr, _: Ptr) -> i32 {
         gdk_event_get_state(e, &mut mods);
         event_key(e)
     };
+    let command = cfg!(target_os = "macos") && mods & ((1 << 4) | (1 << 26) | (1 << 28)) != 0;
+    if command && unsafe { mac_key(window, k) } {
+        return 1;
+    }
     if !POP.get().is_null() {
         return 0;
     }
@@ -637,6 +683,7 @@ unsafe extern "C" fn key(window: Ptr, e: Ptr, _: Ptr) -> i32 {
         108 if ctrl => "append",
         115 if ctrl => "screenshot",
         99 if ctrl => "copy_frame",
+        118 if ctrl => "paste",
         98 if ctrl => "add_mark",
         107 if ctrl => "chapters_menu",
         // Ctrl+J (chapters) and A (audio) open the same popovers as on Windows.
@@ -751,11 +798,19 @@ unsafe fn gvfs_path(uri: *const std::ffi::c_char) -> Option<PathBuf> {
 }
 unsafe extern "C" fn dropped(_: Ptr, _: Ptr, _: i32, _: i32, s: Ptr, _: u32, _: u32, _: Ptr) {
     unsafe {
-        let uris = gtk_selection_data_get_uris(s);
-        if uris.is_null() {
-            return;
+        let files = local_files(gtk_selection_data_get_uris(s));
+        if !files.is_empty() {
+            emit(Action::Files("open", files));
         }
-        let mut files = vec![];
+    }
+}
+/// The local files in a list of URIs, which this frees.
+unsafe fn local_files(uris: *mut *mut std::ffi::c_char) -> Vec<PathBuf> {
+    let mut files = vec![];
+    if uris.is_null() {
+        return files;
+    }
+    unsafe {
         for i in 0..20_000 {
             let item = *uris.add(i);
             if item.is_null() {
@@ -774,9 +829,29 @@ unsafe extern "C" fn dropped(_: Ptr, _: Ptr, _: i32, _: i32, s: Ptr, _: u32, _: 
             }
         }
         g_strfreev(uris);
+    }
+    files
+}
+/// What Ctrl+V can open.
+pub enum Pasted {
+    Files(Vec<PathBuf>),
+    Text(String),
+}
+/// Files copied in a file manager, or copied text.
+pub fn pasted() -> Option<Pasted> {
+    unsafe {
+        let clipboard = gtk_clipboard_get(gdk_atom_intern(c"CLIPBOARD".as_ptr(), 0));
+        let files = local_files(gtk_clipboard_wait_for_uris(clipboard));
         if !files.is_empty() {
-            emit(Action::Files("open", files));
+            return Some(Pasted::Files(files));
         }
+        let raw = gtk_clipboard_wait_for_text(clipboard);
+        if raw.is_null() {
+            return None;
+        }
+        let text = str_copy(raw).trim().to_owned();
+        g_free(raw.cast());
+        (!text.is_empty()).then_some(Pasted::Text(text))
     }
 }
 unsafe extern "C" fn response(w: Ptr, code: i32, d: Ptr) {
@@ -1054,6 +1129,27 @@ impl Ui {
             gtk_widget_show(win);
             Ok(ui)
         }
+    }
+    /// Shows or hides the mouse pointer over the player.
+    pub fn pointer(&self, show: bool) {
+        unsafe {
+            let window = gtk_widget_get_window(self.w("window"));
+            if window.is_null() {
+                return;
+            }
+            let blank = if show {
+                null_mut()
+            } else {
+                gdk_cursor_new_from_name(gdk_display_get_default(), c"none".as_ptr())
+            };
+            gdk_window_set_cursor(window, blank);
+            if !blank.is_null() {
+                g_object_unref(blank);
+            }
+        }
+    }
+    pub fn tooltip(&self, id: &str, text: &str) {
+        unsafe { gtk_widget_set_tooltip_text(self.w(id), c(text).as_ptr()) }
     }
     pub fn w(&self, id: &str) -> Ptr {
         let item = unsafe { gtk_builder_get_object(self.builder, c(id).as_ptr()) };

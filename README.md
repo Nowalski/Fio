@@ -71,7 +71,7 @@ Three viewing tools for Windows and Linux. Nothing is uploaded, and nothing chan
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="site/assets/search-lines.webp" alt="Subtitle search listing five lines with timestamps; the current line is highlighted."><br><b>Search subtitle lines</b><br><kbd>Ctrl</kbd>+<kbd>F</kbd> finds any line in a local SRT or WebVTT file, ignoring case and accents. Choose a line and Fio plays from there.</td>
+<td width="33%" valign="top"><img src="site/assets/search-lines.webp" alt="Subtitle search listing five lines with timestamps; the current line is highlighted."><br><b>Search subtitle lines</b><br><kbd>Ctrl</kbd>+<kbd>F</kbd> finds any line in a local SRT, WebVTT or ASS file, ignoring case and accents. Choose a line and Fio plays from there.</td>
 <td width="33%" valign="top"><img src="site/assets/crop-after.webp" alt="A 2.39:1 picture cropped to fill the full width of the Fio window."><br><b>Crop black bars, after you check</b><br>Fio measures the frame and shows the picture area first. Apply fills more of the screen without stretching; Reset restores the full frame.</td>
 <td width="33%" valign="top"><img src="site/assets/sleep-player.webp" alt="Fio with a Sleep 15 min badge in its header."><br><b>Sleep timer</b><br><kbd>Z</kbd> pauses after 15 minutes to 2 hours, or when this file ends instead of playing the next one. A badge shows the time left; click it to cancel.</td>
 </tr>

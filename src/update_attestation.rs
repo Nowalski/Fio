@@ -160,7 +160,7 @@ fn check_with(
         url: candidate.asset.clone(),
         sha: hash,
         bytes: candidate.bytes,
-        expires_unix: now().saturating_add(3600),
+        expires_unix: now().saturating_add(24 * 3600),
     })
 }
 
