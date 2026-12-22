@@ -25,6 +25,8 @@ pub(super) struct ScopeState {
     worker: Option<Worker>,
     waiting: bool,
     last: Option<Instant>,
+    /// Paints and position when the paused picture was last sampled.
+    still: Option<(u64, u64)>,
 }
 
 /// Parade and waveform on top, vectorscope and histogram below. Plot
@@ -134,6 +136,12 @@ impl Desktop {
         self.scopes.worker = Worker::start(|| unsafe { g_main_context_wakeup(null_mut()) });
         self.scopes.waiting = false;
         self.scopes.last = None;
+        self.scopes.still = None;
+    }
+
+    /// The overlay for the paused picture changed: compose it again.
+    pub(super) fn scopes_refresh(&mut self) {
+        self.scopes.still = None;
     }
 
     fn scopes_stop(&mut self) {
@@ -174,7 +182,11 @@ impl Desktop {
                 unsafe { gtk_widget_queue_draw(self.ui.w("scopes_area")) };
                 worker.recycle(frame);
             }
-            Ok(None) => self.scopes.waiting = false,
+            Ok(None) => {
+                self.scopes.waiting = false;
+                // Nothing came back: try a paused picture again.
+                self.scopes.still = None;
+            }
             Err(_) => {}
         }
         let readable = self.loaded && self.tracks.video && !self.live;
@@ -188,10 +200,15 @@ impl Desktop {
         if self.scopes.waiting || self.scopes.last.is_some_and(|t| t.elapsed() < INTERVAL) {
             return;
         }
-        // Paused pictures don't change: one fresh sample is enough.
-        if self.paused && self.scopes.last.is_some_and(|t| t.elapsed() < INTERVAL * 6) {
+        // A paused picture is measured again only after it was drawn again
+        // (a seek, zoom, look, subtitle or size change).
+        let still = self
+            .paused
+            .then(|| (self.surface.draws(), self.position.to_bits()));
+        if still.is_some() && still == self.scopes.still {
             return;
         }
+        self.scopes.still = still;
         self.scopes.last = Some(Instant::now());
         self.scopes.waiting = true;
         worker.request().submit(Some(&self.player));

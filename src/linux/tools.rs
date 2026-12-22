@@ -115,6 +115,11 @@ impl Desktop {
         };
         let left = at.saturating_duration_since(Instant::now());
         if left.is_zero() {
+            // A file still opening (slow share, stream) would start playing
+            // after this: wait and pause it once it is up.
+            if self.source.is_some() && !self.loaded {
+                return;
+            }
             self.sleep_cancel(false);
             self.sleep_pause("Sleep timer paused playback.");
             return;
@@ -128,7 +133,8 @@ impl Desktop {
     }
 
     fn sleep_pause(&mut self, message: &str) {
-        if self.loaded && !self.paused {
+        // `self.paused` can still be the last file's here.
+        if self.loaded {
             let _ = self.player.set("pause", "yes");
         }
         self.toast(message);
@@ -280,6 +286,31 @@ impl Desktop {
         Ok(())
     }
 
+    /// Shifts the timing so the next or previous line shows right now.
+    pub(super) fn sub_step(&mut self, next: bool) -> Result<(), String> {
+        if self.player.number("sid").is_none_or(|v| v <= 0.) {
+            self.toast("Turn on subtitles to change their timing.");
+            return Ok(());
+        }
+        let step = if next { "1" } else { "-1" };
+        self.player.command(&["sub-step", step])?;
+        self.offsets_ui();
+        let now = self.player.number("sub-delay").unwrap_or_default();
+        self.toast(&format!("Subtitle delay {now:+.2} s"));
+        Ok(())
+    }
+
+    pub(super) fn sub_copy(&mut self) {
+        let line = self.player.get("sub-text");
+        let line = line.trim();
+        if line.is_empty() {
+            self.toast("No subtitle text on screen to copy.");
+        } else {
+            super::clip::copy_text(line);
+            self.toast("Subtitle line copied.");
+        }
+    }
+
     pub(super) fn offsets_reset(&mut self) {
         let _ = self.player.set("sub-delay", "0");
         let _ = self.player.set("audio-delay", "0");
@@ -289,8 +320,26 @@ impl Desktop {
     // ----- Keep on top -------------------------------------------------
 
     pub(super) fn pin(&mut self) {
-        self.tools.pinned = self.ui.toggled("pin");
-        self.ui.keep_above(self.tools.pinned);
+        let on = self.ui.toggled("pin");
+        if on && self.ui.wayland() {
+            // GTK's request does nothing there; don't show it as working.
+            self.ui.untoggle("pin");
+            self.ui.button_label("pin", "Keep on top: off");
+            self.toast(
+                "Wayland doesn't let apps keep themselves on top. Use Always on Top in the window's own menu (Alt+Space).",
+            );
+            return;
+        }
+        self.tools.pinned = on;
+        self.ui.button_label(
+            "pin",
+            if on {
+                "Keep on top: on"
+            } else {
+                "Keep on top: off"
+            },
+        );
+        self.ui.keep_above(on);
     }
 
     // ----- Subtitle search ---------------------------------------------
@@ -359,8 +408,9 @@ impl Desktop {
         let cancel = Arc::new(AtomicBool::new(false));
         let stop = cancel.clone();
         let file = path.clone();
+        let lang = self.languages.subtitles;
         std::thread::spawn(move || {
-            let result = subtitle_cues::read(&file, &stop);
+            let result = subtitle_cues::read(&file, lang, &stop);
             if send.send((file, result)).is_ok() {
                 unsafe { super::ffi::g_main_context_wakeup(std::ptr::null_mut()) }
             }

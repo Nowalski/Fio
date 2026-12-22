@@ -125,6 +125,8 @@ struct Job {
     append: bool,
     paused: bool,
     continue_pick: bool,
+    /// Keep only the files after this one ("Add next files from folder").
+    after: Option<PathBuf>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 impl Drop for Job {
@@ -268,6 +270,13 @@ const SLANG: usize = 2050;
 /// Sound output submenu and its rows (at most 64).
 const DEVICE_MENU: usize = 448;
 const DEVICE: usize = 2100;
+const ADD_FOLLOWING: usize = 449;
+const SUB_STEP_NEXT: usize = 450;
+const SUB_STEP_PREV: usize = 451;
+const COPY_SUB_LINE: usize = 452;
+const COPY_FRAME_SUBS: usize = 453;
+const SCREENSHOT_SUBS: usize = 454;
+const REPLAY_GAIN: usize = 455;
 
 const ETIP: usize = 1;
 const TIMER_CLOSE: usize = 2;

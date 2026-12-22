@@ -5,12 +5,81 @@
 //! Cinnamon, MATE and others), then GNOME's session manager.
 use super::ffi::*;
 use std::ptr::null_mut;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
+const RETRY: Duration = Duration::from_secs(60);
 const REASON: &std::ffi::CStr = c"Playing video";
 
+/// Asks from a thread of its own: a desktop service that hangs would
+/// otherwise stop the picture and the controls until the call times out.
 #[derive(Default)]
 pub struct Awake {
+    asked: Option<bool>,
+    ask: Option<Sender<bool>>,
+    done: Option<Receiver<()>>,
+}
+
+impl Awake {
+    /// Holds the screen on while `want`, and lets it go otherwise.
+    pub fn set(&mut self, want: bool) {
+        if self.asked == Some(want) || (self.asked.is_none() && !want) {
+            return;
+        }
+        if self.ask.is_none() {
+            let (ask, asks) = channel();
+            let (end, done) = channel();
+            let started = std::thread::Builder::new()
+                .name("fio-awake".into())
+                .spawn(move || {
+                    keep(&asks);
+                    let _ = end.send(());
+                });
+            if started.is_err() {
+                return;
+            }
+            self.ask = Some(ask);
+            self.done = Some(done);
+        }
+        if let Some(ask) = &self.ask {
+            let _ = ask.send(want);
+        }
+        self.asked = Some(want);
+    }
+}
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        // Ends the thread, which lets the screen go. If the service hangs,
+        // the desktop does that itself once Fio's connection closes.
+        self.ask = None;
+        if let Some(done) = self.done.take() {
+            let _ = done.recv_timeout(Duration::from_millis(300));
+        }
+    }
+}
+
+/// Follows what is asked until the player goes away.
+fn keep(asks: &Receiver<bool>) {
+    let mut hold = Hold::default();
+    let mut want = false;
+    loop {
+        match asks.recv_timeout(if want { RETRY } else { Duration::MAX }) {
+            Ok(v) => want = v,
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+        // Only the newest of several quick changes matters.
+        while let Ok(v) = asks.try_recv() {
+            want = v;
+        }
+        hold.set(want);
+    }
+    hold.set(false);
+}
+
+#[derive(Default)]
+struct Hold {
     /// Which service holds the screen on, and its cookie.
     held: Option<(Service, u32)>,
     /// The last failed attempt; asked again a minute later (the service
@@ -24,13 +93,10 @@ enum Service {
     Gnome,
 }
 
-impl Awake {
-    /// Holds the screen on while `want`, and lets it go otherwise. Only
-    /// talks to the desktop when that changes.
-    pub fn set(&mut self, want: bool) {
-        let resting = self
-            .failed
-            .is_some_and(|t| t.elapsed() < Duration::from_secs(60));
+impl Hold {
+    /// Only talks to the desktop when what is wanted changes.
+    fn set(&mut self, want: bool) {
+        let resting = self.failed.is_some_and(|t| t.elapsed() < RETRY);
         if want == self.held.is_some() || (want && resting) {
             return;
         }
@@ -63,12 +129,6 @@ impl Awake {
             }
             g_object_unref(bus);
         }
-    }
-}
-
-impl Drop for Awake {
-    fn drop(&mut self) {
-        self.set(false);
     }
 }
 

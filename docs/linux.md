@@ -49,7 +49,9 @@ versions or CPUs is implied.
 - The queue (**Q**) can be searched by file name. **Move up** and **Move down**
   change where the playing file sits, **Shuffle** mixes the files after it, and
   **Repeat** starts again at the first file after the last one.
-  **Remove a file…** takes one out of the queue without deleting it. For
+  Click a file to play it; the cross at its right takes it out of the queue
+  without deleting it. **Add next files from this folder** adds the files that
+  follow the playing one, such as the rest of a season. For
   interlaced recordings, turn on **Deinterlace** in the menu; it resets with
   the next file.
 - Desktop media widgets, media keys and Bluetooth headsets can play, pause,
@@ -143,7 +145,10 @@ versions or CPUs is implied.
   without stretching; **Reset** shows the full frame. The crop is for this file
   only and is not offered for rotated video.
 - **S → Subtitle timing** shifts subtitles by 0.1 s, the playback menu's
-  **Audio offset** moves audio by 50 ms, and **Keep on top** floats the window.
+  **Audio offset** moves audio by 50 ms, and **Keep on top** floats the window (on X11;
+  Wayland leaves that to the window's own menu).
+  Under **S**, **Previous line now** and **Next line now** shift the timing so
+  that line shows at this moment, and **Copy subtitle line** copies its text.
   Offsets you set are remembered for that file only. **Add file…** beside the audio list loads a
   separate audio track.
 - Rest the pointer on the seek bar to see a small preview frame of that
@@ -152,7 +157,8 @@ versions or CPUs is implied.
   closes after a few idle seconds.
 - **Dialogue boost** (under Audio offset) lifts voices and evens out loud and
   quiet scenes with FFmpeg's built-in audio filters. It is off by default and
-  remembered outside private playback.
+  remembered outside private playback. **ReplayGain** below it uses the volume
+  tags in music files, so songs play at an even level.
 - **A-B loop** in the playback menu repeats the range between the two points
   you set; **Clear** stops it. Loops reset for each file.
 

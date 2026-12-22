@@ -394,8 +394,11 @@ pub enum Command {
     Picture(crate::picture::Recipe),
     Sample(u64, crate::scopes::Request),
     Letterbox(u64),
-    Shot(PathBuf, bool),
-    CopyFrame,
+    /// Destination, grab from the presenter, include subtitles.
+    Shot(PathBuf, bool, bool),
+    /// With subtitles or without.
+    CopyFrame(bool),
+    CopySubtitle,
     /// Use this sound output (empty: the system default) if it is
     /// connected, then report the outputs.
     AudioDevice(Option<String>),
@@ -414,6 +417,8 @@ pub enum Notice {
     Shot(PathBuf),
     /// The current frame as BGR0 rows, for the clipboard.
     Frame(Result<(usize, usize, Vec<u8>), String>),
+    /// The subtitle text on screen now; empty between lines.
+    SubtitleLine(String),
     /// Sound outputs, the one in use, and whether the asked one was missing.
     AudioDevices(Vec<(String, String)>, String, bool),
     PictureRejected(&'static str),
@@ -527,6 +532,10 @@ impl Drop for Engine {
     fn drop(&mut self) {
         let _ = self.tx.send(Command::Quit);
     }
+}
+/// mpv's name for a capture with or without subtitles.
+fn capture(subtitles: bool) -> &'static str {
+    if subtitles { "subtitles" } else { "video" }
 }
 unsafe extern "C" fn wakeup(ctx: *mut c_void) {
     let sender = unsafe { &*ctx.cast::<Sender<Command>>() };
@@ -949,7 +958,7 @@ fn drive(
                     }
                     Ok(())
                 }
-                Command::Shot(dest, gpu) => {
+                Command::Shot(dest, gpu, subtitles) => {
                     if let Some(r) = presenter.filter(|_| gpu) {
                         r.grab(dest);
                         Ok(())
@@ -958,9 +967,10 @@ fn drive(
                         // Don't hold state updates and input behind it.
                         shot_tag = SHOT_REPLY | (shot_tag.wrapping_add(1) & !SHOT_REPLY);
                         let s = match dest.to_str() {
-                            Some(path) => {
-                                p.command_async(shot_tag, &["screenshot-to-file", path, "video"])
-                            }
+                            Some(path) => p.command_async(
+                                shot_tag,
+                                &["screenshot-to-file", path, capture(subtitles)],
+                            ),
                             None => Err("Invalid capture path".into()),
                         };
                         if s.is_ok() {
@@ -969,8 +979,12 @@ fn drive(
                         s
                     }
                 }
-                Command::CopyFrame => {
-                    ui(Notice::Frame(p.frame_bgr0("video")));
+                Command::CopyFrame(subtitles) => {
+                    ui(Notice::Frame(p.frame_bgr0(capture(subtitles))));
+                    Ok(())
+                }
+                Command::CopySubtitle => {
+                    ui(Notice::SubtitleLine(p.get("sub-text")));
                     Ok(())
                 }
                 Command::AudioDevice(want) => {

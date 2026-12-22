@@ -28,6 +28,8 @@ const ADVANCED_SECOND: i32 = ADVANCED_TOP + CARD_HEAD + ADVANCED_CARD + 12;
 /// The heading above a settings card, and the space inside its edge.
 const CARD_HEAD: i32 = 24;
 const CARD_PAD: i32 = 3;
+/// A link row of Help and About.
+const LINK_ROW: i32 = 58;
 const ADVANCED_ROWS: [usize; 8] = [
     PREF_SKIP_INTROS,
     PREF_PREVIEWS,
@@ -169,27 +171,27 @@ impl Drawer {
 
     fn eyebrow(self) -> &'static str {
         match self {
-            Self::Queue => "PLAYBACK   /   LINEUP",
-            Self::Lab => "REVIEW   /   TIMECODE",
-            Self::Doctor => "PLAYBACK   /   SIGNAL",
-            Self::Preferences => "FIO   /   SETTINGS",
-            Self::Network => "MEDIA   /   NETWORK",
-            Self::Updates => "FIO   /   RELEASE CHANNEL",
-            Self::Shortcuts => "FIO   /   QUICK REFERENCE",
-            Self::Help => "FIO   /   GETTING STARTED",
-            Self::About => "FIO   /   BUILD INFORMATION",
-            Self::Licenses => "FIO   /   OPEN SOURCE",
-            Self::ReviewExit => "FRAME LAB   /   BEFORE YOU CLOSE",
-            Self::Picture => "PLAYBACK   /   VIEWING LOOK",
-            Self::Sound => "PLAYBACK   /   LISTENING",
-            Self::Framing => "PLAYBACK   /   PRESENTATION",
-            Self::Captions => "PLAYBACK   /   CAPTIONS",
-            Self::Scenes => "PLAYBACK   /   TIMELINE TOOLS",
-            Self::Scopes => "REVIEW   /   HDR INSPECTOR",
-            Self::Decode => "PLAYBACK   /   LIVE SIGNAL",
-            Self::Transcript => "PLAYBACK   /   SUBTITLE TEXT",
-            Self::Crop => "PLAYBACK   /   PRESENTATION",
-            Self::Advanced => "SETTINGS   /   ADVANCED",
+            Self::Queue => "Playback",
+            Self::Lab => "Review",
+            Self::Doctor => "Playback",
+            Self::Preferences => "Fio",
+            Self::Network => "Media",
+            Self::Updates => "Release channel",
+            Self::Shortcuts => "Quick reference",
+            Self::Help => "Getting started",
+            Self::About => "This build",
+            Self::Licenses => "Open source",
+            Self::ReviewExit => "Before you close",
+            Self::Picture => "Playback",
+            Self::Sound => "Playback",
+            Self::Framing => "Playback",
+            Self::Captions => "Playback",
+            Self::Scenes => "Timeline",
+            Self::Scopes => "Review",
+            Self::Decode => "Playback",
+            Self::Transcript => "Subtitles",
+            Self::Crop => "Playback",
+            Self::Advanced => "Settings",
             Self::None => "",
         }
     }
@@ -1541,11 +1543,16 @@ impl App {
             // The same button is a plain link on other pages.
             let cards = matches!(
                 self.drawer,
-                Drawer::Preferences | Drawer::Advanced | Drawer::Sound
+                Drawer::Preferences
+                    | Drawer::Advanced
+                    | Drawer::Sound
+                    | Drawer::Help
+                    | Drawer::About
             );
             for &id in Drawer::Preferences.tab()[1..]
                 .iter()
                 .chain(&[SOUND_DIALOGUE])
+                .chain(&[HELP_SHORTCUTS, HELP_DOCTOR, HELP_ABOUT, OPEN_LICENSES])
             {
                 let c = self.ctrl(id);
                 if cards == !GetPropW(c, CARD_ROW).is_null() {
@@ -1805,7 +1812,9 @@ impl App {
                         .into_iter()
                         .enumerate()
                     {
-                        put(id, x, HELP_LINKS_Y + i as i32 * 62, a, 54, true);
+                        let y = HELP_LINKS_Y + CARD_PAD + i as i32 * LINK_ROW;
+                        let width = a - 2 * CARD_PAD - 2;
+                        put(id, x + CARD_PAD + 1, y, width, LINK_ROW - 2, true);
                     }
                 }
                 Drawer::About => {
@@ -1814,7 +1823,9 @@ impl App {
                         .into_iter()
                         .enumerate()
                     {
-                        put(id, x, ABOUT_LINKS_Y + i as i32 * 62, a, 54, true);
+                        let y = ABOUT_LINKS_Y + CARD_PAD + i as i32 * LINK_ROW;
+                        let width = a - 2 * CARD_PAD - 2;
+                        put(id, x + CARD_PAD + 1, y, width, LINK_ROW - 2, true);
                     }
                 }
                 Drawer::Licenses => {
@@ -2326,7 +2337,7 @@ impl App {
         p.fill(0, 0, w + 2, HEADER_H, HEADER);
         p.fill(x, HEADER_H - 1, a, 1, LINE);
         let eyebrow = if self.drawer == Drawer::ReviewExit && self.lab_drop.reviewing() {
-            "FRAME LAB   /   BEFORE CHANGING CLIPS"
+            "Before changing clips"
         } else {
             self.drawer.eyebrow()
         };
@@ -2337,7 +2348,7 @@ impl App {
         // The tab row replaces the eyebrow and title, level with Close.
         let plain = matches!(self.drawer, Drawer::Preferences | Drawer::Advanced);
         if !tabs && !plain {
-            p.mono([x, 8, a - 38, 23], eyebrow, 11, ACCENT, LEFT);
+            p.eyebrow([x, 8, a - 38, 23], eyebrow, ACCENT, LEFT);
         }
         p.label(
             [
@@ -2376,6 +2387,14 @@ impl App {
                 );
             }
         };
+        // The box behind the three links of Help and About.
+        let links = |top: i32| {
+            p.card(x, top, a, 3 * LINK_ROW + 2 * CARD_PAD);
+            for i in 1..3 {
+                let y = top + CARD_PAD + i * LINK_ROW - 1;
+                p.fill(x + 48, y, a - 62, 1, menu_art::CARD_EDGE);
+            }
+        };
         for id in EDITS {
             if let Some((left, y, width)) = self.tool_field(id) {
                 p.field(left, y, width, unsafe { GetFocus() == self.ctrl(id) });
@@ -2384,23 +2403,23 @@ impl App {
         match self.drawer {
             Drawer::Queue => {
                 let count = self.queue.files.len();
-                p.mono(
+                let files = if count == 1 { "file" } else { "files" };
+                p.eyebrow(
                     [w - x - 179, 30, 88, 25],
-                    &format!("{count:02} FILES"),
-                    11,
+                    &format!("{count} {files}"),
                     ACCENT,
                     RIGHT,
                 );
                 p.fill(x, 162, a, 51, ROW_BASE);
                 p.fill(x, 162, 2, 51, ACCENT);
                 let next_label = if self.repeat && self.loaded && !self.info.still {
-                    "NEXT FILE  /  REPEAT FILE ON"
+                    "Next file · repeat file is on"
                 } else if !self.settings.auto_next || self.info.still {
-                    "NEXT FILE  /  MANUAL"
+                    "Next file · started by you"
                 } else {
-                    "UP NEXT"
+                    "Up next"
                 };
-                p.mono([x + 12, 166, a - 130, 17], next_label, 11, ACCENT, LEFT);
+                p.eyebrow([x + 12, 166, a - 130, 17], next_label, ACCENT, LEFT);
 
                 let filter = if self.queue.query.trim().is_empty() {
                     "Filter by filename".into()
@@ -2576,6 +2595,7 @@ impl App {
                 }
             }
             Drawer::Help => {
+                links(HELP_LINKS_Y);
                 text(82, "Open a file with Ctrl+O, or drop it onto the player.");
                 if h >= HELP_LINKS_Y + 3 * 62 + 30 {
                     text(
@@ -2587,26 +2607,22 @@ impl App {
             Drawer::About => {
                 let version = env!("FIO_BUILD_VERSION");
                 let track = crate::update::Channel::installed().label();
-                p.fill(x, 84, a, 104, ROW_ALT);
-                p.mono(
-                    [x + 12, 92, a - 24, 25],
-                    "DESKTOP PLAYER / FRAME REVIEW",
-                    11,
-                    ACCENT,
-                    LEFT,
-                );
+                links(ABOUT_LINKS_Y);
+                p.card(x, 84, a, 104);
+                p.logo(x + 18, 108, 56, menu_art::CARD);
                 p.label(
-                    [x + 12, 122, a - 24, 41],
-                    &format!("Fio {version}"),
-                    27,
+                    [x + 92, 104, a - 104, 38],
+                    "Fio Player",
+                    25,
                     650,
                     TEXT,
                     LEFT,
                 );
-                p.mono(
-                    [x + 12, 160, a - 24, 19],
-                    &format!("{track} build · Windows x64"),
-                    11,
+                p.label(
+                    [x + 92, 142, a - 104, 22],
+                    &format!("Version {version} · {track} · Windows x64"),
+                    13,
+                    450,
                     MUTED,
                     LEFT,
                 );
@@ -2826,11 +2842,10 @@ impl App {
                 let shift = scene_shift(h);
                 let half = (a - 14) / 2;
                 let count = self.scene_rows().len();
-                let count_label = if count == 1 { "MARKER" } else { "MARKERS" };
-                p.mono(
+                let count_label = if count == 1 { "marker" } else { "markers" };
+                p.eyebrow(
                     [x, 82, a - 130, 28],
-                    &format!("{count:02}  {count_label}"),
-                    12,
+                    &format!("{count} {count_label}"),
                     ACCENT,
                     LEFT,
                 );
@@ -2854,14 +2869,13 @@ impl App {
                         LEFT,
                     );
                 }
-                p.mono(
+                p.eyebrow(
                     [x, 235 + shift, a, 24],
                     if self.scene_editing() {
-                        "EDIT MARKER"
+                        "Edit marker"
                     } else {
-                        "NEW MARKER"
+                        "New marker"
                     },
-                    11,
                     ACCENT,
                     LEFT,
                 );
@@ -3044,7 +3058,7 @@ impl App {
                         LEFT,
                     );
                     if failed {
-                        p.mono([w - 91, y, 80, h], "UNAVAILABLE", 10, CORAL, RIGHT);
+                        p.eyebrow([w - 91, y, 80, h], "Unavailable", CORAL, RIGHT);
                     }
                 }
             } else if id == SCENE_ROWS {
@@ -3087,7 +3101,7 @@ impl App {
             } else if let Some(&(keys, label)) = SHORTCUTS.get(i) {
                 if keys.is_empty() {
                     p.fill(0, y, w + 2, h, HEADER);
-                    p.mono([12, y, w - 26, h], label, 11, ACCENT, LEFT);
+                    p.eyebrow([12, y, w - 26, h], label, ACCENT, LEFT);
                 } else {
                     let size = w.min(182);
                     p.label([12, y, w - size - 26, h], label, 14, 500, TEXT, LEFT);
@@ -3105,7 +3119,7 @@ impl App {
 // The real command implementations live in platform::key and actions::menu.
 // Group headings are rows so the same high-contrast list scrolls by keyboard.
 const SHORTCUTS: &[(&str, &str)] = &[
-    ("", "MEDIA & WINDOWS"),
+    ("", "Media and windows"),
     ("Ctrl+O", "Open media"),
     ("Ctrl+Shift+O", "Open a folder"),
     ("Ctrl+L", "Add files to the queue"),
@@ -3125,7 +3139,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Alt+←  /  Backspace", "Back to the previous panel page"),
     ("F1  /  ?", "Keyboard shortcuts"),
     ("Ctrl+Q", "Close Fio"),
-    ("", "PLAYBACK"),
+    ("", "Playback"),
     ("Space", "Play or pause (both in a comparison)"),
     ("F  /  F11", "Toggle fullscreen"),
     ("←  /  →", "Seek 5 seconds (or 10, see Advanced)"),
@@ -3142,7 +3156,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+I", "Video scopes and HDR inspector"),
     ("A  /  S  /  Ctrl+J", "Audio / subtitles / chapters"),
     ("Ctrl+F", "Search subtitle lines (SRT, WebVTT)"),
-    ("", "TIMELINE & FRAME LAB"),
+    ("", "Timeline and Frame Lab"),
     ("Alt+T", "Timeline commands"),
     ("Scroll  /  Shift+Scroll", "Zoom or pan the timeline"),
     ("Ctrl+0", "Reset timeline zoom"),
@@ -3157,7 +3171,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+Scroll  /  0", "Zoom the picture / reset"),
     ("Ctrl+S", "Save a PNG snapshot"),
     ("Ctrl+C", "Copy the frame to the clipboard"),
-    ("", "ACCESSIBILITY"),
+    ("", "Accessibility"),
     ("Tab  /  Shift+Tab", "Next or previous control"),
     ("Enter", "Activate a control or current row"),
     ("Esc", "Close a panel or leave fullscreen"),

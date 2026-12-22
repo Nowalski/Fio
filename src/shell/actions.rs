@@ -19,6 +19,14 @@ impl App {
             _ => "System default",
         }
     }
+    /// Comparisons capture the clean picture only.
+    fn frame_has_subtitles(&self) -> bool {
+        self.loaded
+            && self.info.width > 0
+            && self.compare.is_none()
+            && !self.captions_hidden
+            && self.info.subs.iter().any(|t| t.selected || t.secondary)
+    }
     fn pin_menu_item(&self) -> MenuItem {
         let label = if self.full.is_some() {
             "Keep on top (windowed only)"
@@ -170,6 +178,11 @@ impl App {
                 }
                 items.extend([
                     separator(),
+                    toggle(
+                        REPLAY_GAIN,
+                        "Even out music volume (ReplayGain)",
+                        self.settings.replay_gain,
+                    ),
                     (
                         DEVICE_MENU,
                         format!("Sound output: {}", self.device_name()),
@@ -248,6 +261,12 @@ impl App {
                         self.info.motion_video(),
                         self.drawer == Drawer::Transcript,
                     ),
+                    (
+                        COPY_SUB_LINE,
+                        "Copy subtitle line".into(),
+                        self.info.subs.iter().any(|t| t.selected),
+                        false,
+                    ),
                     normal(CAPTIONS_WINDOW, "Appearance: size, position and color…"),
                     enabled(CAPTION_TUNING, "Subtitle timing"),
                     enabled(DUAL_MENU, "Second subtitle (top)"),
@@ -318,6 +337,20 @@ impl App {
                     self.info.subs.iter().any(|t| t.selected),
                     false,
                 ),
+                separator(),
+                (
+                    SUB_STEP_NEXT,
+                    "Show the next line now".into(),
+                    self.info.subs.iter().any(|t| t.selected),
+                    false,
+                ),
+                (
+                    SUB_STEP_PREV,
+                    "Show the previous line now".into(),
+                    self.info.subs.iter().any(|t| t.selected),
+                    false,
+                ),
+                separator(),
                 (
                     CAPTION_DELAY_RESET,
                     "Reset subtitle delay".into(),
@@ -699,6 +732,12 @@ impl App {
             ],
             QUEUE_ORDER_MENU => vec![
                 normal(QUEUE, "Open play queue\tQ"),
+                (
+                    ADD_FOLLOWING,
+                    "Add next files from this folder".into(),
+                    self.playing_file().is_some() && self.job.is_none(),
+                    false,
+                ),
                 separator(),
                 toggle(AUTONEXT, "Play next automatically", self.settings.auto_next),
                 (
@@ -754,6 +793,18 @@ impl App {
                     COPY_FRAME,
                     "Copy video frame\tCtrl+C".into(),
                     self.loaded && self.info.width > 0,
+                    false,
+                ),
+                (
+                    SCREENSHOT_SUBS,
+                    "Save frame with subtitles".into(),
+                    self.frame_has_subtitles(),
+                    false,
+                ),
+                (
+                    COPY_FRAME_SUBS,
+                    "Copy frame with subtitles".into(),
+                    self.frame_has_subtitles(),
                     false,
                 ),
                 (
@@ -867,7 +918,13 @@ impl App {
                     GWL_STYLE,
                     (WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_VISIBLE) as isize,
                 );
+                let dpi = GetDpiForWindow(self.hwnd);
                 SetWindowPlacement(self.hwnd, &original);
+                // Back on a monitor with another scale, Windows resized the
+                // window by the ratio of the two; place it once more.
+                if GetDpiForWindow(self.hwnd) != dpi {
+                    SetWindowPlacement(self.hwnd, &original);
+                }
                 SetWindowPos(
                     self.hwnd,
                     null_mut(),
@@ -1673,15 +1730,31 @@ impl App {
                         "Deinterlace off"
                     });
                 }
-                SCREENSHOT if self.loaded && self.info.width > 0 => {
+                SCREENSHOT | SCREENSHOT_SUBS if self.loaded && self.info.width > 0 => {
                     match workspace::unique("Frame", "png") {
-                        Ok(path) => self.engine.send(Command::Shot(path, false)),
+                        Ok(path) => {
+                            self.engine
+                                .send(Command::Shot(path, false, id == SCREENSHOT_SUBS))
+                        }
                         Err(e) => self.notify(e.to_string()),
                     }
                 }
-                COPY_FRAME if self.loaded && self.info.width > 0 => {
-                    self.engine.send(Command::CopyFrame)
+                COPY_FRAME | COPY_FRAME_SUBS if self.loaded && self.info.width > 0 => {
+                    self.engine.send(Command::CopyFrame(id == COPY_FRAME_SUBS))
                 }
+                COPY_SUB_LINE if self.loaded => self.engine.send(Command::CopySubtitle),
+                SUB_STEP_NEXT | SUB_STEP_PREV if self.info.subs.iter().any(|t| t.selected) => {
+                    // mpv moves the delay; its next state reports the value.
+                    let next = id == SUB_STEP_NEXT;
+                    self.cmd(&["sub-step", if next { "1" } else { "-1" }]);
+                    self.notify(if next {
+                        "Subtitles moved to the next line"
+                    } else {
+                        "Subtitles moved to the previous line"
+                    });
+                }
+                ADD_FOLLOWING => self.add_following(),
+                REPLAY_GAIN => self.toggle_replay_gain(),
                 COPY_FRAME | SCREENSHOT => self.notify("Open a video to copy or save a frame."),
                 SHOW_IN_FOLDER => {
                     if let Some(file) = self.playing_file() {

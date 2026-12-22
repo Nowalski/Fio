@@ -61,7 +61,7 @@ Linux catches up with Windows, and both platforms get new viewing tools. See the
 
 - **Linux:** Frame Lab, video scopes, intro detection, scene markers, review notes, timeline previews, resume, A-B loop, a second subtitle and queue search, reorder and shuffle.
 - **Hold <kbd>D</kbd>** to play at 2× until you let go.
-- **Dialogue boost** lifts voices and evens out loud and quiet scenes.
+- **Dialogue boost** lifts voices and evens out loud and quiet scenes. **ReplayGain** plays tagged music at an even level.
 - **Credits skip** offers Next episode when a file's chapters name the end credits.
 - **Subtitles from speech** with your own [whisper.cpp](https://github.com/ggml-org/whisper.cpp), made on your computer. Nothing is uploaded.
 
@@ -191,7 +191,7 @@ Cargo downloads the locked Rust dependencies on the first build. The script does
 | Preferences | <kbd>Ctrl</kbd>+<kbd>,</kbd> |
 | All shortcuts | <kbd>F1</kbd> |
 
-On Linux a few letters differ (B bookmarks, C chapters, L Frame Lab compare); see the [Linux guide](docs/linux.md).
+On Linux a few letters differ (C opens chapters and bookmarks, L also compares two videos, W toggles the wipe); see the [Linux guide](docs/linux.md).
 
 </details>
 

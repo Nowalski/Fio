@@ -398,19 +398,14 @@ unsafe extern "C" fn method_call(
     _: Ptr,
 ) {
     let st = STATE.with_borrow(Clone::clone);
-    let toggle = |want_playing: bool| {
-        if st.loaded && st.playing != want_playing {
-            emit_action(Action::Click("play"));
-        }
-    };
     unsafe {
         match CStr::from_ptr(method).to_bytes() {
             b"Quit" => emit_action(Action::Close),
             b"Raise" => emit_action(Action::Click("raise")),
             b"Next" => emit_action(Action::Click("next")),
             b"Previous" => emit_action(Action::Click("prev")),
-            b"Play" => toggle(true),
-            b"Pause" | b"Stop" => toggle(false),
+            b"Play" => emit_action(Action::Click("media_play")),
+            b"Pause" | b"Stop" => emit_action(Action::Click("media_pause")),
             b"PlayPause" => {
                 if st.loaded {
                     emit_action(Action::Click("play"));

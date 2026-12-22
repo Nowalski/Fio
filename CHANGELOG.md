@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Linux and macOS preview: redesigned menus and panels. Settings sit in boxed groups with Fio's own icons, a one-line explanation and a clear switch, the toolbar uses the same icons, and the shortcut list is sorted into groups.
+- Linux and macOS preview: the queue is a real list. Click a file to play it, or the cross at its right to take it out.
+- Linux and macOS preview: **About Fio** in the menu shows the version, the license and the open-source components.
+- Windows: Help and About use the same boxed rows as Preferences, headings in all panels are plain text instead of spaced capitals, and the timeline's hover label has room for longer chapter names.
+- **Add next files from this folder** in the queue adds the files that follow the playing one, such as the rest of a season.
+- **Previous line now** and **Next line now** shift subtitle timing so that line shows at this moment. **Copy subtitle line** copies the text on screen.
+- **ReplayGain** plays music with volume tags at an even level. It is off until you turn it on.
+- Windows: copy or save a frame with its subtitles.
+- Linux and macOS preview: letter shortcuts work on Cyrillic, Greek and other non-Latin keyboard layouts, and number keys on AZERTY. **Space** presses the button you reached with **Tab**.
+- Linux and macOS preview: the window follows fullscreen changes made by the desktop, media keys for play and pause no longer toggle, and saving the resume point on a slow disk no longer interrupts playback.
+- Linux and macOS preview: the side bar of the file dialog is readable again on systems with a light theme.
+- An A-B loop whose end was set while the video played now loops. Before, playback ran on past the end point.
+- Stepping or seeking to the end while paused, and Frame Lab, no longer open the next file on Linux. The sleep timer waits for a file that is still opening.
+- Windows: closing or restarting after a file failed to play keeps its place in the queue, media keys can move past such a file, the compact window's size is no longer saved as the normal one, and leaving fullscreen on a screen with another scale restores the right size.
+- Windows: clearing recent files also stays cleared when a file was being opened at that moment, and canceling an update download removes the partial file.
+- Subtitle search reads files in Central European, Cyrillic and Turkish encodings when that is your preferred subtitle language, and files with a few damaged characters.
+- A first film sorts before its sequels: "Toy Story" comes before "Toy Story 2" when you open a folder.
+- Checking for updates says so when GitHub limits requests from your network. On Linux a Nightly now offers the stable release of the same version.
+
 ## 0.1.16
 
 - Windows: redesigned dark menus. Every command has an icon, a tick marks what is on, related commands sit together, the highlighted row is a rounded bar, and menus size themselves to their text. The right-click menu also closes its rows up on small screens instead of scrolling. High contrast and the light menus stay the ones Windows draws.

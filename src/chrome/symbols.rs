@@ -632,7 +632,14 @@ impl Button<'_> {
             if let Some((what, _)) = caption.rsplit_once("  ·  Skip scene") {
                 let label = what.strip_prefix("Warning: ").unwrap_or(what);
                 let right = if w >= 218 { 100 } else { 42 };
-                p.mono([12, 4, w - right - 17, 17], "CONTENT NOTE", 10, CORAL, LEFT);
+                p.label(
+                    [12, 4, w - right - 17, 17],
+                    "Content note",
+                    11,
+                    600,
+                    CORAL,
+                    LEFT,
+                );
                 p.label([12, 20, w - right - 17, 23], label, 13, 600, fg, LEFT);
                 p.fill(w - right, 11, 1, h - 22, LINE);
                 p.label(
@@ -650,10 +657,11 @@ impl Button<'_> {
                 let call = format!("Jump to {destination}");
                 if w >= 240 {
                     let right = 117;
-                    p.mono(
+                    p.label(
                         [12, 4, w - right - 17, 17],
-                        "SCENE MARKER",
-                        10,
+                        "Scene marker",
+                        11,
+                        600,
                         ACCENT,
                         LEFT,
                     );
@@ -685,7 +693,7 @@ impl Button<'_> {
             } else {
                 detail.strip_prefix("pauses in ").unwrap_or(detail)
             };
-            p.mono([11, 0, 44, h], "SLEEP", 10, ACCENT, LEFT);
+            p.label([11, 0, 44, h], "Sleep", 13, 600, ACCENT, LEFT);
             p.label([54, 0, w - 54 - 26, h], detail, 13, 600, fg, LEFT);
             p.label([w - 26, 0, 16, h], "✕", 12, 600, MUTED, CENTER);
             return;
@@ -817,6 +825,10 @@ fn setting_icon(id: usize) -> Option<&'static str> {
         ABOUT_UPDATES => menu_art::DOWNLOAD,
         PREF_ADVANCED => menu_art::SLIDERS,
         HELP_CENTER_BUTTON => menu_art::HELP,
+        HELP_SHORTCUTS => menu_art::CHAPTERS,
+        HELP_DOCTOR => menu_art::SCOPES,
+        HELP_ABOUT => menu_art::INFO,
+        OPEN_LICENSES => menu_art::TEXT,
         _ => return None,
     })
 }

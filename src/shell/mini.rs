@@ -179,6 +179,18 @@ impl App {
         self.notify(crate::dialogue::label(on));
         self.layout();
     }
+    /// Uses the volume tags music files carry; files without them, and
+    /// video, stay as they are.
+    pub(super) fn toggle_replay_gain(&mut self) {
+        let on = !self.settings.replay_gain;
+        self.settings.replay_gain = on;
+        self.set("replaygain", crate::dialogue::replay_gain(on));
+        if !self.private && self.settings.write().is_err() {
+            self.notify("Changed for this session. Couldn't save preferences.");
+        } else {
+            self.notify(crate::dialogue::replay_gain_label(on));
+        }
+    }
     pub(super) fn pref_value(&self, id: usize) -> bool {
         match id {
             SCOPE_QUAD..=SCOPE_HIST => self.scopes.mode == id,
@@ -357,14 +369,13 @@ impl App {
             } else {
                 info
             };
-            p.mono(
+            p.eyebrow(
                 [left, y + 1, width, 17],
                 if self.state.paused {
-                    "P A U S E D"
+                    "Paused"
                 } else {
-                    "N O W  P L A Y I N G"
+                    "Now playing"
                 },
-                10,
                 ACCENT,
                 LEFT,
             );

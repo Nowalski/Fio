@@ -677,6 +677,10 @@ impl Canvas {
     pub fn mono(&self, r: [i32; 4], s: &str, size: i32, col: u32, align: u32) {
         self.face(r, s, size, 400, col, align, "Consolas")
     }
+    /// A small mint heading over a value or a list.
+    pub fn eyebrow(&self, r: [i32; 4], s: &str, col: u32, align: u32) {
+        self.label(r, s, 12, 650, col, align)
+    }
     pub fn glyph(&self, r: [i32; 4], s: &str, size: i32, col: u32) {
         self.face(r, s, size, 400, col, CENTER, "Segoe MDL2 Assets")
     }

@@ -45,31 +45,37 @@ popover { border: 1px solid #344654; border-radius: 14px; }
 popover .heading { font-size: 14pt; font-weight: 700; color: #f2f9fb; margin-bottom: 3px; }
 /* Padding, not a margin: a menu that scrolls paints black around a margin. */
 .padded { padding: 14px; }
-popover .section { font-size: 9pt; font-weight: 700; color: #82f4d9; }
-.group { background: #182531; border: 1px solid #243442; border-radius: 10px; padding: 3px; }
+popover .section { font-size: 11pt; font-weight: 700; color: #73ebcf; margin-top: 6px; }
+/* The same boxed groups as on Windows. */
+.group { background: #1a2330; border: 1px solid #2a3645; border-radius: 10px; padding: 3px; }
+.group.card { padding: 10px; }
+.group combobox button, .group button.soft, .group entry { background: #243140; }
+.group combobox button:hover, .group button.soft:hover { background: #344859; }
+.group button.soft:disabled, .group combobox button:disabled { background: transparent; }
+.rowtitle { font-weight: 600; }
+.rowdetail { font-size: 8.5pt; font-weight: 400; color: #9fb0bf; }
+button:disabled image { opacity: 0.35; }
+.group button.row:disabled { opacity: 0.45; color: #e4eef5; }
+.group button.row:disabled image { opacity: 1; }
+/* The queue: number, name and a quiet cross that shows on the row. */
+list { background: transparent; }
+list row { padding: 1px 4px; border-radius: 7px; color: #dbe6ee; background: transparent; }
+list row:hover { background: #2b3d4c; }
+list row:focus { background: #2b3d4c; box-shadow: inset 0 0 0 1px #68daca; outline-width: 0; }
+list row.here { background: #1b3a3a; color: #8dfcdd; font-weight: 600; }
+list row .rank { color: #8396a6; font-size: 9pt; }
+list row .none { padding: 14px; }
+button.cross { padding: 4px; min-width: 16px; min-height: 16px; background: transparent; opacity: 0.45; }
+list row:hover button.cross, button.cross:focus { opacity: 1; }
+button.cross:hover { background: #4a3037; }
 .group button.row { padding: 5px 10px; border-radius: 7px; background-color: transparent; }
 .group button.row:hover { background-color: #2b3d4c; }
 .group button.row:active { background-color: #1c6b62; }
-/* A small switch drawn on the right: knob, two round ends, the bar between. */
-.group button.toggle, .group button.toggle:hover, .group button.toggle:active, .group button.toggle:disabled {
-  background-repeat: no-repeat; background-size: 30px 16px; background-position: 96% 50%;
-  background-image:
-    radial-gradient(circle 5px at 8px 8px, #9fb0bf 88%, transparent 100%),
-    radial-gradient(circle 8px at 8px 8px, #3a4b5a 92%, transparent 100%),
-    radial-gradient(circle 8px at 22px 8px, #3a4b5a 92%, transparent 100%),
-    linear-gradient(to right, transparent 7px, #3a4b5a 7px, #3a4b5a 23px, transparent 23px);
-  background-origin: border-box; padding-right: 50px;
-}
-.group button.toggle.on, .group button.toggle:checked {
-  background-image:
-    radial-gradient(circle 5px at 22px 8px, #8dfcdd 88%, transparent 100%),
-    radial-gradient(circle 8px at 8px 8px, #1f6158 92%, transparent 100%),
-    radial-gradient(circle 8px at 22px 8px, #1f6158 92%, transparent 100%),
-    linear-gradient(to right, transparent 7px, #1f6158 7px, #1f6158 23px, transparent 23px);
-}
 button.soft.on { background: #1b4643; color: #8dfcdd; }
 popover separator { background: #334350; min-height: 1px; }
 popover entry { caret-color: #88f3d5; }
+/* GTK's own file dialog: its sidebar kept a light background. */
+placessidebar, placessidebar list, .sidebar { background: #10161f; color: #dbe6ee; }
 menuitem:hover, treeview:selected { background: #265349; color: #fff; }
 .toast, .badge { background: #223739; color: #9af1dc; border: 1px solid #345c59; padding: 5px 10px; border-radius: 8px; font-size: 9pt; font-weight: 600; }
 .toast { padding: 8px 14px; background: #152934; color: #defff6; font-size: 10.5pt; }

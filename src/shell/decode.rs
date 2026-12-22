@@ -267,7 +267,7 @@ impl App {
             p.mono([x + a / 2, y, a / 2, 22], value, 12, TEXT, RIGHT);
         };
         metric(83, "Active decoder", &active(s));
-        p.mono([x, 170, a, 18], "RECENT INPUT ESTIMATES", 11, ACCENT, LEFT);
+        p.eyebrow([x, 170, a, 18], "Recent input estimates", ACCENT, LEFT);
         p.label(
             [x, 191, a / 2, 22],
             &format!("Video  {}", bitrate(s.and_then(|v| v.video_bitrate_bps))),
@@ -355,10 +355,11 @@ impl App {
                 CENTER,
             );
         }
-        p.mono(
+        p.label(
             [x, 317, a, 17],
-            "UP TO 60 S · SHARED BITRATE SCALE",
-            10,
+            "Up to 60 seconds, both on one bitrate scale",
+            12,
+            400,
             MUTED,
             LEFT,
         );
@@ -399,7 +400,7 @@ impl App {
         let s = self.decode_latest();
         p.fill(0, 0, w + 1, h + 1, 0x121b26);
         p.fill(0, 0, 2, h, ACCENT);
-        p.mono([11, 5, w - 22, 18], "LIVE DECODE", 10, ACCENT, LEFT);
+        p.eyebrow([11, 5, w - 22, 18], "Live decode", ACCENT, LEFT);
         p.label(
             [11, 22, w - 22, 19],
             &format!(

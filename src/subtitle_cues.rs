@@ -1,5 +1,6 @@
 //! Searchable text from local SRT and WebVTT files. Data only: cue text is
 //! never interpreted as markup, a command or a link, and nothing is uploaded.
+use crate::languages::Lang;
 use std::{
     io::Read,
     path::Path,
@@ -48,7 +49,8 @@ impl Cue {
     }
 }
 
-pub fn read(path: &Path, cancel: &AtomicBool) -> Result<Vec<Cue>, &'static str> {
+/// `lang` is the preferred subtitle language, for files in an old encoding.
+pub fn read(path: &Path, lang: Lang, cancel: &AtomicBool) -> Result<Vec<Cue>, &'static str> {
     let format = Format::of(path).ok_or("Only SRT and WebVTT files can be searched.")?;
     let file = std::fs::File::open(path).map_err(|_| "Couldn't read this subtitle file.")?;
     let mut raw = Vec::new();
@@ -61,7 +63,7 @@ pub fn read(path: &Path, cancel: &AtomicBool) -> Result<Vec<Cue>, &'static str> 
     if cancel.load(Ordering::Acquire) {
         return Err("Cancelled.");
     }
-    let cues = parse(&decode(&raw), format, cancel);
+    let cues = parse(&decode(&raw, lang), format, cancel);
     if cancel.load(Ordering::Acquire) {
         return Err("Cancelled.");
     }
@@ -72,8 +74,8 @@ pub fn read(path: &Path, cancel: &AtomicBool) -> Result<Vec<Cue>, &'static str> 
 }
 
 /// UTF-8 (with or without BOM) and UTF-16 with BOM. Anything else that is
-/// not valid UTF-8 is read as Windows-1252, the common legacy SRT encoding.
-pub fn decode(bytes: &[u8]) -> String {
+/// not valid UTF-8 is read in the old Windows encoding of `lang`.
+pub fn decode(bytes: &[u8], lang: Lang) -> String {
     if let Some(rest) = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]) {
         return String::from_utf8_lossy(rest).into_owned();
     }
@@ -97,8 +99,54 @@ pub fn decode(bytes: &[u8]) -> String {
     }
     match std::str::from_utf8(bytes) {
         Ok(text) => text.to_owned(),
-        Err(_) => bytes.iter().map(|&b| windows_1252(b)).collect(),
+        Err(_) => mostly_utf8(bytes).unwrap_or_else(|| legacy(bytes, lang)),
     }
+}
+
+/// UTF-8 with a few stray bytes (merged or hand-edited files) keeps its
+/// other accents. Legacy text has hardly any valid multi-byte sequences.
+fn mostly_utf8(bytes: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(bytes);
+    let (mut good, mut bad) = (0usize, 0usize);
+    for c in text.chars().filter(|c| !c.is_ascii()) {
+        if c == char::REPLACEMENT_CHARACTER {
+            bad += 1;
+        } else {
+            good += 1;
+        }
+    }
+    (good > bad * 8).then(|| text.into_owned())
+}
+
+/// Windows code pages 1250, 1251 and 1254, from byte 0x80 up.
+const CENTRAL: &str = "€\u{fffd}‚\u{fffd}„…†‡\u{fffd}‰Š‹ŚŤŽŹ\u{fffd}‘’“”•–—\u{fffd}™š›śťžź\u{a0}ˇ˘Ł¤Ą¦§¨©Ş«¬\u{ad}®Ż°±˛ł´µ¶·¸ąş»Ľ˝ľżŔÁÂĂÄĹĆÇČÉĘËĚÍÎĎĐŃŇÓÔŐÖ×ŘŮÚŰÜÝŢßŕáâăäĺćçčéęëěíîďđńňóôőö÷řůúűüýţ˙";
+const CYRILLIC: &str = "ЂЃ‚ѓ„…†‡€‰Љ‹ЊЌЋЏђ‘’“”•–—\u{fffd}™љ›њќћџ\u{a0}ЎўЈ¤Ґ¦§Ё©Є«¬\u{ad}®Ї°±Ііґµ¶·ё№є»јЅѕїАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя";
+const TURKISH: &str = "€\u{fffd}‚ƒ„…†‡ˆ‰Š‹Œ\u{fffd}\u{fffd}\u{fffd}\u{fffd}‘’“”•–—˜™š›œ\u{fffd}\u{fffd}Ÿ\u{a0}¡¢£¤¥¦§¨©ª«¬\u{ad}®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ";
+
+/// Text in the old Windows encoding of the preferred subtitle language;
+/// Western European when nothing else is known.
+fn legacy(bytes: &[u8], lang: Lang) -> String {
+    let page = match lang.code() {
+        "pl" | "hr" => CENTRAL,
+        "ru" => CYRILLIC,
+        // Serbian is written both ways: Cyrillic text is nearly all high
+        // bytes, Latin text only has a few.
+        "sr" => {
+            let high = bytes.iter().filter(|b| **b >= 0xc0).count();
+            let latin = bytes.iter().filter(|b| b.is_ascii_alphabetic()).count();
+            if high > latin { CYRILLIC } else { CENTRAL }
+        }
+        "tr" => TURKISH,
+        _ => return bytes.iter().map(|&b| windows_1252(b)).collect(),
+    };
+    let page: Vec<char> = page.chars().collect();
+    bytes
+        .iter()
+        .map(|&b| match b {
+            0x80.. => page[usize::from(b - 0x80)],
+            _ => char::from(b),
+        })
+        .collect()
 }
 
 pub(crate) fn windows_1252(b: u8) -> char {
@@ -569,18 +617,42 @@ mod tests {
 
     #[test]
     fn decodes_bom_utf16_and_legacy_codepage() {
-        assert_eq!(decode(b"\xef\xbb\xbfcaf\xc3\xa9"), "café");
+        assert_eq!(decode(b"\xef\xbb\xbfcaf\xc3\xa9", Lang::default()), "café");
         let le: Vec<u8> = [0xff, 0xfe]
             .into_iter()
             .chain("Hé".encode_utf16().flat_map(u16::to_le_bytes))
             .collect();
-        assert_eq!(decode(&le), "Hé");
+        assert_eq!(decode(&le, Lang::default()), "Hé");
         let be: Vec<u8> = [0xfe, 0xff]
             .into_iter()
             .chain("Hé".encode_utf16().flat_map(u16::to_be_bytes))
             .collect();
-        assert_eq!(decode(&be), "Hé");
-        assert_eq!(decode(b"caf\xe9 \x93hi\x94"), "café “hi”");
+        assert_eq!(decode(&be, Lang::default()), "Hé");
+        assert_eq!(decode(b"caf\xe9 \x93hi\x94", Lang::default()), "café “hi”");
+    }
+
+    #[test]
+    fn a_stray_byte_does_not_garble_a_utf8_file() {
+        let mut bytes = "Où est le café près de l’hôtel ? Là-bas, à côté."
+            .as_bytes()
+            .to_vec();
+        bytes.push(0xe9);
+        let text = decode(&bytes, Lang::default());
+        assert!(text.starts_with("Où est le café près"), "{text}");
+    }
+
+    #[test]
+    fn old_encodings_follow_the_preferred_subtitle_language() {
+        let lang = Lang::from_code;
+        assert_eq!(decode(b"\xbf\xf3\xb3w", lang("pl")), "żółw");
+        assert_eq!(decode(b"\xcf\xf0\xe8\xe2\xe5\xf2", lang("ru")), "Привет");
+        assert_eq!(decode(b"\xcf\xf0\xe8\xe2\xe5\xf2", lang("sr")), "Привет");
+        assert_eq!(decode(b"Ka\x9ae, \x9eivot", lang("sr")), "Kaše, život");
+        assert_eq!(decode(b"\xfe\xfd\xf0", lang("tr")), "şığ");
+        assert_eq!(decode(b"caf\xe9", lang("de")), "café");
+        for page in [CENTRAL, CYRILLIC, TURKISH] {
+            assert_eq!(page.chars().count(), 128);
+        }
     }
 
     #[test]
@@ -679,9 +751,21 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let file = root.join("a.srt");
         std::fs::write(&file, "00:00:01,000 --> 00:00:02,000\nHi\n").unwrap();
-        assert_eq!(read(&file, &AtomicBool::new(false)).unwrap().len(), 1);
-        assert!(read(&file, &AtomicBool::new(true)).is_err());
-        assert!(read(&root.join("a.ass"), &AtomicBool::new(false)).is_err());
+        assert_eq!(
+            read(&file, Lang::default(), &AtomicBool::new(false))
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(read(&file, Lang::default(), &AtomicBool::new(true)).is_err());
+        assert!(
+            read(
+                &root.join("a.ass"),
+                Lang::default(),
+                &AtomicBool::new(false)
+            )
+            .is_err()
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]

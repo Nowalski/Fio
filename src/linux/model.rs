@@ -72,7 +72,7 @@ pub fn files(paths: Vec<PathBuf>) -> (Vec<PathBuf>, usize) {
                     };
                     media::is_picture(a)
                         .cmp(&media::is_picture(b))
-                        .then_with(|| media::natural_cmp(&name(a), &name(b)))
+                        .then_with(|| media::natural_name_cmp(&name(a), &name(b)))
                         .then_with(|| name(a).cmp(&name(b)))
                 });
                 (files, 0)
@@ -575,6 +575,13 @@ pub fn dialogue_boost(private: bool) -> bool {
 }
 pub fn save_dialogue_boost(private: bool, on: bool) -> io::Result<()> {
     save_state_flag(private, "dialogue-boost", on)
+}
+/// Off unless chosen, as mpv itself has it.
+pub fn replay_gain(private: bool) -> bool {
+    state_flag(private, "replaygain")
+}
+pub fn save_replay_gain(private: bool, on: bool) -> io::Result<()> {
+    save_state_flag(private, "replaygain", on)
 }
 pub fn marks_path(p: &Path, private: bool) -> Option<PathBuf> {
     let dir = state_root(private)?;

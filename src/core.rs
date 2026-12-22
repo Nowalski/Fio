@@ -15,7 +15,7 @@ pub fn title(path: &Path) -> String {
         .into_owned()
 }
 
-pub use crate::media::{natural_cmp, parse_time};
+pub use crate::media::parse_time;
 
 /// Scans only the folder selected by the user; never recursively follows links.
 pub fn scan(
@@ -58,7 +58,7 @@ pub fn scan(
                 batch.sort_by(|a, b| {
                     media::is_picture(&a.1)
                         .cmp(&media::is_picture(&b.1))
-                        .then_with(|| natural_cmp(&a.0, &b.0))
+                        .then_with(|| media::natural_name_cmp(&a.0, &b.0))
                         .then_with(|| a.0.cmp(&b.0))
                 });
                 for (_, item) in batch {
@@ -239,6 +239,8 @@ pub struct Settings {
     pub timeline_previews: bool,
     pub automatic_intros: bool,
     pub dialogue_boost: bool,
+    /// ReplayGain: even out the volume of tagged music.
+    pub replay_gain: bool,
     /// Preferences › Advanced.
     pub skip_intros: bool,
     pub pause_minimized: bool,
@@ -260,6 +262,9 @@ pub struct Settings {
     recent_changes: Vec<Recent>,
     #[serde(skip)]
     clear_on_save: bool,
+    /// Files this window had open when another window cleared the history.
+    #[serde(skip)]
+    forgotten: Vec<PathBuf>,
 }
 
 #[derive(Clone, Copy)]
@@ -274,6 +279,7 @@ struct Preferences {
     timeline_previews: bool,
     automatic_intros: bool,
     dialogue_boost: bool,
+    replay_gain: bool,
     skip_intros: bool,
     pause_minimized: bool,
     long_seek: bool,
@@ -297,6 +303,7 @@ impl Default for Settings {
             timeline_previews: true,
             automatic_intros: true,
             dialogue_boost: false,
+            replay_gain: false,
             skip_intros: false,
             pause_minimized: false,
             long_seek: false,
@@ -311,6 +318,7 @@ impl Default for Settings {
             device_baseline: String::new(),
             recent_changes: Vec::new(),
             clear_on_save: false,
+            forgotten: Vec::new(),
         }
     }
 }
@@ -344,6 +352,7 @@ impl Settings {
             timeline_previews: self.timeline_previews,
             automatic_intros: self.automatic_intros,
             dialogue_boost: self.dialogue_boost,
+            replay_gain: self.replay_gain,
             skip_intros: self.skip_intros,
             pause_minimized: self.pause_minimized,
             long_seek: self.long_seek,
@@ -386,6 +395,11 @@ impl Settings {
         s.baseline = Some(s.saved_preferences());
         s.device_baseline = s.audio_device.clone();
         s
+    }
+    /// A file is being opened on purpose: it may be remembered again.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn opened(&mut self) {
+        self.forgotten.clear();
     }
     pub fn clear_recent(&mut self) {
         self.recent.clear();
@@ -465,6 +479,7 @@ impl Settings {
             timeline_previews,
             automatic_intros,
             dialogue_boost,
+            replay_gain,
             skip_intros,
             pause_minimized,
             long_seek,
@@ -525,9 +540,16 @@ impl Settings {
         if self.clear_on_save || !disk.history {
             let _ = fs::remove_file(&damaged);
         }
-        if self.clear_on_save {
-            self.history_epoch = disk.history_epoch;
+        if !self.clear_on_save && self.history_epoch != disk.history_epoch {
+            // Another window cleared the history. What this window recorded
+            // before is gone for good; files opened from now on count.
+            self.forgotten = self
+                .recent_changes
+                .drain(..)
+                .map(|item| item.path)
+                .collect();
         }
+        self.history_epoch = disk.history_epoch;
         for r in &mut disk.recent {
             r.tracks = std::mem::take(&mut r.tracks).bounded();
         }
@@ -594,7 +616,7 @@ impl Settings {
         length: f64,
         identity: Option<Identity>,
     ) {
-        if self.history {
+        if self.history && !self.forgotten.iter().any(|gone| same_path(gone, path)) {
             // A file can be admitted before its first timing snapshot arrives.
             // Keep an existing resume for this exact file if closing/switching
             // during that gap; a real zero position with known length still resets.
@@ -714,7 +736,7 @@ mod tests {
     #[test]
     fn natural_order() {
         let mut a = ["ep10", "ep1", "Ep09", "EP2"];
-        a.sort_by(|a, b| natural_cmp(a, b));
+        a.sort_by(|a, b| crate::media::natural_cmp(a, b));
         assert_eq!(a, ["ep1", "EP2", "Ep09", "ep10"]);
     }
     #[test]
@@ -930,7 +952,16 @@ mod tests {
         a.write_to(&path).unwrap();
         b.dark_menus = false;
         b.write_to(&path).unwrap();
-        b.remember(&old, 14., 60.);
+        b.remember(&other, 16., 60.);
+        b.write_to(&path).unwrap();
+        assert!(Settings::load_from(Some(&path)).recent.is_empty());
+        // A film opened after the clear is history again, in this window too.
+        b.opened();
+        b.remember(&fresh, 20., 60.);
+        b.write_to(&path).unwrap();
+        let kept = Settings::load_from(Some(&path)).recent;
+        assert!(kept.len() == 1 && kept[0].path == fresh);
+        b.clear_recent();
         b.write_to(&path).unwrap();
 
         let mut merged = Settings::load_from(Some(&path));

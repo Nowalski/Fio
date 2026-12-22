@@ -577,11 +577,16 @@ impl App {
             return;
         }
         let active = self.loaded && !self.loading;
+        let next = self.queue_neighbor(1).is_some();
+        let previous = self.queue_neighbor(-1).is_some();
+        // A file that failed keeps Next and Previous working, also from the
+        // keyboard or a headset while Fio is in the background.
+        let stuck = self.fail.is_some() && !self.loading && !self.dead && (next || previous);
         let update = Snapshot {
             generation: self.source_generation,
-            has_media: active,
+            has_media: active || stuck,
             audio: self.info.audio_only(),
-            motion: active && !self.info.still,
+            motion: (active && !self.info.still) || stuck,
             playing: active
                 && !self.state.eof
                 && if self.compare.is_some() {
@@ -589,8 +594,8 @@ impl App {
                 } else {
                     !self.state.paused
                 },
-            next: active && self.queue_neighbor(1).is_some(),
-            previous: active && self.queue_neighbor(-1).is_some(),
+            next: (active || stuck) && next,
+            previous: (active || stuck) && previous,
             seconds: self.state.position.max(0.) as u32,
             length: if active && !self.info.still && self.timeline_enabled() {
                 self.seek_span().unwrap_or_default().max(0.) as u32
@@ -618,7 +623,22 @@ impl App {
         self.sync_windows_transport();
     }
     pub(super) fn windows_transport_action(&mut self, action: Action) -> bool {
-        if !self.loaded || self.loading || self.closing {
+        if self.closing || self.dead {
+            return false;
+        }
+        // Also while a file is opening or after it failed, like Page Down.
+        match action {
+            Action::Next if self.queue_neighbor(1).is_some() => {
+                self.action(NEXT);
+                return true;
+            }
+            Action::Previous if self.queue_neighbor(-1).is_some() => {
+                self.action(PREV);
+                return true;
+            }
+            _ => {}
+        }
+        if !self.loaded || self.loading {
             return false;
         }
         // A choice made while minimized outlives the automatic pause.
@@ -629,8 +649,6 @@ impl App {
             self.paused_for_minimize = false;
         }
         match action {
-            Action::Next if self.queue_neighbor(1).is_some() => self.action(NEXT),
-            Action::Previous if self.queue_neighbor(-1).is_some() => self.action(PREV),
             Action::Toggle if !self.info.still => self.action(PLAY),
             Action::Play | Action::Pause if !self.info.still => {
                 let playing = if self.compare.is_some() {

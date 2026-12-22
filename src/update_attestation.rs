@@ -95,8 +95,18 @@ fn verify_approval(bundle: &Bundle, digest: &str, expected: &Predicate) -> Optio
         .then_some(())
 }
 
-pub fn check(candidate: &ApiOffer) -> Option<Offer> {
-    check_with(candidate, bytes)
+const NO_ANSWER: &str = "Couldn't download the release approval. Try again in a moment.";
+
+/// `Err` only when the approval could not be downloaded: that says nothing
+/// about the release. A missing or wrong approval is `Ok(None)`.
+pub fn check(candidate: &ApiOffer) -> Result<Option<Offer>, &'static str> {
+    let mut failed = false;
+    let offer = check_with(candidate, |url, kind, limit| {
+        bytes(url, kind, limit).inspect_err(|e| {
+            failed = e.kind() != std::io::ErrorKind::NotFound;
+        })
+    });
+    if failed { Err(NO_ANSWER) } else { Ok(offer) }
 }
 
 fn check_with(

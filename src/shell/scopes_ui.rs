@@ -442,7 +442,7 @@ impl App {
         let cell_w = (w + 8) / cols;
         let cell_h = (bottom - 124) / cols;
         let hdr = self.hdr_frame();
-        for (i, title) in ["RGB PARADE", "Y′ WAVEFORM", "VECTORSCOPE", "RGB HISTOGRAM"]
+        for (i, title) in ["RGB parade", "Y′ waveform", "Vectorscope", "RGB histogram"]
             .into_iter()
             .enumerate()
         {
@@ -458,18 +458,18 @@ impl App {
             let (cw, ch) = (cell_w - 8, cell_h - 8);
             let source = hdr.filter(|_| i == 1 || i == 3);
             let title = match (i, source.is_some()) {
-                (1, true) => "SOURCE PQ WAVEFORM",
-                (3, true) => "SOURCE PQ HISTOGRAM",
+                (1, true) => "Source PQ waveform",
+                (3, true) => "Source PQ histogram",
                 _ => title,
             };
             p.fill(cx, cy, cw, ch, OFF);
-            p.mono([cx + 9, cy + 3, cw - 18, 20], title, 11, MUTED, LEFT);
+            p.eyebrow([cx + 9, cy + 3, cw - 18, 20], title, MUTED, LEFT);
             if cw >= 208 || !quad {
-                let reference = ["0–255", "0–255", "Cb / Cr", "LOG"];
+                let reference = ["0–255", "0–255", "Cb / Cr", "Log"];
                 p.mono(
                     [cx + 9, cy + 3, cw - 18, 20],
                     if source.is_some() {
-                        if i == 1 { "0–10k nits" } else { "LOG COUNT" }
+                        if i == 1 { "0–10k nits" } else { "Log count" }
                     } else {
                         reference[i]
                     },
@@ -499,11 +499,11 @@ impl App {
         }
         let y = bottom;
         let clock = if self.state.paused {
-            "PAUSED"
+            "Paused"
         } else if self.scopes.misses > 0 {
-            "LAST"
+            "Last"
         } else {
-            "LIVE"
+            "Live"
         };
         let t = format!("{clock}  {}", stamp(frame.at, true));
         p.mono(

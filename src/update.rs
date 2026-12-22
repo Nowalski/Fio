@@ -472,6 +472,9 @@ fn request(
         if status == 404 {
             return Ok(Transfer::Missing);
         }
+        if matches!(status, 403 | 429) {
+            return Err(io::ErrorKind::QuotaExceeded.into());
+        }
         if status != 200 {
             return Err(io::Error::other(
                 "The published release could not be fetched.",
@@ -578,7 +581,7 @@ pub fn check(channel: Channel) -> Result<Check, &'static str> {
     } else {
         let outcome = public::check(channel)?;
         if let public::Status::Available(page) = &outcome
-            && let Some(offer) = attestation::check(&page.candidate)
+            && let Some(offer) = attestation::check(&page.candidate)?
         {
             return Ok(Check::Signed(Some(Box::new(offer))));
         }

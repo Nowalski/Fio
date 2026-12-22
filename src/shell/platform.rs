@@ -190,6 +190,9 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
     if settings.dialogue_boost {
         engine.send(Command::Control(crate::dialogue::command(true)));
     }
+    if settings.replay_gain {
+        engine.run(&["set", "replaygain", crate::dialogue::replay_gain(true)]);
+    }
     if let Some(path) = first.as_ref() {
         engine.send(Command::Open(
             1,
@@ -431,6 +434,11 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         DispatchMessageW(&m);
     }
     let app = APP.with(|cell| cell.borrow_mut().take());
+    // A download cancelled by quitting deletes its partial file when its
+    // thread ends. The window is already hidden; give it a moment.
+    if let Some(job) = app.as_ref().and_then(|a| a.update_task.as_ref()) {
+        let _ = job.recv_timeout(Duration::from_secs(6));
+    }
     DestroyWindow(hwnd);
     if let Some(a) = app {
         DeleteObject(a.tool.font);
@@ -666,6 +674,17 @@ impl App {
         // WM_KEYDOWN bit 30 marks a repeat, not a new H press.
         // Keep this below editable controls and Ctrl shortcut routing.
         if c == 'H' && key_data & (1 << 30) != 0 {
+            return true;
+        }
+        // "?" sits on another key on German, French and other keyboards.
+        // Frame Lab keeps Shift with + and - for whole frames.
+        let help = VkKeyScanW(u16::from(b'?'));
+        if shift
+            && help >> 8 == 1
+            && k == (help & 0xff) as u16
+            && !(self.compare.is_some() && matches!(k, VK_OEM_PLUS | VK_OEM_MINUS))
+        {
+            self.action(HELP);
             return true;
         }
         match k {

@@ -115,10 +115,40 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     a.len().cmp(&b.len())
 }
 
+/// Orders file names by their stem first, so "Toy Story.mkv" comes before
+/// "Toy Story 2.mkv" (a space sorts before the dot of the extension).
+pub fn natural_name_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let stem = |s: &str| s.rfind('.').filter(|&i| i > 0).unwrap_or(s.len());
+    natural_cmp(&a[..stem(a)], &b[..stem(b)]).then_with(|| natural_cmp(a, b))
+}
+
 pub fn extension(path: &Path, valid: &[&str]) -> bool {
     path.extension()
         .and_then(|s| s.to_str())
         .is_some_and(|s| valid.iter().any(|e| s.eq_ignore_ascii_case(e)))
+}
+/// From a sorted folder listing, the files after `current` of its own kind
+/// (video, audio or picture), so cover art doesn't join a run of episodes.
+pub fn following(files: Vec<PathBuf>, current: &Path) -> Vec<PathBuf> {
+    let kind = |p: &Path| {
+        [VIDEO, AUDIO, PICTURES]
+            .iter()
+            .position(|list| extension(p, list))
+    };
+    let name = |p: &Path| p.file_name().unwrap_or_default().to_os_string();
+    let here = name(current);
+    let Some(at) = files.iter().position(|p| name(p) == here).or_else(|| {
+        files
+            .iter()
+            .position(|p| name(p).eq_ignore_ascii_case(&here))
+    }) else {
+        return Vec::new();
+    };
+    files
+        .into_iter()
+        .skip(at + 1)
+        .filter(|p| kind(p) == kind(current))
+        .collect()
 }
 pub fn is_picture(path: &Path) -> bool {
     extension(path, PICTURES)
@@ -508,6 +538,41 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_first_film_comes_before_its_sequels() {
+        let mut names = [
+            "Toy Story 3.mkv",
+            "Ep 1.5.mkv",
+            "Toy Story.mkv",
+            "ep10.mkv",
+            "Toy Story 2.mkv",
+            "Ep 1.mkv",
+            "ep2.mkv",
+        ];
+        names.sort_by(|a, b| natural_name_cmp(a, b));
+        assert_eq!(
+            names,
+            [
+                "Ep 1.mkv",
+                "Ep 1.5.mkv",
+                "ep2.mkv",
+                "ep10.mkv",
+                "Toy Story.mkv",
+                "Toy Story 2.mkv",
+                "Toy Story 3.mkv",
+            ]
+        );
+    }
+    #[test]
+    fn only_later_files_of_the_same_kind_follow() {
+        let all = ["E1.mkv", "E2.mkv", "E3.mp4", "theme.mp3", "cover.jpg"];
+        let list = || all.map(|n| Path::new("/tv").join(n)).to_vec();
+        let after = |n: &str| following(list(), &Path::new("/tv").join(n));
+        assert_eq!(after("E1.mkv"), list()[1..3]);
+        assert!(after("E3.mp4").is_empty());
+        assert!(after("gone.mkv").is_empty());
+        assert_eq!(after("e2.MKV"), list()[2..3]);
+    }
     #[test]
     fn typed_times_parse_like_the_windows_field() {
         assert_eq!(parse_time("1:02:03"), Some(3723.));

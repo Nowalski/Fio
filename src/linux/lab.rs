@@ -254,8 +254,13 @@ impl Desktop {
         let (b, offset, wipe) = (lab.path.clone(), lab.offset, lab.wipe);
         let at = self.position + offset;
         self.lab_close();
-        // Keep the queue position, so Next and Previous still work.
-        let index = self.queue.iter().position(|p| p == &b);
+        // Keep the queue position, so Next and Previous still work. A B
+        // from outside the queue takes A's place; swapping back restores it.
+        let index = self.queue.iter().position(|p| p == &b).or_else(|| {
+            let i = self.current?;
+            *self.queue.get_mut(i)? = b.clone();
+            Some(i)
+        });
         self.open(Source::File(b), index, true)?;
         self.lab_pending = Some((a, -offset, wipe, at));
         Ok(())
@@ -285,6 +290,11 @@ impl Desktop {
     /// Polled by the main loop: drain B's events, then keep B aligned.
     pub(super) fn lab_tick(&mut self) -> Result<(), String> {
         self.lab_after_swap()?;
+        // This runs on every pass of the main loop: ask mpv nothing while
+        // Frame Lab is closed.
+        if self.lab.is_none() {
+            return Ok(());
+        }
         let a_paused = self.paused;
         let a_speed = self.player.number("speed").unwrap_or(1.);
         let a_pos = self.player.number("time-pos").unwrap_or(self.position);

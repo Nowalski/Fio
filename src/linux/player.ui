@@ -787,7 +787,7 @@
         <property name="spacing">8</property>
         <property name="orientation">vertical</property>
         <property name="margin">14</property>
-        <property name="width-request">340</property>
+        <property name="width-request">380</property>
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
@@ -816,10 +816,21 @@
           </object>
         </child>
         <child>
-          <object class="GtkComboBoxText" id="items">
+          <object class="GtkScrolledWindow" id="queue_scroll">
             <property name="visible">True</property>
-            <property name="tooltip-text">Select a file in your queue</property>
-            <property name="hexpand">1</property>
+            <property name="hscrollbar-policy">never</property>
+            <property name="propagate-natural-height">True</property>
+            <property name="min-content-height">64</property>
+            <property name="max-content-height">270</property>
+            <child>
+              <object class="GtkListBox" id="queue_list">
+                <property name="visible">True</property>
+                <property name="activate-on-single-click">True</property>
+              </object>
+            </child>
+            <style>
+              <class name="group"/>
+            </style>
           </object>
         </child>
         <child>
@@ -860,19 +871,21 @@
           </object>
         </child>
         <child>
-          <object class="GtkComboBoxText" id="queue_remove">
+          <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="tooltip-text">Remove a file from the queue. The file itself is not deleted.</property>
-            <property name="hexpand">1</property>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="queue_repeat">
-            <property name="visible">True</property>
-            <property name="label">Repeat queue: off</property>
-            <property name="tooltip-text">Start again at the first file after the last one</property>
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkButton" id="queue_repeat">
+                <property name="visible">True</property>
+                <property name="label">Repeat queue: off</property>
+                <property name="tooltip-text">Start again at the first file after the last one</property>
+                <style>
+                  <class name="row"/>
+                </style>
+              </object>
+            </child>
             <style>
-              <class name="soft"/>
+              <class name="group"/>
             </style>
           </object>
         </child>
@@ -908,6 +921,16 @@
                 </style>
               </object>
             </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="add_following">
+            <property name="visible">True</property>
+            <property name="label">Add next files from this folder</property>
+            <property name="tooltip-text">Add the files that follow the playing one in its folder</property>
+            <style>
+              <class name="soft"/>
+            </style>
           </object>
         </child>
         <child>
@@ -1142,84 +1165,95 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel">
-            <property name="visible">True</property>
-            <property name="label">Playback speed</property>
-            <property name="xalign">0</property>
-            <style>
-              <class name="subtle"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkComboBoxText" id="speed">
-            <property name="visible">True</property>
-            <property name="tooltip-text">Choose playback speed</property>
-            <property name="hexpand">1</property>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel">
-            <property name="visible">True</property>
-            <property name="label">Sleep timer  ·  Z</property>
-            <property name="xalign">0</property>
-            <style>
-              <class name="subtle"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkComboBoxText" id="sleep">
-            <property name="visible">True</property>
-            <property name="tooltip-text">Pause playback later. Only pauses Fio.</property>
-            <property name="hexpand">1</property>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel" id="loop_text">
-            <property name="visible">True</property>
-            <property name="label">A-B loop</property>
-            <property name="xalign">0</property>
-            <style>
-              <class name="subtle"/>
-            </style>
-          </object>
-        </child>
-        <child>
           <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="spacing">6</property>
-            <property name="homogeneous">1</property>
+            <property name="spacing">8</property>
+            <property name="orientation">vertical</property>
             <child>
-              <object class="GtkButton" id="loop_a">
+              <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">Start here</property>
-                <property name="tooltip-text">Set the loop start at the current time</property>
+                <property name="label">Playback speed</property>
+                <property name="xalign">0</property>
                 <style>
-                  <class name="soft"/>
+                  <class name="subtle"/>
                 </style>
               </object>
             </child>
             <child>
-              <object class="GtkButton" id="loop_b">
+              <object class="GtkComboBoxText" id="speed">
                 <property name="visible">True</property>
-                <property name="label">End here</property>
-                <property name="tooltip-text">Set the loop end and start looping</property>
+                <property name="tooltip-text">Choose playback speed</property>
+                <property name="hexpand">1</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Sleep timer  ·  Z</property>
+                <property name="xalign">0</property>
                 <style>
-                  <class name="soft"/>
+                  <class name="subtle"/>
                 </style>
               </object>
             </child>
             <child>
-              <object class="GtkButton" id="loop_clear">
+              <object class="GtkComboBoxText" id="sleep">
                 <property name="visible">True</property>
-                <property name="label">Clear</property>
-                <property name="tooltip-text">Stop looping</property>
+                <property name="tooltip-text">Pause playback later. Only pauses Fio.</property>
+                <property name="hexpand">1</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="loop_text">
+                <property name="visible">True</property>
+                <property name="label">A-B loop</property>
+                <property name="xalign">0</property>
                 <style>
-                  <class name="soft"/>
+                  <class name="subtle"/>
                 </style>
               </object>
             </child>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <property name="homogeneous">1</property>
+                <child>
+                  <object class="GtkButton" id="loop_a">
+                    <property name="visible">True</property>
+                    <property name="label">Start here</property>
+                    <property name="tooltip-text">Set the loop start at the current time</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="loop_b">
+                    <property name="visible">True</property>
+                    <property name="label">End here</property>
+                    <property name="tooltip-text">Set the loop end and start looping</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="loop_clear">
+                    <property name="visible">True</property>
+                    <property name="label">Clear</property>
+                    <property name="tooltip-text">Stop looping</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <style>
+              <class name="group"/>
+              <class name="card"/>
+            </style>
           </object>
         </child>
         <child>
@@ -1234,180 +1268,191 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel">
-            <property name="visible">True</property>
-            <property name="label">Aspect ratio</property>
-            <property name="xalign">0</property>
-            <style>
-              <class name="subtle"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkComboBoxText" id="aspect">
-            <property name="visible">True</property>
-            <property name="tooltip-text">Choose the display aspect ratio</property>
-            <property name="hexpand">1</property>
-          </object>
-        </child>
-        <child>
           <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="spacing">6</property>
-            <child>
-              <object class="GtkButton" id="turn">
-                <property name="visible">True</property>
-                <property name="label">Rotate 90°</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="reset">
-                <property name="visible">True</property>
-                <property name="label">Reset picture</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox">
-            <property name="visible">True</property>
-            <property name="spacing">6</property>
+            <property name="spacing">8</property>
+            <property name="orientation">vertical</property>
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">Viewing look</property>
+                <property name="label">Aspect ratio</property>
                 <property name="xalign">0</property>
-                <property name="hexpand">1</property>
                 <style>
                   <class name="subtle"/>
                 </style>
               </object>
             </child>
             <child>
-              <object class="GtkLabel" id="bright_text">
+              <object class="GtkComboBoxText" id="aspect">
                 <property name="visible">True</property>
-                <property name="label">+0</property>
-                <property name="tooltip-text">Brightness</property>
+                <property name="tooltip-text">Choose the display aspect ratio</property>
+                <property name="hexpand">1</property>
               </object>
             </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel" id="look_state">
-            <property name="visible">True</property>
-            <property name="label">Open a local SDR movie to adjust its picture.</property>
-            <property name="xalign">0</property>
-            <property name="wrap">True</property>
-            <property name="max-width-chars">38</property>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkButton" id="turn">
+                    <property name="visible">True</property>
+                    <property name="label">Rotate 90°</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="reset">
+                    <property name="visible">True</property>
+                    <property name="label">Reset picture</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="visible">True</property>
+                    <property name="label">Viewing look</property>
+                    <property name="xalign">0</property>
+                    <property name="hexpand">1</property>
+                    <style>
+                      <class name="subtle"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="bright_text">
+                    <property name="visible">True</property>
+                    <property name="label">+0</property>
+                    <property name="tooltip-text">Brightness</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="look_state">
+                <property name="visible">True</property>
+                <property name="label">Open a local SDR movie to adjust its picture.</property>
+                <property name="xalign">0</property>
+                <property name="wrap">True</property>
+                <property name="max-width-chars">38</property>
+                <style>
+                  <class name="small"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkScale" id="bright">
+                <property name="visible">True</property>
+                <property name="sensitive">False</property>
+                <property name="tooltip-text">Picture brightness for SDR viewing, −30 to +30</property>
+                <property name="hexpand">1</property>
+                <property name="draw-value">0</property>
+                <property name="digits">0</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <property name="homogeneous">True</property>
+                <child>
+                  <object class="GtkButton" id="look_cinema">
+                    <property name="visible">True</property>
+                    <property name="sensitive">False</property>
+                    <property name="label">Cinema: off</property>
+                    <property name="tooltip-text">A gentle film-style grade for Rec.709 SDR movies</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="look_reset">
+                    <property name="visible">True</property>
+                    <property name="sensitive">False</property>
+                    <property name="label">Original</property>
+                    <property name="tooltip-text">Turn the look off and reset brightness</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Crop black bars</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="crop_state">
+                <property name="visible">True</property>
+                <property name="label">Pause on a bright scene, then detect.</property>
+                <property name="xalign">0</property>
+                <property name="wrap">True</property>
+                <property name="max-width-chars">38</property>
+                <style>
+                  <class name="small"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <property name="homogeneous">True</property>
+                <child>
+                  <object class="GtkButton" id="crop_detect">
+                    <property name="visible">True</property>
+                    <property name="label">Detect</property>
+                    <property name="tooltip-text">Measure black bars in the current frame</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="crop_apply">
+                    <property name="visible">True</property>
+                    <property name="sensitive">False</property>
+                    <property name="label">Apply</property>
+                    <property name="tooltip-text">Crop the measured bars for this file</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="crop_reset">
+                    <property name="visible">True</property>
+                    <property name="sensitive">False</property>
+                    <property name="label">Reset</property>
+                    <property name="tooltip-text">Show the full frame again</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
             <style>
-              <class name="small"/>
+              <class name="group"/>
+              <class name="card"/>
             </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkScale" id="bright">
-            <property name="visible">True</property>
-            <property name="sensitive">False</property>
-            <property name="tooltip-text">Picture brightness for SDR viewing, −30 to +30</property>
-            <property name="hexpand">1</property>
-            <property name="draw-value">0</property>
-            <property name="digits">0</property>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox">
-            <property name="visible">True</property>
-            <property name="spacing">6</property>
-            <property name="homogeneous">True</property>
-            <child>
-              <object class="GtkButton" id="look_cinema">
-                <property name="visible">True</property>
-                <property name="sensitive">False</property>
-                <property name="label">Cinema: off</property>
-                <property name="tooltip-text">A gentle film-style grade for Rec.709 SDR movies</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="look_reset">
-                <property name="visible">True</property>
-                <property name="sensitive">False</property>
-                <property name="label">Original</property>
-                <property name="tooltip-text">Turn the look off and reset brightness</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel">
-            <property name="visible">True</property>
-            <property name="label">Crop black bars</property>
-            <property name="xalign">0</property>
-            <style>
-              <class name="subtle"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel" id="crop_state">
-            <property name="visible">True</property>
-            <property name="label">Pause on a bright scene, then detect.</property>
-            <property name="xalign">0</property>
-            <property name="wrap">True</property>
-            <property name="max-width-chars">38</property>
-            <style>
-              <class name="small"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox">
-            <property name="visible">True</property>
-            <property name="spacing">6</property>
-            <property name="homogeneous">True</property>
-            <child>
-              <object class="GtkButton" id="crop_detect">
-                <property name="visible">True</property>
-                <property name="label">Detect</property>
-                <property name="tooltip-text">Measure black bars in the current frame</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="crop_apply">
-                <property name="visible">True</property>
-                <property name="sensitive">False</property>
-                <property name="label">Apply</property>
-                <property name="tooltip-text">Crop the measured bars for this file</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="crop_reset">
-                <property name="visible">True</property>
-                <property name="sensitive">False</property>
-                <property name="label">Reset</property>
-                <property name="tooltip-text">Show the full frame again</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
           </object>
         </child>
         <child>
@@ -1425,7 +1470,6 @@
                 <property name="tooltip-text">Remove comb lines from interlaced video, such as TV recordings and DVDs. For this file only.</property>
                 <style>
                   <class name="row"/>
-                  <class name="toggle"/>
                 </style>
               </object>
             </child>
@@ -1443,46 +1487,57 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel">
-            <property name="visible">True</property>
-            <property name="label">Audio offset</property>
-            <property name="xalign">0</property>
-            <style>
-              <class name="subtle"/>
-            </style>
-          </object>
-        </child>
-        <child>
           <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="spacing">6</property>
+            <property name="spacing">8</property>
+            <property name="orientation">vertical</property>
             <child>
-              <object class="GtkButton" id="audio_earlier">
+              <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">−50 ms</property>
-                <property name="tooltip-text">Play audio earlier</property>
+                <property name="label">Audio offset</property>
+                <property name="xalign">0</property>
                 <style>
-                  <class name="soft"/>
+                  <class name="subtle"/>
                 </style>
               </object>
             </child>
             <child>
-              <object class="GtkLabel" id="audio_delay_text">
+              <object class="GtkBox">
                 <property name="visible">True</property>
-                <property name="label">0 ms</property>
-                <property name="hexpand">1</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkButton" id="audio_earlier">
+                    <property name="visible">True</property>
+                    <property name="label">−50 ms</property>
+                    <property name="tooltip-text">Play audio earlier</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="audio_delay_text">
+                    <property name="visible">True</property>
+                    <property name="label">0 ms</property>
+                    <property name="hexpand">1</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="audio_later">
+                    <property name="visible">True</property>
+                    <property name="label">+50 ms</property>
+                    <property name="tooltip-text">Play audio later</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
               </object>
             </child>
-            <child>
-              <object class="GtkButton" id="audio_later">
-                <property name="visible">True</property>
-                <property name="label">+50 ms</property>
-                <property name="tooltip-text">Play audio later</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
+            <style>
+              <class name="group"/>
+              <class name="card"/>
+            </style>
           </object>
         </child>
         <child>
@@ -1500,7 +1555,16 @@
                 <property name="tooltip-text">Lift voices and even out loud and quiet scenes</property>
                 <style>
                   <class name="row"/>
-                  <class name="toggle"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="replay_gain">
+                <property name="visible">True</property>
+                <property name="label">ReplayGain: off</property>
+                <property name="tooltip-text">Use the volume tags in music files, so songs play at an even level</property>
+                <style>
+                  <class name="row"/>
                 </style>
               </object>
             </child>
@@ -1528,7 +1592,7 @@
               <object class="GtkButton" id="compare">
                 <property name="visible">True</property>
                 <property name="xalign">0</property>
-                <property name="label">Frame Lab: compare with…    L</property>
+                <property name="label">Frame Lab</property>
                 <property name="tooltip-text">Open a second video as B and compare it with this one, side by side or as a wipe</property>
                 <style>
                   <class name="row"/>
@@ -1539,7 +1603,7 @@
               <object class="GtkButton" id="scopes">
                 <property name="visible">True</property>
                 <property name="xalign">0</property>
-                <property name="label">Video scopes    Ctrl+I</property>
+                <property name="label">Video scopes</property>
                 <property name="tooltip-text">RGB parade, waveform, vectorscope and histogram of the playing picture</property>
                 <style>
                   <class name="row"/>
@@ -1554,7 +1618,6 @@
                 <property name="tooltip-text">Show the active decoder, bitrate, frame rate, cache and dropped frames over the video</property>
                 <style>
                   <class name="row"/>
-                  <class name="toggle"/>
                 </style>
               </object>
             </child>
@@ -1618,7 +1681,6 @@
                 <property name="tooltip-text">Continue through the queue when a file ends</property>
                 <style>
                   <class name="row"/>
-                  <class name="toggle"/>
                 </style>
               </object>
             </child>
@@ -1630,7 +1692,6 @@
                 <property name="tooltip-text">Continue each file from where you stopped</property>
                 <style>
                   <class name="row"/>
-                  <class name="toggle"/>
                 </style>
               </object>
             </child>
@@ -1642,7 +1703,6 @@
                 <property name="tooltip-text">Keep a list of files you opened on this computer</property>
                 <style>
                   <class name="row"/>
-                  <class name="toggle"/>
                 </style>
               </object>
             </child>
@@ -1654,7 +1714,6 @@
                 <property name="tooltip-text">Jump past an intro once per file when it starts</property>
                 <style>
                   <class name="row"/>
-                  <class name="toggle"/>
                 </style>
               </object>
             </child>
@@ -1662,11 +1721,10 @@
               <object class="GtkButton" id="pref_long_seek">
                 <property name="visible">True</property>
                 <property name="xalign">0</property>
-                <property name="label">Longer arrow-key seeks (10 s): off</property>
+                <property name="label">Longer arrow-key seeks: off</property>
                 <property name="tooltip-text">Left and Right move 10 seconds instead of 5</property>
                 <style>
                   <class name="row"/>
-                  <class name="toggle"/>
                 </style>
               </object>
             </child>
@@ -1678,7 +1736,6 @@
                 <property name="tooltip-text">Shrink the window to a small player while music or other audio-only files play</property>
                 <style>
                   <class name="row"/>
-                  <class name="toggle"/>
                 </style>
               </object>
             </child>
@@ -1686,11 +1743,10 @@
               <object class="GtkToggleButton" id="pin">
                 <property name="visible">True</property>
                 <property name="xalign">0</property>
-                <property name="label">Keep on top</property>
+                <property name="label">Keep on top: off</property>
                 <property name="tooltip-text">Keep this window above other windows</property>
                 <style>
                   <class name="row"/>
-                  <class name="toggle"/>
                 </style>
               </object>
             </child>
@@ -1702,7 +1758,6 @@
                 <property name="tooltip-text">Decode video on the GPU when the driver supports it. Lower CPU use; software decoding stays the fallback.</property>
                 <style>
                   <class name="row"/>
-                  <class name="toggle"/>
                 </style>
               </object>
             </child>
@@ -1742,6 +1797,16 @@
                 <property name="xalign">0</property>
                 <property name="label">Check for updates</property>
                 <property name="tooltip-text">Ask GitHub for the latest stable Fio. Nothing is downloaded or installed unless you choose.</property>
+                <style>
+                  <class name="row"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="about">
+                <property name="visible">True</property>
+                <property name="label">About Fio</property>
+                <property name="tooltip-text">Version, license and open-source components</property>
                 <style>
                   <class name="row"/>
                 </style>
@@ -1796,21 +1861,32 @@
         <child>
           <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="spacing">6</property>
+            <property name="spacing">8</property>
+            <property name="orientation">vertical</property>
             <child>
-              <object class="GtkComboBoxText" id="chapters">
+              <object class="GtkBox">
                 <property name="visible">True</property>
-                <property name="tooltip-text">Jump to a chapter</property>
-                <property name="hexpand">1</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkComboBoxText" id="chapters">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Jump to a chapter</property>
+                    <property name="hexpand">1</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="jump_chapter">
+                    <property name="visible">True</property>
+                    <property name="label">Go</property>
+                    <property name="tooltip-text">Go to the selected chapter</property>
+                  </object>
+                </child>
               </object>
             </child>
-            <child>
-              <object class="GtkButton" id="jump_chapter">
-                <property name="visible">True</property>
-                <property name="label">Go</property>
-                <property name="tooltip-text">Go to the selected chapter</property>
-              </object>
-            </child>
+            <style>
+              <class name="group"/>
+              <class name="card"/>
+            </style>
           </object>
         </child>
         <child>
@@ -1827,65 +1903,68 @@
         <child>
           <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="spacing">6</property>
+            <property name="spacing">8</property>
             <property name="orientation">vertical</property>
-            <child>
-              <object class="GtkButton" id="intro_find">
-                <property name="visible">True</property>
-                <property name="label">Find intro using episodes in this folder…</property>
-                <property name="tooltip-text">Compare the start of nearby episodes of this season. Nothing is skipped until you choose.</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="intro_chapter">
-                <property name="visible">True</property>
-                <property name="label">Use current chapter as intro…</property>
-                <property name="tooltip-text">Draft the intro from the chapter that is playing</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkLabel" id="intro_note">
-                <property name="visible">False</property>
-                <property name="xalign">0</property>
-                <property name="wrap">True</property>
-                <property name="max-width-chars">40</property>
-              </object>
-            </child>
             <child>
               <object class="GtkBox">
                 <property name="visible">True</property>
                 <property name="spacing">6</property>
+                <property name="orientation">vertical</property>
                 <child>
-                  <object class="GtkButton" id="intro_use">
-                    <property name="visible">False</property>
-                    <property name="label">Use as intro</property>
-                    <property name="tooltip-text">Show Skip intro for this range in this file</property>
-                      </object>
+                  <object class="GtkButton" id="intro_find">
+                    <property name="visible">True</property>
+                    <property name="label">Find intro using episodes in this folder…</property>
+                    <property name="tooltip-text">Compare the start of nearby episodes of this season. Nothing is skipped until you choose.</property>
+                  </object>
                 </child>
                 <child>
-                  <object class="GtkButton" id="intro_clear">
-                    <property name="visible">False</property>
-                    <property name="label">Forget intro</property>
-                    <property name="tooltip-text">Stop offering Skip intro for this file</property>
-                      </object>
+                  <object class="GtkButton" id="intro_chapter">
+                    <property name="visible">True</property>
+                    <property name="label">Use current chapter as intro…</property>
+                    <property name="tooltip-text">Draft the intro from the chapter that is playing</property>
+                  </object>
                 </child>
                 <child>
-                  <object class="GtkButton" id="intro_cancel">
+                  <object class="GtkLabel" id="intro_note">
                     <property name="visible">False</property>
-                    <property name="label">Cancel scan</property>
-                    <property name="tooltip-text">Stop comparing episodes</property>
-                      </object>
+                    <property name="xalign">0</property>
+                    <property name="wrap">True</property>
+                    <property name="max-width-chars">40</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox">
+                    <property name="visible">True</property>
+                    <property name="spacing">6</property>
+                    <child>
+                      <object class="GtkButton" id="intro_use">
+                        <property name="visible">False</property>
+                        <property name="label">Use as intro</property>
+                        <property name="tooltip-text">Show Skip intro for this range in this file</property>
+                          </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="intro_clear">
+                        <property name="visible">False</property>
+                        <property name="label">Forget intro</property>
+                        <property name="tooltip-text">Stop offering Skip intro for this file</property>
+                          </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="intro_cancel">
+                        <property name="visible">False</property>
+                        <property name="label">Cancel scan</property>
+                        <property name="tooltip-text">Stop comparing episodes</property>
+                          </object>
+                    </child>
+                  </object>
                 </child>
               </object>
             </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkSeparator" id="intro_sep">
-            <property name="visible">True</property>
-            <property name="orientation">horizontal</property>
-            <property name="margin-top">5</property>
-            <property name="margin-bottom">5</property>
+            <style>
+              <class name="group"/>
+              <class name="card"/>
+            </style>
           </object>
         </child>
         <child>
@@ -1901,63 +1980,66 @@
         <child>
           <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="spacing">6</property>
+            <property name="spacing">8</property>
+            <property name="orientation">vertical</property>
             <child>
-              <object class="GtkComboBoxText" id="bookmarks">
+              <object class="GtkBox">
                 <property name="visible">True</property>
-                <property name="tooltip-text">Jump to a saved bookmark</property>
-                <property name="hexpand">1</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkComboBoxText" id="bookmarks">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Jump to a saved bookmark</property>
+                    <property name="hexpand">1</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="jump_mark">
+                    <property name="visible">True</property>
+                    <property name="label">Go</property>
+                    <property name="tooltip-text">Go to the selected bookmark</property>
+                  </object>
+                </child>
               </object>
             </child>
             <child>
-              <object class="GtkButton" id="jump_mark">
+              <object class="GtkBox">
                 <property name="visible">True</property>
-                <property name="label">Go</property>
-                <property name="tooltip-text">Go to the selected bookmark</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkButton" id="add_mark">
+                    <property name="visible">True</property>
+                    <property name="label">Bookmark here</property>
+                    <style>
+                      <class name="primary"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="del_mark">
+                    <property name="visible">True</property>
+                    <property name="label">Remove</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
               </object>
             </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox">
-            <property name="visible">True</property>
-            <property name="spacing">6</property>
             <child>
-              <object class="GtkButton" id="add_mark">
+              <object class="GtkLabel" id="scope">
                 <property name="visible">True</property>
-                <property name="label">Bookmark here</property>
+                <property name="label">Saved for this cut on this device.</property>
+                <property name="xalign">0</property>
                 <style>
-                  <class name="primary"/>
+                  <class name="small"/>
                 </style>
               </object>
             </child>
-            <child>
-              <object class="GtkButton" id="del_mark">
-                <property name="visible">True</property>
-                <property name="label">Remove</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel" id="scope">
-            <property name="visible">True</property>
-            <property name="label">Saved for this cut on this device.</property>
-            <property name="xalign">0</property>
             <style>
-              <class name="small"/>
+              <class name="group"/>
+              <class name="card"/>
             </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkSeparator" id="notes_sep">
-            <property name="visible">True</property>
-            <property name="orientation">horizontal</property>
-            <property name="margin-top">5</property>
-            <property name="margin-bottom">5</property>
           </object>
         </child>
         <child>
@@ -1973,89 +2055,92 @@
         <child>
           <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="spacing">6</property>
+            <property name="spacing">8</property>
+            <property name="orientation">vertical</property>
             <child>
-              <object class="GtkEntry" id="note_text">
+              <object class="GtkBox">
                 <property name="visible">True</property>
-                <property name="hexpand">1</property>
-                <property name="max-length">500</property>
-                <property name="placeholder-text">Note at this frame</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkEntry" id="note_text">
+                    <property name="visible">True</property>
+                    <property name="hexpand">1</property>
+                    <property name="max-length">500</property>
+                    <property name="placeholder-text">Note at this frame</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="add_note">
+                    <property name="visible">True</property>
+                    <property name="label">Add note</property>
+                    <property name="tooltip-text">Add a timecoded note at the current frame (Enter)</property>
+                    <style>
+                      <class name="primary"/>
+                    </style>
+                  </object>
+                </child>
               </object>
             </child>
             <child>
-              <object class="GtkButton" id="add_note">
+              <object class="GtkBox">
                 <property name="visible">True</property>
-                <property name="label">Add note</property>
-                <property name="tooltip-text">Add a timecoded note at the current frame (Enter)</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkComboBoxText" id="notes">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Notes for this file, in time order</property>
+                    <property name="hexpand">1</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="jump_note">
+                    <property name="visible">True</property>
+                    <property name="label">Go</property>
+                    <property name="tooltip-text">Pause at the selected note's frame</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <property name="homogeneous">1</property>
+                <child>
+                  <object class="GtkButton" id="del_note">
+                    <property name="visible">True</property>
+                    <property name="label">Remove note</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="export_notes">
+                    <property name="visible">True</property>
+                    <property name="label">Export notes…</property>
+                    <property name="tooltip-text">Save this file's notes as Markdown</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="notes_scope">
+                <property name="visible">True</property>
+                <property name="label">Kept until Fio closes. Export to keep them.</property>
+                <property name="xalign">0</property>
                 <style>
-                  <class name="primary"/>
+                  <class name="small"/>
                 </style>
               </object>
             </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox">
-            <property name="visible">True</property>
-            <property name="spacing">6</property>
-            <child>
-              <object class="GtkComboBoxText" id="notes">
-                <property name="visible">True</property>
-                <property name="tooltip-text">Notes for this file, in time order</property>
-                <property name="hexpand">1</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="jump_note">
-                <property name="visible">True</property>
-                <property name="label">Go</property>
-                <property name="tooltip-text">Pause at the selected note's frame</property>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox">
-            <property name="visible">True</property>
-            <property name="spacing">6</property>
-            <property name="homogeneous">1</property>
-            <child>
-              <object class="GtkButton" id="del_note">
-                <property name="visible">True</property>
-                <property name="label">Remove note</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="export_notes">
-                <property name="visible">True</property>
-                <property name="label">Export notes…</property>
-                <property name="tooltip-text">Save this file's notes as Markdown</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel" id="notes_scope">
-            <property name="visible">True</property>
-            <property name="label">Kept until Fio closes. Export to keep them.</property>
-            <property name="xalign">0</property>
             <style>
-              <class name="small"/>
+              <class name="group"/>
+              <class name="card"/>
             </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkSeparator" id="scenes_sep">
-            <property name="visible">True</property>
-            <property name="orientation">horizontal</property>
-            <property name="margin-top">5</property>
-            <property name="margin-bottom">5</property>
           </object>
         </child>
         <child>
@@ -2071,122 +2156,133 @@
         <child>
           <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="spacing">6</property>
+            <property name="spacing">8</property>
+            <property name="orientation">vertical</property>
             <child>
-              <object class="GtkComboBoxText" id="scene_list">
+              <object class="GtkBox">
                 <property name="visible">True</property>
-                <property name="tooltip-text">Marked scenes in this file</property>
-                <property name="hexpand">1</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkComboBoxText" id="scene_list">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Marked scenes in this file</property>
+                    <property name="hexpand">1</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="scene_go">
+                    <property name="visible">True</property>
+                    <property name="label">Go</property>
+                    <property name="tooltip-text">Go to the start of the selected marker</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="scene_remove">
+                    <property name="visible">True</property>
+                    <property name="label">Remove</property>
+                    <property name="tooltip-text">Delete the selected marker</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
               </object>
             </child>
             <child>
-              <object class="GtkButton" id="scene_go">
+              <object class="GtkEntry" id="scene_name">
                 <property name="visible">True</property>
-                <property name="label">Go</property>
-                <property name="tooltip-text">Go to the start of the selected marker</property>
+                <property name="placeholder-text">Scene name (optional)</property>
+                <property name="max-length">80</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkButton" id="scene_start">
+                    <property name="visible">True</property>
+                    <property name="label">Mark start</property>
+                    <property name="tooltip-text">Use the current time as the start of a warning marker</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="scene_end">
+                    <property name="visible">True</property>
+                    <property name="label">Mark end and add</property>
+                    <property name="tooltip-text">Add a warning marker from the marked start to the current time</property>
+                    <style>
+                      <class name="primary"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="visible">True</property>
+                    <property name="label">Warnings</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkComboBoxText" id="scene_warnings">
+                    <property name="visible">True</property>
+                    <property name="hexpand">1</property>
+                    <property name="tooltip-text">What happens when playback reaches a warning marker</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkButton" id="scene_import">
+                    <property name="visible">True</property>
+                    <property name="label">Import…</property>
+                    <property name="tooltip-text">Apply a Fio scene marker file (JSON) to this video</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="scene_export">
+                    <property name="visible">True</property>
+                    <property name="label">Export…</property>
+                    <property name="tooltip-text">Save these markers as a shareable JSON file without your media path</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="scene_note">
+                <property name="visible">False</property>
+                <property name="xalign">0</property>
+                <property name="wrap">True</property>
+                <property name="max-width-chars">40</property>
                 <style>
-                  <class name="soft"/>
+                  <class name="small"/>
                 </style>
               </object>
             </child>
-            <child>
-              <object class="GtkButton" id="scene_remove">
-                <property name="visible">True</property>
-                <property name="label">Remove</property>
-                <property name="tooltip-text">Delete the selected marker</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkEntry" id="scene_name">
-            <property name="visible">True</property>
-            <property name="placeholder-text">Scene name (optional)</property>
-            <property name="max-length">80</property>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox">
-            <property name="visible">True</property>
-            <property name="spacing">6</property>
-            <child>
-              <object class="GtkButton" id="scene_start">
-                <property name="visible">True</property>
-                <property name="label">Mark start</property>
-                <property name="tooltip-text">Use the current time as the start of a warning marker</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="scene_end">
-                <property name="visible">True</property>
-                <property name="label">Mark end and add</property>
-                <property name="tooltip-text">Add a warning marker from the marked start to the current time</property>
-                <style>
-                  <class name="primary"/>
-                </style>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox">
-            <property name="visible">True</property>
-            <property name="spacing">6</property>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Warnings</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkComboBoxText" id="scene_warnings">
-                <property name="visible">True</property>
-                <property name="hexpand">1</property>
-                <property name="tooltip-text">What happens when playback reaches a warning marker</property>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox">
-            <property name="visible">True</property>
-            <property name="spacing">6</property>
-            <child>
-              <object class="GtkButton" id="scene_import">
-                <property name="visible">True</property>
-                <property name="label">Import…</property>
-                <property name="tooltip-text">Apply a Fio scene marker file (JSON) to this video</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="scene_export">
-                <property name="visible">True</property>
-                <property name="label">Export…</property>
-                <property name="tooltip-text">Save these markers as a shareable JSON file without your media path</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel" id="scene_note">
-            <property name="visible">False</property>
-            <property name="xalign">0</property>
-            <property name="wrap">True</property>
-            <property name="max-width-chars">40</property>
             <style>
-              <class name="small"/>
+              <class name="group"/>
+              <class name="card"/>
             </style>
           </object>
         </child>
@@ -2218,7 +2314,7 @@
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
-            <property name="label">Audio and subtitles</property>
+            <property name="label">Audio</property>
             <property name="xalign">0</property>
             <style>
               <class name="section"/>
@@ -2226,53 +2322,64 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel">
-            <property name="visible">True</property>
-            <property name="label">Audio track</property>
-            <property name="xalign">0</property>
-            <style>
-              <class name="subtle"/>
-            </style>
-          </object>
-        </child>
-        <child>
           <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="spacing">6</property>
+            <property name="spacing">8</property>
+            <property name="orientation">vertical</property>
             <child>
-              <object class="GtkComboBoxText" id="audio">
+              <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="tooltip-text">Choose audio track</property>
-                <property name="hexpand">1</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="add_audio">
-                <property name="visible">True</property>
-                <property name="label">Add file…</property>
-                <property name="tooltip-text">Add a separate audio file, like a commentary or dub</property>
+                <property name="label">Audio track</property>
+                <property name="xalign">0</property>
                 <style>
-                  <class name="soft"/>
+                  <class name="subtle"/>
                 </style>
               </object>
             </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel">
-            <property name="visible">True</property>
-            <property name="label">Sound output</property>
-            <property name="xalign">0</property>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkComboBoxText" id="audio">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Choose audio track</property>
+                    <property name="hexpand">1</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="add_audio">
+                    <property name="visible">True</property>
+                    <property name="label">Add file…</property>
+                    <property name="tooltip-text">Add a separate audio file, like a commentary or dub</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Sound output</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkComboBoxText" id="audio_device">
+                <property name="visible">True</property>
+                <property name="tooltip-text">Choose the speakers or headphones Fio plays through</property>
+                <property name="hexpand">1</property>
+              </object>
+            </child>
             <style>
-              <class name="subtle"/>
+              <class name="group"/>
+              <class name="card"/>
             </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkComboBoxText" id="audio_device">
-            <property name="visible">True</property>
-            <property name="tooltip-text">Choose the speakers or headphones Fio plays through</property>
-            <property name="hexpand">1</property>
           </object>
         </child>
         <child>
@@ -2281,93 +2388,81 @@
             <property name="label">Subtitles</property>
             <property name="xalign">0</property>
             <style>
-              <class name="subtle"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkComboBoxText" id="subs">
-            <property name="visible">True</property>
-            <property name="tooltip-text">Choose subtitles</property>
-            <property name="hexpand">1</property>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel" id="subs2_heading">
-            <property name="visible">True</property>
-            <property name="label">Second subtitle (top)</property>
-            <property name="xalign">0</property>
-            <style>
-              <class name="subtle"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkComboBoxText" id="subs2">
-            <property name="visible">True</property>
-            <property name="tooltip-text">Show a second text subtitle at the top, for example to learn a language</property>
-            <property name="hexpand">1</property>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel">
-            <property name="visible">True</property>
-            <property name="label">Preferred languages (from the next file)</property>
-            <property name="xalign">0</property>
-            <style>
-              <class name="subtle"/>
+              <class name="section"/>
             </style>
           </object>
         </child>
         <child>
           <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="spacing">6</property>
+            <property name="spacing">8</property>
+            <property name="orientation">vertical</property>
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">Audio</property>
-                <property name="width-chars">9</property>
+                <property name="label">Subtitle track</property>
                 <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
               </object>
             </child>
             <child>
-              <object class="GtkComboBoxText" id="alang">
+              <object class="GtkComboBoxText" id="subs">
                 <property name="visible">True</property>
-                <property name="tooltip-text">Pick this audio language first when a file has several</property>
+                <property name="tooltip-text">Choose subtitles</property>
                 <property name="hexpand">1</property>
               </object>
             </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox">
-            <property name="visible">True</property>
-            <property name="spacing">6</property>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="subs2_heading">
                 <property name="visible">True</property>
-                <property name="label">Subtitles</property>
-                <property name="width-chars">9</property>
+                <property name="label">Second subtitle (top)</property>
                 <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
               </object>
             </child>
             <child>
-              <object class="GtkComboBoxText" id="slang">
+              <object class="GtkComboBoxText" id="subs2">
                 <property name="visible">True</property>
-                <property name="tooltip-text">Pick this subtitle language first when a file has several</property>
+                <property name="tooltip-text">Show a second text subtitle at the top, for example to learn a language</property>
                 <property name="hexpand">1</property>
               </object>
             </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="search_subs">
-            <property name="visible">True</property>
-            <property name="label">Search subtitle lines    Ctrl+F</property>
-            <property name="tooltip-text">Find a line in an SRT or WebVTT file and play from it</property>
+            <child>
+              <object class="GtkButton" id="search_subs">
+                <property name="visible">True</property>
+                <property name="label">Search subtitle lines</property>
+                <property name="tooltip-text">Find a line in an SRT or WebVTT file and play from it</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="add_sub">
+                <property name="visible">True</property>
+                <property name="label">Load subtitle file…</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="autosub">
+                <property name="visible">True</property>
+                <property name="label">Generate subtitles with whisper.cpp…</property>
+                <property name="tooltip-text">Transcribe speech on this computer with your own whisper.cpp program and model. Nothing is uploaded.</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
             <style>
-              <class name="soft"/>
+              <class name="group"/>
+              <class name="card"/>
             </style>
           </object>
         </child>
@@ -2377,182 +2472,287 @@
             <property name="label">Subtitle timing</property>
             <property name="xalign">0</property>
             <style>
-              <class name="subtle"/>
+              <class name="section"/>
             </style>
           </object>
         </child>
         <child>
           <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="spacing">6</property>
+            <property name="spacing">8</property>
+            <property name="orientation">vertical</property>
             <child>
-              <object class="GtkButton" id="sub_earlier">
+              <object class="GtkBox">
                 <property name="visible">True</property>
-                <property name="label">−0.1 s</property>
-                <property name="tooltip-text">Show subtitles earlier</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkButton" id="sub_earlier">
+                    <property name="visible">True</property>
+                    <property name="label">−0.1 s</property>
+                    <property name="tooltip-text">Show subtitles earlier</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="sub_delay_text">
+                    <property name="visible">True</property>
+                    <property name="label">+0.00 s</property>
+                    <property name="hexpand">1</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="sub_later">
+                    <property name="visible">True</property>
+                    <property name="label">+0.1 s</property>
+                    <property name="tooltip-text">Show subtitles later</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <property name="homogeneous">True</property>
+                <child>
+                  <object class="GtkButton" id="sub_shift_prev">
+                    <property name="visible">True</property>
+                    <property name="label">Previous line now</property>
+                    <property name="tooltip-text">Shift the timing so the previous subtitle line shows at this moment</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="sub_shift_next">
+                    <property name="visible">True</property>
+                    <property name="label">Next line now</property>
+                    <property name="tooltip-text">Shift the timing so the next subtitle line shows at this moment</property>
+                    <style>
+                      <class name="soft"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="copy_sub">
+                <property name="visible">True</property>
+                <property name="label">Copy subtitle line</property>
+                <property name="tooltip-text">Copy the subtitle text on screen to the clipboard</property>
                 <style>
                   <class name="soft"/>
                 </style>
               </object>
             </child>
-            <child>
-              <object class="GtkLabel" id="sub_delay_text">
-                <property name="visible">True</property>
-                <property name="label">+0.00 s</property>
-                <property name="hexpand">1</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="sub_later">
-                <property name="visible">True</property>
-                <property name="label">+0.1 s</property>
-                <property name="tooltip-text">Show subtitles later</property>
-                <style>
-                  <class name="soft"/>
-                </style>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="add_sub">
-            <property name="visible">True</property>
-            <property name="label">Load subtitle file…</property>
             <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="autosub">
-            <property name="visible">True</property>
-            <property name="label">Generate subtitles with whisper.cpp…</property>
-            <property name="tooltip-text">Transcribe speech on this computer with your own whisper.cpp program and model. Nothing is uploaded.</property>
-            <style>
-              <class name="soft"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkSeparator">
-            <property name="visible">True</property>
-            <property name="orientation">horizontal</property>
-            <property name="margin-top">5</property>
-            <property name="margin-bottom">5</property>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox">
-            <property name="visible">True</property>
-            <property name="spacing">6</property>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Size</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label"/>
-                <property name="xalign">0</property>
-                <property name="hexpand">1</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkLabel" id="size_text">
-                <property name="visible">True</property>
-                <property name="label">100%</property>
-                <property name="xalign">0</property>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkScale" id="size">
-            <property name="visible">True</property>
-            <property name="tooltip-text">Subtitle size</property>
-            <property name="hexpand">1</property>
-            <property name="draw-value">0</property>
-            <property name="digits">3</property>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox">
-            <property name="visible">True</property>
-            <property name="spacing">6</property>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Vertical position</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label"/>
-                <property name="xalign">0</property>
-                <property name="hexpand">1</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkLabel" id="pos_text">
-                <property name="visible">True</property>
-                <property name="label">100%</property>
-                <property name="xalign">0</property>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkScale" id="subpos">
-            <property name="visible">True</property>
-            <property name="tooltip-text">Move text subtitles up or down</property>
-            <property name="hexpand">1</property>
-            <property name="draw-value">0</property>
-            <property name="digits">3</property>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel">
-            <property name="visible">True</property>
-            <property name="label">Text color</property>
-            <property name="xalign">0</property>
-            <style><class name="subtle"/></style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkComboBoxText" id="caption_color">
-            <property name="visible">True</property>
-            <property name="tooltip-text">Color of unstyled text subtitles</property>
-          </object>
-        </child>
-        <child>
-          <object class="GtkButton" id="reset_sub">
-            <property name="visible">True</property>
-            <property name="label">Reset subtitle style</property>
-            <style>
-              <class name="soft"/>
+              <class name="group"/>
+              <class name="card"/>
             </style>
           </object>
         </child>
         <child>
           <object class="GtkLabel">
             <property name="visible">True</property>
-            <property name="label">Styled and bitmap subtitles can override these settings.</property>
+            <property name="label">Preferred languages, from the next file</property>
             <property name="xalign">0</property>
-            <property name="wrap">1</property>
-            <property name="max-width-chars">38</property>
             <style>
-              <class name="small"/>
+              <class name="section"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">8</property>
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="visible">True</property>
+                    <property name="label">Audio</property>
+                    <property name="width-chars">9</property>
+                    <property name="xalign">0</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkComboBoxText" id="alang">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Pick this audio language first when a file has several</property>
+                    <property name="hexpand">1</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="visible">True</property>
+                    <property name="label">Subtitles</property>
+                    <property name="width-chars">9</property>
+                    <property name="xalign">0</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkComboBoxText" id="slang">
+                    <property name="visible">True</property>
+                    <property name="tooltip-text">Pick this subtitle language first when a file has several</property>
+                    <property name="hexpand">1</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <style>
+              <class name="group"/>
+              <class name="card"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Subtitle style</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="section"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="spacing">8</property>
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="visible">True</property>
+                    <property name="label">Size</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="subtle"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="visible">True</property>
+                    <property name="label"/>
+                    <property name="xalign">0</property>
+                    <property name="hexpand">1</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="size_text">
+                    <property name="visible">True</property>
+                    <property name="label">100%</property>
+                    <property name="xalign">0</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkScale" id="size">
+                <property name="visible">True</property>
+                <property name="tooltip-text">Subtitle size</property>
+                <property name="hexpand">1</property>
+                <property name="draw-value">0</property>
+                <property name="digits">3</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="visible">True</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="visible">True</property>
+                    <property name="label">Vertical position</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="subtle"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="visible">True</property>
+                    <property name="label"/>
+                    <property name="xalign">0</property>
+                    <property name="hexpand">1</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="pos_text">
+                    <property name="visible">True</property>
+                    <property name="label">100%</property>
+                    <property name="xalign">0</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkScale" id="subpos">
+                <property name="visible">True</property>
+                <property name="tooltip-text">Move text subtitles up or down</property>
+                <property name="hexpand">1</property>
+                <property name="draw-value">0</property>
+                <property name="digits">3</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Text color</property>
+                <property name="xalign">0</property>
+                <style><class name="subtle"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkComboBoxText" id="caption_color">
+                <property name="visible">True</property>
+                <property name="tooltip-text">Color of unstyled text subtitles</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="reset_sub">
+                <property name="visible">True</property>
+                <property name="label">Reset subtitle style</property>
+                <style>
+                  <class name="soft"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Styled and bitmap subtitles can override these settings.</property>
+                <property name="xalign">0</property>
+                <property name="wrap">1</property>
+                <property name="max-width-chars">38</property>
+                <style>
+                  <class name="small"/>
+                </style>
+              </object>
+            </child>
+            <style>
+              <class name="group"/>
+              <class name="card"/>
             </style>
           </object>
         </child>
@@ -2562,6 +2762,98 @@
         </style>
       </object>
         </child>
+      </object>
+    </child>
+  </object>
+  <object class="GtkPopover" id="about_popup">
+    <property name="visible">False</property>
+    <child>
+      <object class="GtkBox">
+        <property name="visible">True</property>
+        <property name="spacing">10</property>
+        <property name="orientation">vertical</property>
+        <property name="width-request">330</property>
+        <child>
+          <object class="GtkImage" id="about_icon">
+            <property name="visible">True</property>
+            <property name="margin-top">6</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Fio Player</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="about_version">
+            <property name="visible">True</property>
+            <property name="justify">center</property>
+            <property name="selectable">True</property>
+            <property name="can-focus">False</property>
+            <style>
+              <class name="subtle"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label">Free software under the GNU GPL, version 3 or later. It comes with no warranty.</property>
+            <property name="justify">center</property>
+            <property name="wrap">True</property>
+            <property name="max-width-chars">40</property>
+            <style>
+              <class name="small"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="visible">True</property>
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkButton" id="about_license">
+                <property name="visible">True</property>
+                <property name="label">License</property>
+                <property name="tooltip-text">The GNU General Public License</property>
+                <style>
+                  <class name="row"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="about_parts">
+                <property name="visible">True</property>
+                <property name="label">Open-source components</property>
+                <property name="tooltip-text">Libraries Fio is built with, and their licenses</property>
+                <style>
+                  <class name="row"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="about_source">
+                <property name="visible">True</property>
+                <property name="label">Source code</property>
+                <property name="tooltip-text">Fio on GitHub</property>
+                <style>
+                  <class name="row"/>
+                </style>
+              </object>
+            </child>
+            <style>
+              <class name="group"/>
+            </style>
+          </object>
+        </child>
+        <style>
+          <class name="pcontent"/>
+          <class name="padded"/>
+        </style>
       </object>
     </child>
   </object>
@@ -2593,175 +2885,22 @@
             <child>
           <object class="GtkGrid" id="help_grid">
             <property name="visible">True</property>
-            <property name="row-spacing">5</property>
+            <property name="row-spacing">6</property>
             <property name="column-spacing">28</property>
             <property name="margin-end">12</property>
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">Copy frame</property>
+                <property name="label">Playback</property>
                 <property name="xalign">0</property>
                 <style>
-                  <class name="subtle"/>
+                  <class name="section"/>
                 </style>
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">18</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Ctrl+C</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">18</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Open the menu</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">44</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Alt+M or Shift+F10</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">44</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Live decode readout</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">28</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">I</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">28</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Subtitles 100 ms earlier or later</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">4</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Ctrl+[  ]</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">4</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Previous or next chapter</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">8</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Shift+Page Up / Down</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">8</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Jump to 10% … 90%</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">9</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">1 … 9</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">9</property>
+                <property name="top-attach">0</property>
+                <property name="width">2</property>
               </packing>
             </child>
             <child>
@@ -2775,7 +2914,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">0</property>
+                <property name="top-attach">1</property>
               </packing>
             </child>
             <child>
@@ -2789,7 +2928,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">0</property>
+                <property name="top-attach">1</property>
               </packing>
             </child>
             <child>
@@ -2803,7 +2942,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">1</property>
+                <property name="top-attach">2</property>
               </packing>
             </child>
             <child>
@@ -2817,7 +2956,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">1</property>
+                <property name="top-attach">2</property>
               </packing>
             </child>
             <child>
@@ -2831,7 +2970,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">2</property>
+                <property name="top-attach">3</property>
               </packing>
             </child>
             <child>
@@ -2845,13 +2984,13 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">2</property>
+                <property name="top-attach">3</property>
               </packing>
             </child>
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">Previous or next subtitle line</property>
+                <property name="label">Jump to 10% … 90%</property>
                 <property name="xalign">0</property>
                 <style>
                   <class name="subtle"/>
@@ -2859,13 +2998,13 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">3</property>
+                <property name="top-attach">4</property>
               </packing>
             </child>
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">Ctrl+← →</property>
+                <property name="label">1 … 9</property>
                 <property name="xalign">1</property>
                 <style>
                   <class name="helpkey"/>
@@ -2873,13 +3012,13 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">3</property>
+                <property name="top-attach">4</property>
               </packing>
             </child>
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">Volume</property>
+                <property name="label">Go to start</property>
                 <property name="xalign">0</property>
                 <style>
                   <class name="subtle"/>
@@ -2893,7 +3032,7 @@
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">↑ ↓</property>
+                <property name="label">Home</property>
                 <property name="xalign">1</property>
                 <style>
                   <class name="helpkey"/>
@@ -2907,7 +3046,7 @@
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">Mute</property>
+                <property name="label">Go to a time</property>
                 <property name="xalign">0</property>
                 <style>
                   <class name="subtle"/>
@@ -2921,7 +3060,7 @@
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">M</property>
+                <property name="label">G</property>
                 <property name="xalign">1</property>
                 <style>
                   <class name="helpkey"/>
@@ -2935,7 +3074,7 @@
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">Previous or next file</property>
+                <property name="label">Frame step</property>
                 <property name="xalign">0</property>
                 <style>
                   <class name="subtle"/>
@@ -2949,7 +3088,7 @@
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">Page Up / Down</property>
+                <property name="label">,  .</property>
                 <property name="xalign">1</property>
                 <style>
                   <class name="helpkey"/>
@@ -2971,7 +3110,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">10</property>
+                <property name="top-attach">8</property>
               </packing>
             </child>
             <child>
@@ -2985,11 +3124,11 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">10</property>
+                <property name="top-attach">8</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel" id="help_hold">
+              <object class="GtkLabel">
                 <property name="visible">True</property>
                 <property name="label">Hold for 2×</property>
                 <property name="xalign">0</property>
@@ -2999,11 +3138,11 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">11</property>
+                <property name="top-attach">9</property>
               </packing>
             </child>
             <child>
-              <object class="GtkLabel" id="help_hold_key">
+              <object class="GtkLabel">
                 <property name="visible">True</property>
                 <property name="label">D</property>
                 <property name="xalign">1</property>
@@ -3013,287 +3152,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">11</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Frame step</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">12</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">,  .</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">12</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Go to start</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">13</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Home</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">13</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Go to a time</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">14</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">G</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">14</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Chapters</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">15</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">C, Ctrl+J or Ctrl+K</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">15</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Bookmark here</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">16</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Ctrl+B</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">16</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Save frame</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">17</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Ctrl+S</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">17</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Captions and audio</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">19</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">S or A</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">19</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Hide subtitles</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">20</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">H</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">20</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Search subtitles</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">21</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Ctrl+F</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">21</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Queue</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">22</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Q</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">22</property>
+                <property name="top-attach">9</property>
               </packing>
             </child>
             <child>
@@ -3307,7 +3166,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">23</property>
+                <property name="top-attach">10</property>
               </packing>
             </child>
             <child>
@@ -3321,7 +3180,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">23</property>
+                <property name="top-attach">10</property>
               </packing>
             </child>
             <child>
@@ -3335,7 +3194,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">24</property>
+                <property name="top-attach">11</property>
               </packing>
             </child>
             <child>
@@ -3349,315 +3208,23 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">24</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_note">
-                <property name="visible">True</property>
-                <property name="label">Note</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">25</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_note_key">
-                <property name="visible">True</property>
-                <property name="label">N</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">25</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_scopes">
-                <property name="visible">True</property>
-                <property name="label">Scopes</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">26</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_scopes_key">
-                <property name="visible">True</property>
-                <property name="label">Ctrl+I</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">26</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_lab">
-                <property name="visible">True</property>
-                <property name="label">Frame Lab</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">27</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_lab_key">
-                <property name="visible">True</property>
-                <property name="label">L or B</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">27</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_wipe">
-                <property name="visible">True</property>
-                <property name="label">Wipe</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">29</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_wipe_key">
-                <property name="visible">True</property>
-                <property name="label">W</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">29</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_nudge">
-                <property name="visible">True</property>
-                <property name="label">Nudge B in Frame Lab</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">30</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_nudge_key">
-                <property name="visible">True</property>
-                <property name="label">−  =   ·   Shift: one frame</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">30</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_tzoom">
-                <property name="visible">True</property>
-                <property name="label">Zoom timeline</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">31</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_tzoom_key">
-                <property name="visible">True</property>
-                <property name="label">Wheel on seek bar</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">31</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_tpan">
-                <property name="visible">True</property>
-                <property name="label">Pan timeline</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">32</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_tpan_key">
-                <property name="visible">True</property>
-                <property name="label">Shift+wheel</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">32</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_twhole">
-                <property name="visible">True</property>
-                <property name="label">Whole file</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">33</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel" id="help_twhole_key">
-                <property name="visible">True</property>
-                <property name="label">Ctrl+0</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">33</property>
+                <property name="top-attach">11</property>
               </packing>
             </child>
             <child>
               <object class="GtkLabel">
                 <property name="visible">True</property>
-                <property name="label">Zoom picture</property>
+                <property name="label">Files and queue</property>
                 <property name="xalign">0</property>
+                <property name="margin-top">10</property>
                 <style>
-                  <class name="subtle"/>
+                  <class name="section"/>
                 </style>
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">34</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Ctrl+wheel</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">34</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Move zoomed picture</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">35</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Drag</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">35</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Fit picture again</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">36</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">0</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">36</property>
+                <property name="top-attach">12</property>
+                <property name="width">2</property>
               </packing>
             </child>
             <child>
@@ -3671,7 +3238,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">37</property>
+                <property name="top-attach">13</property>
               </packing>
             </child>
             <child>
@@ -3685,7 +3252,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">37</property>
+                <property name="top-attach">13</property>
               </packing>
             </child>
             <child>
@@ -3699,7 +3266,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">38</property>
+                <property name="top-attach">14</property>
               </packing>
             </child>
             <child>
@@ -3713,35 +3280,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">38</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Add to queue</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="subtle"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">0</property>
-                <property name="top-attach">39</property>
-              </packing>
-            </child>
-            <child>
-              <object class="GtkLabel">
-                <property name="visible">True</property>
-                <property name="label">Ctrl+L</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="helpkey"/>
-                </style>
-              </object>
-              <packing>
-                <property name="left-attach">1</property>
-                <property name="top-attach">39</property>
+                <property name="top-attach">14</property>
               </packing>
             </child>
             <child>
@@ -3755,7 +3294,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">40</property>
+                <property name="top-attach">15</property>
               </packing>
             </child>
             <child>
@@ -3769,7 +3308,859 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
+                <property name="top-attach">15</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Add to queue</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">16</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Ctrl+L</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">16</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Queue</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">17</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Q</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">17</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Previous or next file</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">18</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Page Up / Down</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">18</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Sound and subtitles</property>
+                <property name="xalign">0</property>
+                <property name="margin-top">10</property>
+                <style>
+                  <class name="section"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">19</property>
+                <property name="width">2</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Volume</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">20</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">↑ ↓</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">20</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Mute</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">21</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">M</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">21</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Captions and audio</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">22</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">S or A</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">22</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Hide subtitles</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">23</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">H</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">23</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Search subtitles</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">24</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Ctrl+F</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">24</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Previous or next subtitle line</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">25</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Ctrl+← →</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">25</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Subtitles 100 ms earlier or later</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">26</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Ctrl+[  ]</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">26</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Chapters and notes</property>
+                <property name="xalign">0</property>
+                <property name="margin-top">10</property>
+                <style>
+                  <class name="section"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">27</property>
+                <property name="width">2</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Chapters</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">28</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">C, Ctrl+J or Ctrl+K</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">28</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Previous or next chapter</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">29</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Shift+Page Up / Down</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">29</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Bookmark here</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">30</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Ctrl+B</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">30</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Note</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">31</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">N</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">31</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Picture</property>
+                <property name="xalign">0</property>
+                <property name="margin-top">10</property>
+                <style>
+                  <class name="section"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">32</property>
+                <property name="width">2</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Save frame</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">33</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Ctrl+S</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">33</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Copy frame</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">34</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Ctrl+C</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">34</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Zoom picture</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">35</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Ctrl+wheel</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">35</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Move zoomed picture</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">36</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Drag</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">36</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Fit picture again</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">37</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">0</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">37</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Timeline</property>
+                <property name="xalign">0</property>
+                <property name="margin-top">10</property>
+                <style>
+                  <class name="section"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">38</property>
+                <property name="width">2</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Zoom timeline</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">39</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Wheel on seek bar</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">39</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Pan timeline</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
                 <property name="top-attach">40</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Shift+wheel</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">40</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Whole file</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">41</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Ctrl+0</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">41</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Tools</property>
+                <property name="xalign">0</property>
+                <property name="margin-top">10</property>
+                <style>
+                  <class name="section"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">42</property>
+                <property name="width">2</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Frame Lab</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">43</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">L or B</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">43</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Wipe</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">44</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">W</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">44</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Nudge B in Frame Lab</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">45</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">−  =   ·   Shift: one frame</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">45</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Scopes</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">46</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Ctrl+I</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">46</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Live decode readout</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">47</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">I</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">47</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Window</property>
+                <property name="xalign">0</property>
+                <property name="margin-top">10</property>
+                <style>
+                  <class name="section"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">48</property>
+                <property name="width">2</property>
               </packing>
             </child>
             <child>
@@ -3783,7 +4174,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">41</property>
+                <property name="top-attach">49</property>
               </packing>
             </child>
             <child>
@@ -3797,7 +4188,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">41</property>
+                <property name="top-attach">49</property>
               </packing>
             </child>
             <child>
@@ -3811,7 +4202,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">42</property>
+                <property name="top-attach">50</property>
               </packing>
             </child>
             <child>
@@ -3825,7 +4216,35 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">42</property>
+                <property name="top-attach">50</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Open the menu</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="subtle"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">0</property>
+                <property name="top-attach">51</property>
+              </packing>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="visible">True</property>
+                <property name="label">Alt+M or Shift+F10</property>
+                <property name="xalign">1</property>
+                <style>
+                  <class name="helpkey"/>
+                </style>
+              </object>
+              <packing>
+                <property name="left-attach">1</property>
+                <property name="top-attach">51</property>
               </packing>
             </child>
             <child>
@@ -3839,7 +4258,7 @@
               </object>
               <packing>
                 <property name="left-attach">0</property>
-                <property name="top-attach">43</property>
+                <property name="top-attach">52</property>
               </packing>
             </child>
             <child>
@@ -3853,7 +4272,7 @@
               </object>
               <packing>
                 <property name="left-attach">1</property>
-                <property name="top-attach">43</property>
+                <property name="top-attach">52</property>
               </packing>
             </child>
           </object>

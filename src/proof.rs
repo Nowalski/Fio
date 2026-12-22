@@ -64,6 +64,7 @@ impl Harness {
                 Notice::LiveDecode(..)
                 | Notice::DecodeMode(..)
                 | Notice::AudioReconnected(..)
+                | Notice::SubtitleLine(_)
                 | Notice::Letterbox(..) => {
                     continue;
                 }
@@ -83,7 +84,7 @@ impl Harness {
     fn shot(&mut self, name: &str) -> Result<Value, String> {
         let file = format!("{name}.{}", if self.gpu { "bmp" } else { "png" });
         self.engine
-            .send(Command::Shot(self.path.join(&file), self.gpu));
+            .send(Command::Shot(self.path.join(&file), self.gpu, false));
         self.wait("shot")?;
         Ok(json!({"file":file,"state":self.state}))
     }

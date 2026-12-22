@@ -167,6 +167,14 @@ impl App {
             return;
         };
         if left <= Duration::from_millis(20) {
+            // A file still opening (slow share, stream) would start playing
+            // after this: look again shortly and pause it once it is up.
+            if self.loading && !self.dead {
+                unsafe {
+                    SetTimer(self.hwnd, TIMER, 250, None);
+                }
+                return;
+            }
             self.sleep_cancel();
             self.sleep_pause("Sleep timer paused playback.");
             return;
@@ -181,6 +189,8 @@ impl App {
     fn sleep_pause(&mut self, message: &str) {
         // Restoring a minimized window must not undo this pause.
         self.paused_for_minimize = false;
+        // Pausing on the last frame must not open the next file.
+        self.queue_finish.clear();
         if self.compare.is_some() {
             if self.pair_playing() {
                 self.toggle_pair();

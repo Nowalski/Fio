@@ -734,7 +734,7 @@ unsafe fn display(dc: HDC, dpi: i32, frame: &Frame) {
         SRCCOPY,
     );
     p.mono([8, 139, 114, 20], &stamp(frame.stamp, true), 12, TEXT, LEFT);
-    p.mono([124, 139, 113, 20], "SOURCE PREVIEW", 10, MUTED, RIGHT);
+    p.label([124, 139, 113, 20], "Source preview", 12, 400, MUTED, RIGHT);
 }
 
 #[cfg(test)]

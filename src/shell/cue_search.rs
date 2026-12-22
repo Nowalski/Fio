@@ -100,10 +100,11 @@ impl App {
         let stop = cancel.clone();
         let file = path.clone();
         let owner = self.hwnd as usize;
+        let lang = self.settings.sub_lang;
         let started = std::thread::Builder::new()
             .name("fio-subtitle-text".into())
             .spawn(move || {
-                let result = subtitle_cues::read(&file, &stop);
+                let result = subtitle_cues::read(&file, lang, &stop);
                 if send.try_send(result).is_ok() {
                     unsafe {
                         PostMessageW(owner as HWND, READY, 0, 0);
