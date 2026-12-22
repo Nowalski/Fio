@@ -70,6 +70,9 @@ unsafe extern "C" {
     pub fn gtk_button_get_label(b: Ptr) -> Str;
     pub fn gtk_button_get_type() -> usize;
     pub fn gtk_button_new() -> Ptr;
+    pub fn gtk_container_get_children(c: Ptr) -> *mut GList;
+    pub fn gtk_stack_set_visible_child_name(s: Ptr, name: Str);
+    pub fn gtk_adjustment_set_value(a: Ptr, value: f64);
     pub fn gtk_label_new(text: Str) -> Ptr;
     pub fn gtk_label_set_xalign(l: Ptr, x: f32);
     pub fn gtk_label_set_ellipsize(l: Ptr, mode: i32);

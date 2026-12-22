@@ -173,11 +173,11 @@ impl Desktop {
         lab.wipe = !lab.wipe;
         let wipe = lab.wipe;
         let area = if wipe { "cpu_bw" } else { "cpu_b" };
-        // A fresh render context for the other area; B keeps its file and time.
-        lab.surface = None;
-        let mut surface = Surface::software(&lab.player, self.ui.w(area))?;
-        surface.set_clip(wipe.then_some(lab.divider));
-        lab.surface = Some(surface);
+        if let Some(surface) = &mut lab.surface {
+            surface.move_to(self.ui.w(area));
+            surface.set_clip(wipe.then_some(lab.divider));
+            surface.refresh();
+        }
         self.lab_layout();
         Ok(())
     }

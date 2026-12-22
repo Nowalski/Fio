@@ -424,6 +424,28 @@ impl Surface {
         super::turn::software(p)?;
         Ok(Self(Context::new(p, area, false)?))
     }
+    /// Draw a software surface in another area. The render context stays: mpv
+    /// gives up on a playing file's video when its context is freed.
+    pub fn move_to(&mut self, area: Ptr) {
+        let ctx = self.0.as_mut();
+        if ctx.gl || ctx.area == area {
+            return;
+        }
+        unsafe {
+            if ctx.handler != 0 {
+                g_signal_handler_disconnect(ctx.area, ctx.handler);
+            }
+            ctx.area = area;
+            ctx.handler = g_signal_connect_data(
+                area,
+                c"draw".as_ptr(),
+                draw as *const (),
+                ptr::from_mut(ctx).cast(),
+                null_mut(),
+                0,
+            );
+        }
+    }
     /// After an update callback: how long until the next software frame
     /// should be shown. A timer then sets [`DUE`]. OpenGL keeps mpv's own
     /// blocking timing, so it always paints now.

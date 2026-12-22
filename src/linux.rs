@@ -558,7 +558,8 @@ impl Desktop {
         self.ui.show("skip", false);
         self.ui.show("seek", true);
         self.ui.show("rejoin", false);
-        self.ui.label("kicker", "F I O    /    P L A Y E R");
+        self.ui.show("kicker", false);
+        self.ui.show("start_mark", true);
         let headline = if cfg!(target_os = "macos") {
             "Windows + Linux Media Player · Mac preview"
         } else {
@@ -983,7 +984,8 @@ impl Desktop {
         let t = &self.tracks;
         if !t.video && !t.audio.is_empty() {
             self.ui.show("splash", true);
-            self.ui.label("kicker", "N O W    P L A Y I N G");
+            self.ui.show("kicker", true);
+            self.ui.show("start_mark", false);
             let title = match &self.source {
                 Some(Source::File(p)) => file_title(p),
                 _ => "Network stream".into(),
@@ -2051,9 +2053,12 @@ impl Desktop {
                         self.open(Source::Stream(s.clone()), None, self.paused)?;
                     }
                 }
-                "more" => {
+                "more" | "settings_menu" => {
                     self.hwdec_label();
-                    self.ui.pop(op);
+                    if op == "settings_menu" {
+                        self.ui.page("more", "settings");
+                    }
+                    self.ui.pop("more");
                 }
                 "queue" | "help" | "about" => self.ui.pop(op),
                 "about_license" | "about_parts" | "about_source" => self.about_open(op),
@@ -2062,13 +2067,21 @@ impl Desktop {
                 "sub_shift_next" => self.sub_step(true)?,
                 "copy_sub" => self.sub_copy(),
                 "replay_gain" => self.replay_gain_toggle()?,
-                "marks" if self.can_seek() => {
+                "marks" | "chapters_menu" if self.can_seek() => {
                     self.notes_ui();
-                    self.ui.pop(op);
+                    if op == "chapters_menu" {
+                        self.ui.page("marks", "chapters");
+                    }
+                    self.ui.pop("marks");
                 }
-                "captions" => {
+                "captions" | "subs_menu" | "audio_menu" => {
                     self.devices_ui();
-                    self.ui.pop(op);
+                    match op {
+                        "subs_menu" => self.ui.page("captions", "subs"),
+                        "audio_menu" => self.ui.page("captions", "audio"),
+                        _ => (),
+                    }
+                    self.ui.pop("captions");
                 }
                 "shift_left" | "shift_right" => {
                     let left = op == "shift_left";

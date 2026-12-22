@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Linux and macOS preview: redesigned menus and panels. Settings sit in boxed groups with Fio's own icons, a one-line explanation and a clear switch, the toolbar uses the same icons, and the shortcut list is sorted into groups.
+- Linux and macOS preview: the menu, the chapters panel and the subtitles panel are split into tabs, so a page fits the window instead of being one long list. **Ctrl+,** opens the Settings tab. The queue is no longer cut off in the compact audio window.
+- Linux and macOS preview: **Wipe** in Frame Lab no longer closes the second video with "Could not open B".
 - Linux and macOS preview: the queue is a real list. Click a file to play it, or the cross at its right to take it out.
 - Linux and macOS preview: **About Fio** in the menu shows the version, the license and the open-source components.
 - Windows: Help and About use the same boxed rows as Preferences, headings in all panels are plain text instead of spaced capitals, and the timeline's hover label has room for longer chapter names.

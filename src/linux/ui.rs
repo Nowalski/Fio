@@ -351,6 +351,9 @@ unsafe extern "C" fn position_click(_: Ptr, _: Ptr, _: Ptr) -> i32 {
     emit(Action::Click("time_mode"));
     1
 }
+unsafe extern "C" fn to_top(_: Ptr, _: Ptr, scroll: Ptr) {
+    unsafe { gtk_adjustment_set_value(scroll, 0.) }
+}
 unsafe extern "C" fn goto_activate(_: Ptr, _: Ptr) {
     emit(Action::Click("goto_go"));
 }
@@ -635,9 +638,9 @@ unsafe extern "C" fn key(window: Ptr, e: Ptr, _: Ptr) -> i32 {
         115 if ctrl => "screenshot",
         99 if ctrl => "copy_frame",
         98 if ctrl => "add_mark",
-        107 if ctrl => "marks",
+        107 if ctrl => "chapters_menu",
         // Ctrl+J (chapters) and A (audio) open the same popovers as on Windows.
-        106 if ctrl => "marks",
+        106 if ctrl => "chapters_menu",
         117 if ctrl => "stream",
         113 if ctrl => "quit",
         102 if ctrl => "search_subs",
@@ -654,7 +657,7 @@ unsafe extern "C" fn key(window: Ptr, e: Ptr, _: Ptr) -> i32 {
         0xff53 if ctrl && !shift => "sub_next",
         // Ctrl+, Alt+M, Shift+F10 and the Menu key open the menu, as the
         // Windows build's Preferences, More and context menus do.
-        44 if ctrl => "more",
+        44 if ctrl => "settings_menu",
         109 if mods & 8 != 0 && !ctrl => "more",
         // ⌥M types µ on a Mac keyboard.
         0xb5 if cfg!(target_os = "macos") && mods & 8 != 0 => "more",
@@ -693,8 +696,9 @@ unsafe extern "C" fn key(window: Ptr, e: Ptr, _: Ptr) -> i32 {
         98 => "compare",
         105 => "decode",
         110 => "lab_note",
-        99 => "marks",
-        115 | 97 => "captions",
+        99 => "chapters_menu",
+        115 => "subs_menu",
+        97 => "audio_menu",
         114 => "repeat",
         122 => "sleep_menu",
         103 => "goto",
@@ -890,6 +894,19 @@ impl Ui {
             };
             super::dress::start(|id| ui.w(id));
             super::dress::queue_start(ui.w("queue_list"));
+            for id in ["more", "marks", "captions"] {
+                let scroll = gtk_scrolled_window_get_vadjustment(ui.w(&format!("{id}_scroll")));
+                let stack = ui.w(&format!("{id}_stack"));
+                // Tab keeps the focused control in view, and a new page
+                // starts at its top.
+                gtk_container_set_focus_vadjustment(stack, scroll);
+                signal(
+                    stack,
+                    c"notify::visible-child",
+                    to_top as *const (),
+                    scroll as usize,
+                );
+            }
             let win = ui.w("window");
             gtk_window_set_icon_name(win, c"io.github.Nowalski.Fio".as_ptr());
             for (i, name) in CLICKS.iter().enumerate() {
@@ -1174,11 +1191,27 @@ impl Ui {
         POP.set(target);
         unsafe {
             if matches!(id, "more" | "marks" | "captions" | "help") {
-                // Keep the whole menu reachable in short windows.
-                let room = gtk_widget_get_allocated_height(self.w("window")) - 110;
+                // Menus under the title bar end above the playback bar; those
+                // that grow up from it may cover the title. What doesn't fit
+                // in a short window scrolls.
+                let bars = if matches!(id, "more" | "help") {
+                    205
+                } else {
+                    160
+                };
+                let room = gtk_widget_get_allocated_height(self.w("window")) - bars;
                 gtk_scrolled_window_set_max_content_height(
                     self.w(&format!("{id}_scroll")),
-                    room.max(220),
+                    room.max(180),
+                );
+            }
+            if matches!(id, "queue" | "about") {
+                // In the small music window GTK puts these beside their
+                // button, where they may be as tall as the window.
+                let tall = gtk_widget_get_allocated_height(self.w("window"));
+                gtk_scrolled_window_set_max_content_height(
+                    self.w(&format!("{id}_page")),
+                    (tall - 165).max((tall - 40).min(260)),
                 );
             }
             gtk_popover_popup(target);
@@ -1193,23 +1226,36 @@ impl Ui {
             } else if id == "marks" && NOTE_FOCUS.replace(false) {
                 gtk_widget_grab_focus(self.w("note_text"));
             } else if id == "more" && SLEEP_FOCUS.replace(false) {
-                // Scrolls the menu to the focused row in short windows.
-                gtk_container_set_focus_vadjustment(
-                    self.w("more_box"),
-                    gtk_scrolled_window_get_vadjustment(self.w("more_scroll")),
-                );
                 gtk_widget_grab_focus(self.w("sleep"));
+            } else if matches!(id, "more" | "marks" | "captions") {
+                // On the open tab; GTK would mark the first one.
+                let list = gtk_container_get_children(self.w(&format!("{id}_tabs")));
+                let mut node = list;
+                while !node.is_null() {
+                    if gtk_toggle_button_get_active((*node).data) != 0 {
+                        gtk_widget_grab_focus((*node).data);
+                    }
+                    node = (*node).next;
+                }
+                g_list_free(list);
             }
         }
     }
     pub fn pop_note(&self) {
         NOTE_FOCUS.set(true);
+        self.page("marks", "notes");
         self.pop("marks");
     }
     /// The menu, with the Sleep timer focused (Z).
     pub fn pop_sleep(&self) {
         SLEEP_FOCUS.set(true);
+        self.page("more", "playback");
         self.pop("more");
+    }
+    /// Chooses the tab a menu opens on.
+    pub fn page(&self, id: &str, name: &str) {
+        let stack = self.w(&format!("{id}_stack"));
+        unsafe { gtk_stack_set_visible_child_name(stack, c(name).as_ptr()) }
     }
     pub fn dismiss(&self) {
         let p = POP.replace(null_mut());

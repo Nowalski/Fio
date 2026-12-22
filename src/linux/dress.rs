@@ -214,9 +214,9 @@ pub unsafe fn start(find: impl Fn(&str) -> Ptr) {
         for (id, shape, size) in ICONS {
             icon(find(&format!("{id}_icon")), id, shape, *size, false);
         }
-        paint(find("about_icon"), 64, |side| {
-            Some(crate::art::mark(side, None))
-        });
+        for id in ["about_icon", "start_mark"] {
+            paint(find(id), 64, |side| Some(crate::art::mark(side, None)));
+        }
         for &(id, shape, usual) in ROWS {
             let mut usual = usual.to_owned();
             if cfg!(target_os = "macos") {
@@ -239,6 +239,8 @@ pub unsafe fn start(find: impl Fn(&str) -> Ptr) {
             let detail = text(lines, &usual, c"rowdetail");
             let switch = gtk_image_new();
             gtk_box_pack_start(face, switch, 0, 0, 0);
+            // The second line says it already; a tooltip hid the next row.
+            gtk_widget_set_tooltip_text(button, std::ptr::null());
             // Drops the button's plain label.
             let plain = gtk_bin_get_child(button);
             if !plain.is_null() {
