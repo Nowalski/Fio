@@ -31,6 +31,32 @@ pub fn label(on: bool) -> &'static str {
     }
 }
 
+/// mpv's `replaygain` value: each track's own tag, or none.
+pub fn replay_gain(on: bool) -> &'static str {
+    if on { "track" } else { "no" }
+}
+
+pub fn replay_gain_label(on: bool) -> &'static str {
+    if on {
+        "ReplayGain on. Music with volume tags plays at an even level."
+    } else {
+        "ReplayGain off."
+    }
+}
+
+/// mpv's `audio-channels` value: two speakers, or what the output takes.
+pub fn stereo(on: bool) -> &'static str {
+    if on { "stereo" } else { "auto-safe" }
+}
+
+pub fn stereo_label(on: bool) -> &'static str {
+    if on {
+        "Stereo mix on."
+    } else {
+        "Stereo mix off."
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

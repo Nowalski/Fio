@@ -39,6 +39,24 @@ impl App {
     pub(super) fn scan(&mut self, files: Vec<PathBuf>, append: bool, paused: bool) {
         self.scan_files(files, append, paused, false);
     }
+    /// The files after the playing one in its folder join the queue.
+    pub(super) fn add_following(&mut self) {
+        let Some(file) = self.playing_file().map(Path::to_owned) else {
+            self.notify("Open a local file first.");
+            return;
+        };
+        if self.job.is_some() {
+            self.notify("Fio is still scanning. Add more files after the scan finishes.");
+            return;
+        }
+        let Some(folder) = file.parent().map(Path::to_owned) else {
+            return;
+        };
+        self.scan_files(vec![folder], true, false, false);
+        if let Some(job) = &mut self.job {
+            job.after = Some(file);
+        }
+    }
     fn scan_files(&mut self, files: Vec<PathBuf>, append: bool, paused: bool, continue_pick: bool) {
         if files.is_empty() {
             return;
@@ -68,6 +86,7 @@ impl App {
             append,
             paused,
             continue_pick,
+            after: None,
             cancel: cancel.clone(),
         });
         let handle = self.hwnd as usize;
@@ -87,12 +106,22 @@ impl App {
     }
     pub(super) fn finished(&mut self) {
         let Some(job) = &self.job else { return };
-        let Ok((files, bad, reason)) = job.rx.try_recv() else {
+        let Ok((mut files, mut bad, reason)) = job.rx.try_recv() else {
             return;
         };
         crate::startup::mark("shell_scan_ready");
         let (append, paused, continue_pick) = (job.append, job.paused, job.continue_pick);
+        let after = job.after.clone();
         self.job = None;
+        if let Some(current) = after {
+            files = crate::media::following(files, &current);
+            // Other files in the folder were not asked for.
+            bad = 0;
+            if files.is_empty() {
+                self.notify("Nothing follows this file in its folder.");
+                return;
+            }
+        }
         if files.is_empty() {
             let reason = if continue_pick {
                 "That saved file is unavailable. Open it from its new location."
@@ -257,17 +286,28 @@ impl App {
         };
         if let Some(Some(id)) = find(&saved.audio, &self.info.audio_tracks) {
             self.set("aid", &id.to_string());
+            for t in &mut self.info.audio_tracks {
+                t.selected = t.id == id;
+            }
         }
-        match find(&saved.subtitles, &self.info.subs) {
-            Some(Some(id)) => self.set("sid", &id.to_string()),
-            Some(None) => self.set("sid", "no"),
-            None => {}
+        // Shown at once, as the engine will confirm: moving on before it
+        // does must not save the file's defaults over these.
+        if let Some(pick) = find(&saved.subtitles, &self.info.subs) {
+            match pick {
+                Some(id) => self.set("sid", &id.to_string()),
+                None => self.set("sid", "no"),
+            }
+            for t in &mut self.info.subs {
+                t.selected = Some(t.id) == pick;
+            }
         }
         if saved.audio_delay != 0. {
             self.set("audio-delay", &saved.audio_delay.to_string());
+            self.state.audio_delay = saved.audio_delay;
         }
         if saved.sub_delay != 0. {
             self.set("sub-delay", &saved.sub_delay.to_string());
+            self.state.delay = saved.sub_delay;
         }
         self.tracks_saved = saved;
     }
@@ -287,7 +327,8 @@ impl App {
     /// Keep the windowed frame for the next launch: the one saved before
     /// fullscreen, and never the compact audio size.
     fn remember_window(&mut self) {
-        if self.mini {
+        // Minimized or maximized, the compact size stays until the restore.
+        if self.mini || self.expand_on_restore {
             return;
         }
         let mut now = WINDOWPLACEMENT {
@@ -381,11 +422,13 @@ impl App {
         self.remember();
         self.end_compare();
         self.stream = None;
+        self.settings.opened();
         self.queue.select(i, step);
-        self.refresh_queue(Some(i));
         self.refresh_notes();
         let file = self.queue.files[i].clone();
         self.reset_playback();
+        // After the reset: a failure of the last file is not this one's.
+        self.refresh_queue(Some(i));
         self.skip_current_history = self
             .demo
             .as_ref()
@@ -702,6 +745,7 @@ impl App {
                 }
                 Notice::Shot(_)
                 | Notice::Frame(_)
+                | Notice::SubtitleLine(_)
                 | Notice::AudioDevices(..)
                 | Notice::PictureRejected(_)
                 | Notice::LiveDecode(..)
@@ -742,6 +786,13 @@ impl App {
             || self.state.speed != s.speed;
         let was_live = self.live_timeline();
         self.state = s;
+        // The queue reached a video, or it opened slowly, while minimized.
+        if self.loaded
+            && std::mem::take(&mut self.minimize_check)
+            && unsafe { IsIconic(self.hwnd) } != 0
+        {
+            self.pause_for_minimize();
+        }
         let live = self.live_timeline();
         let live_tick = live
             && self.live_clock.observe(
@@ -842,6 +893,7 @@ impl App {
                     }
                     self.source_identity = identity;
                     self.tracks_pending = self.stream.is_none();
+                    self.minimize_check = true;
                     self.tracks_auto = None;
                     self.tracks_saved = Default::default();
                     // The worker skipped a saved time recorded for other bytes.
@@ -991,6 +1043,17 @@ impl App {
                         Err(e) => e,
                     },
                 ),
+                Notice::SubtitleLine(line) => {
+                    let line = line.trim();
+                    self.notify(if line.is_empty() {
+                        "No subtitle text on screen right now.".into()
+                    } else {
+                        match unsafe { copy_text(self.hwnd, line) } {
+                            Ok(()) => "Subtitle line copied".to_owned(),
+                            Err(e) => e,
+                        }
+                    });
+                }
                 Notice::OpenFailed(generation, _) if generation != self.source_generation => {}
                 notice @ (Notice::Problem(_) | Notice::OpenFailed(_, _)) => {
                     let open_failed = matches!(notice, Notice::OpenFailed(_, _));
@@ -998,7 +1061,15 @@ impl App {
                         Notice::Problem(e) | Notice::OpenFailed(_, e) => e,
                         _ => unreachable!(),
                     };
-                    if self.loading || open_failed || !self.ready {
+                    // While a file opens, a plain problem comes from an
+                    // earlier command; the open reports its own failure.
+                    if open_failed || !self.ready {
+                        // Lost mid-playback (drive or output gone): keep the
+                        // place for Retry, and stop B with it.
+                        if self.loaded {
+                            self.remember();
+                        }
+                        self.end_compare();
                         self.initial_b = None;
                         self.fail = Some(if self.stream.is_some() {
                             "Stream unavailable. Check the address and connection, then try again."
@@ -1015,12 +1086,20 @@ impl App {
                             self.close_tool(false);
                         }
                         self.sync_mode();
+                        // Screen readers read the row's state from its text.
+                        self.refresh_queue(self.queue.selected(self.selected(LIST)));
                         self.layout();
                     } else {
                         self.notify(e);
                     }
                 }
                 Notice::Closed => {
+                    if !self.closing {
+                        if self.loaded {
+                            self.remember();
+                        }
+                        self.end_compare();
+                    }
                     self.dead = true;
                     self.loaded = false;
                     self.loading = false;
@@ -1138,6 +1217,44 @@ unsafe fn copy_frame(owner: HWND, w: usize, h: usize, mut px: Vec<u8>) -> Result
         }
         EmptyClipboard();
         let placed = !SetClipboardData(CF_DIB, mem).is_null();
+        CloseClipboard();
+        if !placed {
+            GlobalFree(mem);
+            return Err(failed());
+        }
+    }
+    Ok(())
+}
+/// Puts plain text on the clipboard, with Windows line ends.
+pub(super) unsafe fn copy_text(owner: HWND, text: &str) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::GlobalFree;
+    use windows_sys::Win32::System::DataExchange::{
+        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+    };
+    use windows_sys::Win32::System::Memory::{
+        GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock,
+    };
+    const CF_UNICODETEXT: u32 = 13;
+    let failed = || "Couldn't copy the subtitle line".to_string();
+    let text = crate::chrome::wide(&text.lines().collect::<Vec<_>>().join("\r\n"));
+    unsafe {
+        let mem = GlobalAlloc(GMEM_MOVEABLE, size_of_val(text.as_slice()));
+        if mem.is_null() {
+            return Err(failed());
+        }
+        let dst = GlobalLock(mem).cast::<u16>();
+        if dst.is_null() {
+            GlobalFree(mem);
+            return Err(failed());
+        }
+        std::ptr::copy_nonoverlapping(text.as_ptr(), dst, text.len());
+        GlobalUnlock(mem);
+        if OpenClipboard(owner) == 0 {
+            GlobalFree(mem);
+            return Err("The clipboard is busy. Try again.".into());
+        }
+        EmptyClipboard();
+        let placed = !SetClipboardData(CF_UNICODETEXT, mem).is_null();
         CloseClipboard();
         if !placed {
             GlobalFree(mem);

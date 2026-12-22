@@ -15,6 +15,13 @@ pub struct Rect {
     pub width: i32,
     pub height: i32,
 }
+/// GdkKeymapKey.
+#[repr(C)]
+pub struct KeymapKey {
+    pub keycode: u32,
+    pub group: i32,
+    pub level: i32,
+}
 #[repr(C)]
 pub struct List {
     pub data: Ptr,
@@ -41,6 +48,14 @@ unsafe extern "C" {
     pub fn gtk_clipboard_get(selection: Ptr) -> Ptr;
     pub fn gtk_clipboard_set_image(clipboard: Ptr, pixbuf: Ptr);
     pub fn gtk_clipboard_store(clipboard: Ptr);
+    pub fn gtk_clipboard_wait_for_uris(clipboard: Ptr) -> *mut *mut std::ffi::c_char;
+    pub fn gtk_clipboard_wait_for_text(clipboard: Ptr) -> *mut std::ffi::c_char;
+    pub fn gtk_entry_get_type() -> usize;
+    pub fn gtk_editable_paste_clipboard(e: Ptr);
+    pub fn gtk_editable_copy_clipboard(e: Ptr);
+    pub fn gtk_editable_cut_clipboard(e: Ptr);
+    pub fn gtk_editable_select_region(e: Ptr, from: i32, to: i32);
+    pub fn gtk_window_iconify(w: Ptr);
     pub fn gtk_widget_set_name(w: Ptr, text: Str);
     pub fn gtk_widget_set_tooltip_text(w: Ptr, text: Str);
     pub fn gtk_widget_set_has_tooltip(w: Ptr, has: i32);
@@ -62,6 +77,29 @@ unsafe extern "C" {
     pub fn gtk_widget_trigger_tooltip_query(w: Ptr);
     pub fn gtk_button_get_label(b: Ptr) -> Str;
     pub fn gtk_button_get_type() -> usize;
+    pub fn gtk_button_new() -> Ptr;
+    pub fn gtk_container_get_children(c: Ptr) -> *mut GList;
+    pub fn gtk_stack_set_visible_child_name(s: Ptr, name: Str);
+    pub fn gtk_adjustment_set_value(a: Ptr, value: f64);
+    pub fn gtk_label_new(text: Str) -> Ptr;
+    pub fn gtk_label_set_xalign(l: Ptr, x: f32);
+    pub fn gtk_label_set_ellipsize(l: Ptr, mode: i32);
+    pub fn gtk_label_set_width_chars(l: Ptr, n: i32);
+    pub fn gtk_image_new() -> Ptr;
+    pub fn gtk_box_new(orientation: i32, spacing: i32) -> Ptr;
+    pub fn gtk_box_pack_start(b: Ptr, child: Ptr, expand: i32, fill: i32, padding: u32);
+    pub fn gtk_bin_get_child(b: Ptr) -> Ptr;
+    pub fn gtk_container_add(b: Ptr, child: Ptr);
+    pub fn gtk_container_remove(b: Ptr, child: Ptr);
+    pub fn gtk_widget_show_all(w: Ptr);
+    pub fn gtk_widget_get_parent(w: Ptr) -> Ptr;
+    pub fn gtk_widget_set_size_request(w: Ptr, width: i32, height: i32);
+    pub fn gtk_list_box_insert(l: Ptr, child: Ptr, at: i32);
+    pub fn gtk_list_box_get_row_at_index(l: Ptr, i: i32) -> Ptr;
+    pub fn gtk_list_box_set_selection_mode(l: Ptr, mode: i32);
+    pub fn gtk_list_box_row_get_index(row: Ptr) -> i32;
+    pub fn gtk_list_box_row_set_activatable(row: Ptr, on: i32);
+    pub fn gtk_clipboard_set_text(c: Ptr, text: Str, len: i32);
     pub fn gtk_range_get_type() -> usize;
     pub fn gtk_combo_box_get_type() -> usize;
     pub fn gtk_css_provider_new() -> Ptr;
@@ -77,6 +115,9 @@ unsafe extern "C" {
     pub fn gtk_window_set_icon_name(w: Ptr, name: Str);
     pub fn gtk_window_set_keep_above(w: Ptr, setting: i32);
     pub fn gtk_toggle_button_get_active(w: Ptr) -> i32;
+    pub fn gtk_toggle_button_set_active(w: Ptr, active: i32);
+    pub fn gtk_window_get_focus(w: Ptr) -> Ptr;
+    pub fn gtk_window_get_focus_visible(w: Ptr) -> i32;
     pub fn gtk_window_fullscreen(w: Ptr);
     pub fn gtk_window_unfullscreen(w: Ptr);
     pub fn gtk_show_uri_on_window(
@@ -116,8 +157,6 @@ unsafe extern "C" {
     pub fn gtk_label_set_text(l: Ptr, text: Str);
     pub fn gtk_button_set_label(b: Ptr, text: Str);
     pub fn gtk_label_get_text(l: Ptr) -> Str;
-    pub fn gtk_image_set_from_icon_name(img: Ptr, name: Str, size: i32);
-    pub fn gtk_image_set_pixel_size(img: Ptr, size: i32);
     pub fn gtk_entry_get_text(e: Ptr) -> Str;
     pub fn gtk_entry_set_text(e: Ptr, text: Str);
     pub fn gtk_range_set_value(w: Ptr, value: f64);
@@ -141,6 +180,8 @@ unsafe extern "C" {
     pub fn gdk_event_get_root_coords(e: Ptr, x: *mut f64, y: *mut f64) -> i32;
     pub fn gtk_widget_get_window(w: Ptr) -> Ptr;
     pub fn gtk_widget_get_toplevel(w: Ptr) -> Ptr;
+    pub fn gdk_cursor_new_from_name(display: Ptr, name: Str) -> Ptr;
+    pub fn gdk_window_set_cursor(w: Ptr, cursor: Ptr);
     pub fn gdk_window_get_origin(w: Ptr, x: *mut i32, y: *mut i32) -> i32;
     pub fn gtk_widget_translate_coordinates(
         src: Ptr,
@@ -181,8 +222,17 @@ unsafe extern "C" {
     pub fn gdk_screen_get_default() -> Ptr;
     pub fn gdk_atom_intern(name: Str, only_if_exists: i32) -> Ptr;
     pub fn gdk_pixbuf_get_from_surface(s: Ptr, x: i32, y: i32, w: i32, h: i32) -> Ptr;
-    #[cfg(target_os = "linux")]
     pub fn gdk_display_get_default() -> Ptr;
+    pub fn gdk_window_get_state(w: Ptr) -> i32;
+    pub fn gdk_event_get_keycode(event: Ptr, code: *mut u16) -> i32;
+    pub fn gdk_keymap_get_for_display(display: Ptr) -> Ptr;
+    pub fn gdk_keymap_get_entries_for_keycode(
+        map: Ptr,
+        code: u32,
+        keys: *mut *mut KeymapKey,
+        vals: *mut *mut u32,
+        n: *mut i32,
+    ) -> i32;
     #[cfg(target_os = "linux")]
     pub fn gdk_x11_display_get_type() -> usize;
     #[cfg(target_os = "linux")]
@@ -300,6 +350,14 @@ unsafe extern "C" {
     pub fn cairo_image_surface_create(format: i32, w: i32, h: i32) -> Ptr;
     pub fn cairo_surface_status(s: Ptr) -> i32;
     pub fn cairo_surface_flush(s: Ptr);
+    pub fn cairo_surface_finish(s: Ptr);
+    pub fn cairo_image_surface_create_for_data(
+        data: Ptr,
+        format: i32,
+        w: i32,
+        h: i32,
+        stride: i32,
+    ) -> Ptr;
     pub fn cairo_image_surface_get_stride(s: Ptr) -> i32;
     pub fn cairo_image_surface_get_data(s: Ptr) -> Ptr;
     pub fn cairo_surface_mark_dirty(s: Ptr);

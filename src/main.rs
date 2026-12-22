@@ -19,7 +19,8 @@ fn main() {
     eprintln!("Fio is not available on this platform yet.");
     std::process::exit(1);
 }
-#[cfg(windows)]
+// The Linux and Mac desktops draw only its icons, not the window parts.
+#[cfg_attr(not(windows), allow(dead_code))]
 mod art;
 #[cfg(windows)]
 mod audio_output;
@@ -41,6 +42,7 @@ mod dialogue;
 mod engine;
 #[cfg(any(windows, unix))]
 mod episode_folder;
+mod glyphs;
 mod hold;
 #[cfg(any(windows, unix))]
 mod intro_match;

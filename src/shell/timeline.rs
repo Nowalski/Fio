@@ -158,6 +158,12 @@ impl App {
         {
             self.mark.1 = Some(at);
             self.set("ab-loop-b", &format!("{at:.7}"));
+            let state = &self.state;
+            if let Some(start) = self.mark.0
+                && crate::hold::loop_missed(at, state.position, state.paused)
+            {
+                self.seek(start);
+            }
             self.notify(format!("Loop end set at {}", stamp(at, true)));
             self.footer();
         } else {
@@ -447,7 +453,8 @@ impl App {
             } else {
                 stamp(time, true)
             };
-            let bubble = (caption.chars().count() as i32 * 7 + 18).clamp(103, 216);
+            let bubble =
+                (caption.chars().count() as i32 * 7 + 18).clamp(103, 360.min((width - 4).max(103)));
             if let Some(at) = shown(time) {
                 let left = (at - bubble / 2).clamp(2, (width - bubble - 2).max(2));
                 p.tooltip(left, y - 19, bubble, 21);

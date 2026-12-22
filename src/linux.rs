@@ -7,7 +7,10 @@ mod bench;
 mod clip;
 mod decode;
 mod dialogue;
+mod dress;
 mod ffi;
+#[cfg(target_os = "macos")]
+mod finder_mac;
 mod hdr;
 mod hwdec;
 mod intro;
@@ -34,11 +37,12 @@ mod zoom;
 
 use crate::{
     caption_style::Color,
+    glyphs,
     media::{self, Source},
     mpv::{Api, EndFile, Player, StartFile},
 };
 use model::{Info, clock, file_title};
-use render::{DUE, REDRAW, Surface};
+use render::{REDRAW, Surface};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -54,6 +58,8 @@ struct Scan {
     append: bool,
     files: Vec<PathBuf>,
     skipped: usize,
+    /// Asked for with "Add next files from this folder".
+    following: bool,
 }
 struct Desktop {
     // Declaration order matters: unhook the render callbacks and release the
@@ -106,6 +112,15 @@ struct Desktop {
     tone: tone::Tone,
     /// The clock shows time left instead of time played.
     remaining: bool,
+    /// Stepped or sought while paused: reaching the end this way isn't
+    /// playback, so it neither opens the next file nor ends a sleep timer.
+    stepped: std::cell::Cell<bool>,
+    /// Play or pause asked for by the desktop while a file was opening.
+    pause_wanted: Option<bool>,
+    /// Fullscreen as the window manager last reported it.
+    wm_fullscreen: bool,
+    /// Writes the periodic resume point away from the thread that paints.
+    saver: playback::Saver,
     /// Last volume and caption size written to disk.
     levels: model::Levels,
     size: f64,
@@ -132,6 +147,10 @@ struct Desktop {
     tools: tools::Tools,
     hwdec: bool,
     dialogue: bool,
+    replay_gain: bool,
+    stereo: bool,
+    /// The mouse pointer is hidden over a fullscreen film.
+    pointer_hidden: bool,
     whisper: crate::autosub::Tools,
     autosub: autosub::Autosub,
     notes: notes::Notes,
@@ -159,7 +178,7 @@ struct Desktop {
     time_view: crate::time_view::Timeline,
     zoom_outside: bool,
     /// After Swap: (old A, offset, wipe, B position) to reopen as B.
-    lab_pending: Option<(PathBuf, f64, bool, f64)>,
+    lab_pending: Option<lab::Swap>,
 }
 fn api() -> Result<std::sync::Arc<Api>, String> {
     let api = Api::load()?;
@@ -230,9 +249,13 @@ pub fn run() -> Result<(), String> {
             _ => paths.push(PathBuf::from(arg)),
         }
     }
-    if (smoke || bench.is_some()) && (paths.len() != 1 || pause) {
+    // On a Mac the check's clip may come from Finder instead.
+    let from_finder = cfg!(target_os = "macos") && smoke && paths.is_empty();
+    if (smoke || bench.is_some()) && ((paths.len() != 1 && !from_finder) || pause) {
         return Err("Use --smoke or --bench with one moving video and no --pause.".into());
     }
+    #[cfg(target_os = "macos")]
+    finder_mac::listen();
     let ui = Ui::new()?;
     let levels = model::levels(private);
     let player = Player::new(api()?, 0, true, muted, !software, levels.volume)?;
@@ -288,6 +311,10 @@ pub fn run() -> Result<(), String> {
         turn: 0,
         tone: tone::Tone::default(),
         remaining: false,
+        stepped: Default::default(),
+        pause_wanted: None,
+        wm_fullscreen: false,
+        saver: Default::default(),
         subpos: 100.,
         caption_color: model::caption_color(private),
         languages: model::languages(private),
@@ -304,6 +331,9 @@ pub fn run() -> Result<(), String> {
         tools: Default::default(),
         hwdec: model::hardware_decoding(private),
         dialogue: model::dialogue_boost(private),
+        replay_gain: model::replay_gain(private),
+        stereo: model::stereo(private),
+        pointer_hidden: false,
         whisper: model::whisper_tools(private),
         autosub: Default::default(),
         notes: Default::default(),
@@ -332,6 +362,8 @@ pub fn run() -> Result<(), String> {
     mpris::start();
     app.hwdec_apply()?;
     app.dialogue_apply()?;
+    app.replay_gain_apply()?;
+    app.stereo_apply()?;
     app.compact_init();
     app.prefs_ui();
     app.scenes_init();
@@ -352,6 +384,14 @@ pub fn run() -> Result<(), String> {
             }
         ),
     );
+    app.ui.label(
+        "about_version",
+        &format!(
+            "Version {}\n{}",
+            env!("FIO_BUILD_VERSION"),
+            app.player.get("mpv-version")
+        ),
+    );
     app.audio_ui();
     app.ui.choices(
         "caption_color",
@@ -366,6 +406,11 @@ pub fn run() -> Result<(), String> {
         .choices("slang", &names, Some(app.languages.subtitles.index()));
     app.player.set("alang", app.languages.audio.mpv())?;
     app.player.set("slang", app.languages.subtitles.mpv())?;
+    app.ui.choices(
+        "sub_speed",
+        &media::SUBTITLE_SPEEDS.map(|(label, _)| label),
+        Some(0),
+    );
     app.devices_ui();
     // Opening a file clears messages; say these once that file plays.
     let mut startup = Vec::new();
@@ -443,18 +488,6 @@ pub fn run() -> Result<(), String> {
             break;
         }
         if REDRAW.swap(false, Ordering::AcqRel) {
-            // A new software frame waits for its display time on a GLib
-            // timer instead of blocking this thread inside the paint.
-            match app.surface.frame_due() {
-                Some(wait) => Surface::schedule(wait),
-                None => {
-                    DUE.store(false, Ordering::Release);
-                    app.surface.refresh();
-                    app.lab_refresh();
-                }
-            }
-        }
-        if DUE.swap(false, Ordering::AcqRel) {
             app.surface.refresh();
             app.lab_refresh();
         }
@@ -530,7 +563,8 @@ impl Desktop {
         self.ui.show("skip", false);
         self.ui.show("seek", true);
         self.ui.show("rejoin", false);
-        self.ui.label("kicker", "F I O    /    P L A Y E R");
+        self.ui.show("kicker", false);
+        self.ui.show("start_mark", true);
         let headline = if cfg!(target_os = "macos") {
             "Windows + Linux Media Player · Mac preview"
         } else {
@@ -546,7 +580,7 @@ impl Desktop {
         self.ui.show("badge", self.private);
         self.ui.marks(std::iter::empty());
         self.ui.title("Player");
-        self.ui.icon("play", "media-playback-start", 21);
+        self.ui.icon("play", glyphs::PLAY, 20);
         self.availability();
         self.queue_ui();
     }
@@ -650,6 +684,18 @@ impl Desktop {
         self.toast_until = Some(Instant::now() + model::toast_time(message));
     }
     fn scan(&mut self, paths: Vec<PathBuf>, append: bool) {
+        self.scan_from(paths, append, None);
+    }
+    /// Adds the files that follow the playing one in its own folder.
+    fn add_following(&mut self) {
+        let Some(file) = self.local().map(Path::to_owned) else {
+            return;
+        };
+        let Some(folder) = file.parent() else { return };
+        self.scan_from(vec![folder.to_owned()], true, Some(file));
+    }
+    /// With `after`, keeps only the files that follow it in the listing.
+    fn scan_from(&mut self, paths: Vec<PathBuf>, append: bool, after: Option<PathBuf>) {
         if paths.is_empty() {
             return;
         }
@@ -662,6 +708,11 @@ impl Desktop {
         self.pending_append = append;
         std::thread::spawn(move || {
             let (mut files, mut skipped) = model::files(paths);
+            let following = after.is_some();
+            if let Some(file) = after {
+                files = media::following(files, &file);
+                skipped = 0;
+            }
             if let Some(before) = earlier.and_then(|rx| rx.recv().ok()) {
                 files.splice(0..0, before.files);
                 skipped += before.skipped;
@@ -670,6 +721,7 @@ impl Desktop {
                 append,
                 files,
                 skipped,
+                following,
             });
             unsafe { ffi::g_main_context_wakeup(null_mut()) }
         });
@@ -685,6 +737,9 @@ impl Desktop {
                     file_title(&gone)
                 ));
             }
+            if scan.following {
+                return Err("Nothing follows this file in its folder.".into());
+            }
             return Err("No playable local media in this selection.".into());
         }
         self.recent_try = None;
@@ -692,7 +747,16 @@ impl Desktop {
         // stream plays on with an empty queue.
         if scan.append && (self.source.is_some() || !self.queue.is_empty()) {
             let first_new = self.queue.len();
-            self.queue.extend(scan.files);
+            let mut files = scan.files;
+            if scan.following {
+                // Opening the folder may have queued the season already.
+                let known: std::collections::HashSet<_> = self.queue.iter().collect();
+                files.retain(|p| !known.contains(p));
+                if files.is_empty() {
+                    return Err("Those files are already in the queue.".into());
+                }
+            }
+            self.queue.extend(files);
             self.queue.truncate(20_000);
             if self.source.is_none() && first_new < self.queue.len() {
                 return self.open_index(first_new, pause);
@@ -757,6 +821,8 @@ impl Desktop {
         self.mark_file = None;
         self.marks.clear();
         self.ended = false;
+        self.stepped.set(false);
+        self.pause_wanted = None;
         self.intro = None;
         self.intro_forget();
         self.autosub_forget();
@@ -895,6 +961,10 @@ impl Desktop {
                         self.toast(&e);
                     }
                     self.ui.show("splash", false);
+                    // Paused (or played) from a media key while it opened.
+                    if let Some(pause) = self.pause_wanted.take() {
+                        let _ = self.player.set("pause", if pause { "yes" } else { "no" });
+                    }
                     {
                         self.loop_forget();
                         self.resume_arm();
@@ -928,7 +998,8 @@ impl Desktop {
         let t = &self.tracks;
         if !t.video && !t.audio.is_empty() {
             self.ui.show("splash", true);
-            self.ui.label("kicker", "N O W    P L A Y I N G");
+            self.ui.show("kicker", true);
+            self.ui.show("start_mark", false);
             let title = match &self.source {
                 Some(Source::File(p)) => file_title(p),
                 _ => "Network stream".into(),
@@ -1036,44 +1107,30 @@ impl Desktop {
     fn queue_ui(&mut self) {
         let titles = self.queue.iter().map(|p| file_title(p)).collect::<Vec<_>>();
         self.queue_view = model::queue_matches(&titles, &self.ui.entry("queue_find"));
-        let mut list = self
+        let rows = self
             .queue_view
             .iter()
-            .map(|&i| format!("{}    {}", i + 1, titles[i]))
+            .map(|&i| (i, titles[i].clone()))
             .collect::<Vec<_>>();
-        let active = self
-            .current
-            .and_then(|c| self.queue_view.iter().position(|&i| i == c));
-        if list.is_empty() {
-            list.push(if self.queue.is_empty() {
-                "Open files to begin".into()
-            } else {
-                "No matching files".into()
-            });
-        }
-        let active = if self.queue_view.is_empty() {
-            Some(0)
+        let empty = if self.queue.is_empty() {
+            "Open files to begin."
         } else {
-            active
+            "No matching files."
         };
-        self.ui.choices("items", &list, active);
-        let count = if self.queue_view.len() == self.queue.len() {
-            model::count(self.queue.len(), "local item", "local items")
+        let left_out = self.ui.queue_list(rows, self.current, empty);
+        let mut count = if self.queue_view.len() == self.queue.len() {
+            model::count(self.queue.len(), "file", "files")
         } else {
             format!(
                 "{} of {}",
                 self.queue_view.len(),
-                model::count(self.queue.len(), "local item", "local items")
+                model::count(self.queue.len(), "file", "files")
             )
         };
-        self.ui.label("queue_count", &count);
-        self.ui.enable("items", !self.queue_view.is_empty());
-        let mut remove = vec!["Remove a file…".to_owned()];
-        if !self.queue_view.is_empty() {
-            remove.append(&mut list);
+        if left_out > 0 {
+            count.push_str(&format!("  ·  search to find the {left_out} not listed"));
         }
-        self.ui.choices("queue_remove", &remove, Some(0));
-        self.ui.enable("queue_remove", remove.len() > 1);
+        self.ui.label("queue_count", &count);
         self.ui.enable("save", !self.queue.is_empty());
         self.ui.enable("queue_find", !self.queue.is_empty());
         let after = self.current.map_or(0, |i| i + 1);
@@ -1107,12 +1164,11 @@ impl Desktop {
             self.availability();
         }
     }
-    /// Takes one row of the shown list out of the queue.
-    fn queue_remove(&mut self, row: usize) {
-        self.ui.choose("queue_remove", 0);
-        let Some(&i) = self.queue_view.get(row) else {
+    /// Takes one file out of the queue.
+    fn queue_remove(&mut self, i: usize) {
+        if i >= self.queue.len() {
             return;
-        };
+        }
         if self.current == Some(i) {
             if self.source.is_some() {
                 self.toast("Choose a different file before removing the playing one.");
@@ -1224,6 +1280,10 @@ impl Desktop {
             "search_subs",
             "sub_earlier",
             "sub_later",
+            "sub_shift_prev",
+            "sub_shift_next",
+            "copy_sub",
+            "sub_speed",
         ] {
             self.ui.enable(id, self.loaded && self.tracks.video);
         }
@@ -1232,8 +1292,11 @@ impl Desktop {
         for id in ["turn", "aspect", "reset", "screenshot", "copy_frame"] {
             self.ui.enable(id, self.loaded && self.tracks.video);
         }
+        self.ui.enable("copy_time", self.can_seek());
         self.ui
             .enable("reveal", self.loaded && self.local().is_some());
+        self.ui
+            .enable("add_following", self.loaded && self.local().is_some());
         self.ui.enable("speed", self.loaded && !self.live);
     }
     fn tick(&mut self) {
@@ -1263,6 +1326,7 @@ impl Desktop {
             self.toast_until = None;
             self.ui.show("toast", false);
         }
+        self.fullscreen_follow();
         if self.fullscreen
             && self.loaded
             && !self.paused
@@ -1272,6 +1336,11 @@ impl Desktop {
         {
             self.ui.show("top", false);
             self.ui.show("bottom", false);
+            if !std::mem::replace(&mut self.pointer_hidden, true) {
+                self.ui.pointer(false);
+            }
+        } else if self.pointer_hidden && (self.ui.busy() || !self.fullscreen || !self.loaded) {
+            self.pointer_show();
         }
         if !self.loaded {
             return;
@@ -1305,6 +1374,8 @@ impl Desktop {
             self.ui.show("rejoin", newlive);
             self.availability();
             self.update_marks();
+            // The A-B buttons need a known length.
+            self.loop_ui();
         }
         self.position = new_position;
         self.position_label();
@@ -1324,12 +1395,8 @@ impl Desktop {
             self.paused = paused;
             self.ui.icon(
                 "play",
-                if paused {
-                    "media-playback-start"
-                } else {
-                    "media-playback-pause"
-                },
-                21,
+                if paused { glyphs::PLAY } else { glyphs::PAUSE },
+                20,
             );
             if paused {
                 self.motion();
@@ -1412,10 +1479,14 @@ impl Desktop {
         self.cue_follow();
         let eof = self.player.flag("eof-reached") && !self.player.flag("seeking");
         // An end-of-file sleep timer consumes this end: stay on this file.
-        let slept = eof && !self.ended && self.sleep_at_end_reached();
-        if eof
+        let played = eof && !self.stepped.get();
+        let slept = played && !self.ended && self.sleep_at_end_reached();
+        if played
             && !slept
             && !self.ended
+            // A comparison holds A's last frame beside B, as on Windows.
+            && self.lab.is_none()
+            && self.lab_pending.is_none()
             && !self.repeat
             && self.prefs.auto_next
             && self.current.is_some()
@@ -1427,18 +1498,24 @@ impl Desktop {
         self.ended = eof;
     }
     fn audio_ui(&self) {
+        self.ui.name(
+            "mute",
+            if self.muted {
+                "Unmute  ·  M"
+            } else {
+                "Mute  ·  M"
+            },
+        );
         self.ui.value("volume", self.volume);
         self.ui.label("percent", &format!("{:.0}%", self.volume));
         self.ui.icon(
             "mute",
             if self.muted || self.volume == 0. {
-                "audio-volume-muted"
-            } else if self.volume > 100. {
-                "audio-volume-overamplified"
+                glyphs::MUTED
             } else if self.volume < 40. {
-                "audio-volume-low"
+                glyphs::QUIET
             } else {
-                "audio-volume-high"
+                glyphs::SPEAKER
             },
             18,
         );
@@ -1577,7 +1654,17 @@ impl Desktop {
         self.sub_ui();
         Ok(())
     }
+    /// Playback goes on from here, so reaching the end counts again.
+    fn play_resumes(&self) {
+        self.stepped.set(false);
+    }
+    fn pointer_show(&mut self) {
+        if std::mem::take(&mut self.pointer_hidden) {
+            self.ui.pointer(true);
+        }
+    }
     fn motion(&mut self) {
+        self.pointer_show();
         self.last_motion = Instant::now();
         self.ui.show("top", true);
         self.ui.show("bottom", true);
@@ -1588,19 +1675,36 @@ impl Desktop {
         }
         self.fullscreen = !self.fullscreen;
         self.ui.fullscreen(self.fullscreen);
+        self.fullscreen_icon();
+        self.motion();
+    }
+    fn fullscreen_icon(&self) {
         self.ui.icon(
             "full",
             if self.fullscreen {
-                "view-restore"
+                glyphs::WINDOWED
             } else {
-                "view-fullscreen"
+                glyphs::FULLSCREEN
             },
             18,
         );
+    }
+    /// Follows the desktop's own fullscreen shortcut, menu or (on a Mac)
+    /// green button, so the bars, icon and Esc keep matching the window.
+    fn fullscreen_follow(&mut self) {
+        let now = self.ui.window_fullscreen();
+        if now == std::mem::replace(&mut self.wm_fullscreen, now) || now == self.fullscreen {
+            return;
+        }
+        self.fullscreen = now;
+        self.fullscreen_icon();
         self.motion();
     }
     fn seek(&self, at: f64) -> Result<(), String> {
         if self.can_seek() {
+            if self.player.flag("pause") {
+                self.stepped.set(true);
+            }
             self.player.command(&[
                 "seek",
                 &at.clamp(0., self.duration).to_string(),
@@ -1618,6 +1722,20 @@ impl Desktop {
         };
         if now != self.levels && model::save_levels(self.private, now).is_ok() {
             self.levels = now;
+        }
+    }
+    /// The same while playing: written on the saving thread.
+    fn levels_later(&mut self) {
+        let now = model::Levels {
+            volume: self.volume,
+            caption_size: self.size,
+        };
+        if now != self.levels {
+            self.levels = now;
+            let private = self.private;
+            self.saver.later(Box::new(move || {
+                let _ = model::save_levels(private, now);
+            }));
         }
     }
     fn volume(&mut self, v: f64) -> Result<(), String> {
@@ -1720,8 +1838,15 @@ impl Desktop {
                 self.toast("Subtitles added.");
             }
             "save" => {
-                let path = model::save_name(path, "fioqueue")?;
-                let data = media::encode_queue(&self.queue).map_err(|e| e.to_string())?;
+                // A name ending in .m3u8 saves a playlist other players read.
+                let (path, data) = if media::extension(path, &["m3u8", "m3u"]) {
+                    let data = media::encode_playlist(&self.queue);
+                    (path.to_path_buf(), data)
+                } else {
+                    let path = model::save_name(path, "fioqueue")?;
+                    (path, media::encode_queue(&self.queue))
+                };
+                let data = data.map_err(|e| e.to_string())?;
                 fs::write(path, data).map_err(|_| "Could not save the queue.")?;
                 self.toast("Queue saved.");
             }
@@ -1754,6 +1879,7 @@ impl Desktop {
                 // B's picture must go while the window still exists.
                 self.lab_close();
                 self.levels_save();
+                self.saver.flush();
                 clip::keep();
                 return Ok(true);
             }
@@ -1831,21 +1957,23 @@ impl Desktop {
                         }
                     }
                 }
+                "sub_speed" => {
+                    if let Some((label, v)) = media::SUBTITLE_SPEEDS.get(i) {
+                        self.player.set("sub-speed", &format!("{v:.6}"))?;
+                        self.toast(&format!("Subtitles: {}", label.to_lowercase()));
+                    }
+                }
                 "caption_color" => {
                     if let Some(&color) = Color::ALL.get(i) {
                         self.color_subs(color)?;
                     }
                 }
                 "items" => {
-                    if let Some(&q) = self.queue_view.get(i) {
-                        self.open_index(q, false)?
+                    if i < self.queue.len() {
+                        self.open_index(i, false)?
                     }
                 }
-                "queue_remove" => {
-                    if i > 0 {
-                        self.queue_remove(i - 1);
-                    }
-                }
+                "queue_remove" => self.queue_remove(i),
                 "scene_warnings" => self.scenes_mode(i),
                 "chapters" => {
                     if let Some((t, _)) = self.tracks.chapters.get(i) {
@@ -1897,7 +2025,7 @@ impl Desktop {
                 "start_open" => self.ui.file_dialog("open"),
                 "start_continue" => self.recent_continue()?,
                 "clear_recent" => {
-                    if self.recent_edit(Vec::clear).is_err() {
+                    if !self.history_clear() {
                         self.toast("Could not clear recent files.");
                     } else {
                         self.toast("Recent files cleared.");
@@ -1979,18 +2107,61 @@ impl Desktop {
                         self.open(Source::Stream(s.clone()), None, self.paused)?;
                     }
                 }
-                "more" => {
+                "more" | "settings_menu" => {
                     self.hwdec_label();
-                    self.ui.pop(op);
+                    if op == "settings_menu" {
+                        self.ui.page("more", "settings");
+                    }
+                    self.ui.pop("more");
                 }
-                "queue" | "help" => self.ui.pop(op),
-                "marks" if self.can_seek() => {
+                "queue" | "help" | "about" => self.ui.pop(op),
+                "about_license" | "about_parts" | "about_source" => self.about_open(op),
+                "add_following" => self.add_following(),
+                "sub_shift_prev" => self.sub_step(false)?,
+                "sub_shift_next" => self.sub_step(true)?,
+                "copy_sub" => self.sub_copy(),
+                "replay_gain" => self.replay_gain_toggle()?,
+                "stereo" => self.stereo_toggle()?,
+                "copy_time" => {
+                    if self.can_seek() {
+                        let at = self.player.number("time-pos").unwrap_or(self.position);
+                        let at = media::exact_time(at);
+                        clip::copy_text(&at);
+                        self.toast(&format!("Copied {at}"));
+                    }
+                }
+                "paste" => match ui::pasted() {
+                    Some(ui::Pasted::Files(files)) => self.scan(files, false),
+                    Some(ui::Pasted::Text(text)) => {
+                        let path = text
+                            .strip_prefix("file://")
+                            .and_then(|_| url::Url::parse(&text).ok()?.to_file_path().ok())
+                            .unwrap_or_else(|| PathBuf::from(&text));
+                        if path.is_absolute() {
+                            self.scan(vec![path], false);
+                        } else if let Ok(url) = media::StreamUrl::parse(&text) {
+                            self.open(Source::Stream(url), None, false)?;
+                        } else {
+                            return Err("Copy a file or a web address first, then paste it.".into());
+                        }
+                    }
+                    None => self.toast("Nothing to open on the clipboard."),
+                },
+                "marks" | "chapters_menu" if self.can_seek() => {
                     self.notes_ui();
-                    self.ui.pop(op);
+                    if op == "chapters_menu" {
+                        self.ui.page("marks", "chapters");
+                    }
+                    self.ui.pop("marks");
                 }
-                "captions" => {
+                "captions" | "subs_menu" | "audio_menu" => {
                     self.devices_ui();
-                    self.ui.pop(op);
+                    match op {
+                        "subs_menu" => self.ui.page("captions", "subs"),
+                        "audio_menu" => self.ui.page("captions", "audio"),
+                        _ => (),
+                    }
+                    self.ui.pop("captions");
                 }
                 "shift_left" | "shift_right" => {
                     let left = op == "shift_left";
@@ -2058,14 +2229,34 @@ impl Desktop {
                     }
                 }
                 "play" if self.loaded => {
+                    self.play_resumes();
                     if self.ended {
                         self.seek(0.)?;
+                        self.stepped.set(false);
                         self.player.set("pause", "no")?;
                     } else {
                         self.player.command(&["cycle", "pause"])?;
                     }
                 }
+                // Still opening: a file dialog here would replace it.
+                "play" if self.source.is_some() => {}
                 "play" => self.ui.file_dialog("open"),
+                // Desktop media controls say which state they want, so two
+                // of them asking at once can't cancel each other out.
+                "media_play" | "media_pause" if self.loaded => {
+                    let pause = op == "media_pause";
+                    if !pause {
+                        self.play_resumes();
+                        if self.ended {
+                            self.seek(0.)?;
+                            self.stepped.set(false);
+                        }
+                    }
+                    self.player.set("pause", if pause { "yes" } else { "no" })?;
+                }
+                "media_play" | "media_pause" if self.source.is_some() => {
+                    self.pause_wanted = Some(op == "media_pause");
+                }
                 "repeat" if self.can_seek() => {
                     self.player
                         .set("loop-file", if self.repeat { "no" } else { "inf" })?;
@@ -2157,8 +2348,14 @@ impl Desktop {
                         self.toast("Turn on subtitles to jump between lines");
                     }
                 }
-                "frame_back" if self.can_seek() => self.player.command(&["frame-back-step"])?,
-                "frame_forward" if self.can_seek() => self.player.command(&["frame-step"])?,
+                "frame_back" if self.can_seek() => {
+                    self.stepped.set(true);
+                    self.player.command(&["frame-back-step"])?;
+                }
+                "frame_forward" if self.can_seek() => {
+                    self.stepped.set(true);
+                    self.player.command(&["frame-step"])?;
+                }
                 "skip" if self.next_up => {
                     self.next_up = false;
                     self.ui.show("skip", false);

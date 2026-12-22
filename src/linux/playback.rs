@@ -12,6 +12,8 @@ pub(super) struct Loop {
     end: Option<f64>,
     /// Set on load; the saved time is applied once the duration is known.
     pub(super) resume: bool,
+    /// History was cleared while this file played: don't write it back.
+    forget: bool,
     /// When the resume time was last written while playing.
     saved_at: Option<std::time::Instant>,
     /// Track memory: waiting for the first track list, the file's own
@@ -19,6 +21,59 @@ pub(super) struct Loop {
     pub(super) tracks_pending: bool,
     tracks_auto: Option<crate::track_memory::Tracks>,
     tracks_saved: std::cell::RefCell<crate::track_memory::Tracks>,
+}
+
+type Job = Box<dyn FnOnce() + Send>;
+
+/// One background writer. The resume point is saved every 30 seconds with
+/// an fsync, which on a busy disk would hold up the thread that paints the
+/// picture. Jobs run in order, and `flush` waits for all of them.
+#[derive(Default)]
+pub(super) struct Saver(std::cell::RefCell<Option<Running>>);
+
+struct Running {
+    jobs: std::sync::mpsc::Sender<Job>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl Saver {
+    pub(super) fn later(&self, job: Job) {
+        let mut slot = self.0.borrow_mut();
+        if slot.is_none() {
+            let (jobs, queue) = std::sync::mpsc::channel::<Job>();
+            *slot = std::thread::Builder::new()
+                .name("fio-save".into())
+                .spawn(move || {
+                    for job in queue {
+                        job();
+                    }
+                })
+                .ok()
+                .map(|thread| Running { jobs, thread });
+        }
+        match slot.as_ref() {
+            Some(running) => {
+                if let Err(unsent) = running.jobs.send(job) {
+                    (unsent.0)();
+                }
+            }
+            None => job(),
+        }
+    }
+
+    /// Waits until everything handed over is on disk.
+    pub(super) fn flush(&self) {
+        if let Some(running) = self.0.take() {
+            drop(running.jobs);
+            let _ = running.thread.join();
+        }
+    }
+}
+
+impl Drop for Saver {
+    fn drop(&mut self) {
+        self.flush();
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -41,6 +96,8 @@ impl Desktop {
         &self,
         edit: impl Fn(&mut Vec<model::RecentItem>),
     ) -> std::io::Result<()> {
+        // An older save still being written must not land after this.
+        self.saver.flush();
         match model::edit_recent(self.private, &edit) {
             Ok(list) => {
                 self.recent.replace(list);
@@ -53,15 +110,30 @@ impl Desktop {
         }
     }
 
+    /// Forget recent files and what was kept for each: where it stopped and
+    /// its tracks and timing. Bookmarks and markers stay. False if the disk
+    /// refused.
+    pub(super) fn history_clear(&mut self) -> bool {
+        self.ab.forget = true;
+        let list = self.recent_edit(Vec::clear).is_ok();
+        list & model::clear_resume(self.private).is_ok()
+    }
+
     // ----- Resume ------------------------------------------------------
 
     /// Remember where this file stopped, or forget it near the start or end.
     pub(super) fn resume_save(&self) {
+        // Older saves first, so they can't replace this one.
+        self.saver.flush();
+        self.resume_write(false);
+    }
+
+    fn resume_write(&self, later: bool) {
         // Turning recent files off keeps nothing about a file, as on Windows.
-        if !self.loaded || self.live || !self.prefs.history {
+        if !self.loaded || self.live || !self.prefs.history || self.ab.forget {
             return;
         }
-        self.tracks_save();
+        self.tracks_save(later);
         if !self.prefs.resume {
             return;
         }
@@ -80,27 +152,43 @@ impl Desktop {
                 .iter()
                 .any(|r| r.path == *p && ((r.pos - pos).abs() > 0.5 || r.length != length));
             if stale {
-                let _ = self.recent_edit(|list| {
-                    if let Some(r) = list.iter_mut().find(|r| r.path == *p) {
+                let p = p.clone();
+                let edit = move |list: &mut Vec<model::RecentItem>| {
+                    if let Some(r) = list.iter_mut().find(|r| r.path == p) {
                         r.pos = pos;
                         r.length = length;
                     }
-                });
-            }
-        }
-        match media::safe_resume(self.position, self.duration) {
-            Some(position) => {
-                let saved = Saved {
-                    position,
-                    duration: self.duration,
                 };
-                if let Ok(bytes) = serde_json::to_vec(&saved) {
-                    let _ = model::write_private(&path, &bytes);
+                if later {
+                    edit(&mut self.recent.borrow_mut());
+                    let private = self.private;
+                    self.saver.later(Box::new(move || {
+                        let _ = model::edit_recent(private, &edit);
+                    }));
+                } else {
+                    let _ = self.recent_edit(edit);
                 }
             }
+        }
+        let bytes = media::safe_resume(self.position, self.duration)
+            .map(|position| Saved {
+                position,
+                duration: self.duration,
+            })
+            .map(|saved| serde_json::to_vec(&saved));
+        let write = move || match bytes {
+            Some(Ok(bytes)) => {
+                let _ = model::write_private(&path, &bytes);
+            }
+            Some(Err(_)) => {}
             None => {
                 let _ = std::fs::remove_file(path);
             }
+        };
+        if later {
+            self.saver.later(Box::new(write));
+        } else {
+            write();
         }
     }
 
@@ -118,13 +206,14 @@ impl Desktop {
             return;
         }
         self.ab.saved_at = Some(std::time::Instant::now());
-        self.resume_save();
-        self.levels_save();
+        self.resume_write(true);
+        self.levels_later();
     }
 
     /// Ask for a resume check once this file reports its duration.
     pub(super) fn resume_arm(&mut self) {
         self.ab.resume = true;
+        self.ab.forget = false;
         self.ab.tracks_pending = true;
         self.ab.tracks_auto = None;
         self.ab.tracks_saved.take();
@@ -154,7 +243,7 @@ impl Desktop {
 
     /// Keep what the viewer changed from the file's own choice; going back
     /// to it removes the entry.
-    fn tracks_save(&self) {
+    fn tracks_save(&self, later: bool) {
         let Some(auto) = &self.ab.tracks_auto else {
             return;
         };
@@ -165,19 +254,27 @@ impl Desktop {
         if keep == *self.ab.tracks_saved.borrow() {
             return;
         }
-        let done = if keep.is_empty() {
-            match std::fs::remove_file(&path) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-                _ => Ok(()),
+        let kept = keep.clone();
+        let write = move || {
+            if kept.is_empty() {
+                match std::fs::remove_file(&path) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                    _ => Ok(()),
+                }
+            } else {
+                serde_json::to_vec(&kept)
+                    .map_err(std::io::Error::other)
+                    .and_then(|bytes| model::write_private(&path, &bytes))
             }
-        } else {
-            serde_json::to_vec(&keep)
-                .map_err(std::io::Error::other)
-                .and_then(|bytes| model::write_private(&path, &bytes))
         };
-        if done.is_ok() {
-            self.ab.tracks_saved.replace(keep);
+        if later {
+            self.saver.later(Box::new(move || {
+                let _ = write();
+            }));
+        } else if write().is_err() {
+            return;
         }
+        self.ab.tracks_saved.replace(keep);
     }
 
     /// Put back this file's saved tracks and timing, once per open.
@@ -307,6 +404,9 @@ impl Desktop {
         };
         self.player.set("ab-loop-b", &format!("{at:.7}"))?;
         self.ab.end = Some(at);
+        if crate::hold::loop_missed(at, self.position, self.paused) {
+            self.seek(start)?;
+        }
         self.toast(&format!(
             "Looping {} to {}.",
             stamp(start, true),
@@ -379,5 +479,26 @@ impl Desktop {
         self.player.command(&["audio-add", path, "select"])?;
         self.toast("Audio track added.");
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Saver;
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn saves_run_in_order_and_flush_waits_for_them() {
+        let saver = Saver::default();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        for round in 0..2 {
+            for i in 0..20 {
+                let seen = seen.clone();
+                saver.later(Box::new(move || seen.lock().unwrap().push(round * 20 + i)));
+            }
+            saver.flush();
+            assert_eq!(seen.lock().unwrap().len(), (round + 1) * 20);
+        }
+        assert!(seen.lock().unwrap().is_sorted());
     }
 }

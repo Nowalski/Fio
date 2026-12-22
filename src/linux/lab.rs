@@ -32,6 +32,16 @@ pub(super) struct Lab {
     tone: super::tone::Tone,
 }
 
+/// A swap waiting for the old B to open as A.
+pub(super) struct Swap {
+    /// The old A, which becomes B.
+    path: PathBuf,
+    offset: f64,
+    wipe: bool,
+    divider: f64,
+    at: f64,
+}
+
 impl Drop for Lab {
     /// libmpv aborts if a player is destroyed while its render context
     /// lives, and fields drop in declaration order (player first).
@@ -100,6 +110,7 @@ impl Desktop {
             playing: false,
             tone: Default::default(),
         });
+        self.ui.value("lab_divider", 0.5);
         self.lab_layout();
         Ok(())
     }
@@ -163,6 +174,7 @@ impl Desktop {
                 text.push_str("   ·   outside B");
             }
             self.ui.label("lab_label", &text);
+            self.ui.tooltip("lab_label", &text);
         }
     }
 
@@ -173,11 +185,11 @@ impl Desktop {
         lab.wipe = !lab.wipe;
         let wipe = lab.wipe;
         let area = if wipe { "cpu_bw" } else { "cpu_b" };
-        // A fresh render context for the other area; B keeps its file and time.
-        lab.surface = None;
-        let mut surface = Surface::software(&lab.player, self.ui.w(area))?;
-        surface.set_clip(wipe.then_some(lab.divider));
-        lab.surface = Some(surface);
+        if let Some(surface) = &mut lab.surface {
+            surface.move_to(self.ui.w(area));
+            surface.set_clip(wipe.then_some(lab.divider));
+            surface.refresh();
+        }
         self.lab_layout();
         Ok(())
     }
@@ -252,12 +264,24 @@ impl Desktop {
             return Ok(());
         };
         let (b, offset, wipe) = (lab.path.clone(), lab.offset, lab.wipe);
+        let divider = lab.divider;
         let at = self.position + offset;
         self.lab_close();
-        // Keep the queue position, so Next and Previous still work.
-        let index = self.queue.iter().position(|p| p == &b);
+        // Keep the queue position, so Next and Previous still work. A B
+        // from outside the queue takes A's place; swapping back restores it.
+        let index = self.queue.iter().position(|p| p == &b).or_else(|| {
+            let i = self.current?;
+            *self.queue.get_mut(i)? = b.clone();
+            Some(i)
+        });
         self.open(Source::File(b), index, true)?;
-        self.lab_pending = Some((a, -offset, wipe, at));
+        self.lab_pending = Some(Swap {
+            path: a,
+            offset: -offset,
+            wipe,
+            divider,
+            at,
+        });
         Ok(())
     }
 
@@ -266,17 +290,19 @@ impl Desktop {
         if !self.loaded || self.lab.is_some() {
             return Ok(());
         }
-        let Some((path, offset, wipe, at)) = self.lab_pending.take() else {
+        let Some(swap) = self.lab_pending.take() else {
             return Ok(());
         };
         // The swap's position wins over the file's saved resume time.
         self.ab.resume = false;
-        self.seek(at)?;
-        self.lab_open(path)?;
+        self.seek(swap.at)?;
+        self.lab_open(swap.path)?;
         if let Some(lab) = &mut self.lab {
-            lab.offset = offset;
+            lab.offset = swap.offset;
+            lab.divider = swap.divider;
         }
-        if wipe {
+        self.ui.value("lab_divider", swap.divider);
+        if swap.wipe {
             self.lab_toggle_mode()?;
         }
         Ok(())
@@ -285,6 +311,11 @@ impl Desktop {
     /// Polled by the main loop: drain B's events, then keep B aligned.
     pub(super) fn lab_tick(&mut self) -> Result<(), String> {
         self.lab_after_swap()?;
+        // This runs on every pass of the main loop: ask mpv nothing while
+        // Frame Lab is closed.
+        if self.lab.is_none() {
+            return Ok(());
+        }
         let a_paused = self.paused;
         let a_speed = self.player.number("speed").unwrap_or(1.);
         let a_pos = self.player.number("time-pos").unwrap_or(self.position);

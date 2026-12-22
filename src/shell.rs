@@ -125,6 +125,8 @@ struct Job {
     append: bool,
     paused: bool,
     continue_pick: bool,
+    /// Keep only the files after this one ("Add next files from folder").
+    after: Option<PathBuf>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 impl Drop for Job {
@@ -268,6 +270,19 @@ const SLANG: usize = 2050;
 /// Sound output submenu and its rows (at most 64).
 const DEVICE_MENU: usize = 448;
 const DEVICE: usize = 2100;
+const ADD_FOLLOWING: usize = 449;
+const SUB_STEP_NEXT: usize = 450;
+const SUB_STEP_PREV: usize = 451;
+const COPY_SUB_LINE: usize = 452;
+const COPY_FRAME_SUBS: usize = 453;
+const SCREENSHOT_SUBS: usize = 454;
+const REPLAY_GAIN: usize = 455;
+const COPY_TIME: usize = 456;
+const STEREO_MIX: usize = 457;
+const SAVE_PLAYLIST: usize = 458;
+/// Subtitle speed submenu and its rows.
+const SUB_SPEED_MENU: usize = 459;
+const SUB_SPEED: usize = 2200;
 
 const ETIP: usize = 1;
 const TIMER_CLOSE: usize = 2;
@@ -332,6 +347,8 @@ struct App {
     moving: bool,
     /// Preferences › Advanced paused this video when Fio was minimized.
     paused_for_minimize: bool,
+    /// The file just loaded and may have done so behind a minimized window.
+    minimize_check: bool,
     engine: Engine,
     state: State,
     a_seen: Instant,

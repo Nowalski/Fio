@@ -298,7 +298,7 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (DECODE_OVERLAY, "Show video overlay"),
     (HDR_MEASURE, "Measure source nits"),
     (CUE_GO, "Play from this line"),
-    (CUE_LOAD, "Load SRT or WebVTT…"),
+    (CUE_LOAD, "Load subtitle file…"),
     (CROP_DETECT, "Detect bars in this frame"),
     (CROP_APPLY, "Apply crop"),
     (CROP_RESET, "Reset crop"),
@@ -618,7 +618,7 @@ impl Canvas {
         fill(
             &mut image,
             &rounded(scale(8), top, scale(len), size, size / 2.),
-            &flat(0x364251),
+            &flat(0x586980),
         );
         if let Some(t) = value {
             let progress = scale(t.clamp(0, len));
@@ -646,7 +646,7 @@ impl Canvas {
         image.fill(color(PANEL));
         let s = self.dpi as f32 / 96.;
         for (d, c) in [
-            (0., if focused { ACCENT } else { 0x3c485a }),
+            (0., if focused { ACCENT } else { 0x5a6b82 }),
             ((if focused { 1.65 } else { 1. }) * s, RAISED),
         ] {
             fill(
@@ -676,6 +676,10 @@ impl Canvas {
     }
     pub fn mono(&self, r: [i32; 4], s: &str, size: i32, col: u32, align: u32) {
         self.face(r, s, size, 400, col, align, "Consolas")
+    }
+    /// A small mint heading over a value or a list.
+    pub fn eyebrow(&self, r: [i32; 4], s: &str, col: u32, align: u32) {
+        self.label(r, s, 12, 650, col, align)
     }
     pub fn glyph(&self, r: [i32; 4], s: &str, size: i32, col: u32) {
         self.face(r, s, size, 400, col, CENTER, "Segoe MDL2 Assets")

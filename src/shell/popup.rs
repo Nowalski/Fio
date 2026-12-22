@@ -97,6 +97,7 @@ fn is_branch(id: usize) -> bool {
             | ALANG_MENU
             | DEVICE_MENU
             | SLANG_MENU
+            | SUB_SPEED_MENU
     )
 }
 fn menu_label(text: &str, branch: bool) -> (&str, &str) {
@@ -138,6 +139,12 @@ fn icon(id: usize, label: &str) -> Option<&'static str> {
         SCENE_IMPORT | CHECK_UPDATES | SAVE_QUEUE => art::DOWNLOAD,
         SCENE_EXPORT_BUTTON | EXPORT_REVIEW => art::UPLOAD,
         INTRO_FIND => art::SEARCH,
+        REPLAY_GAIN | STEREO_MIX => art::SLIDERS,
+        COPY_TIME => art::CLOCK,
+        SAVE_PLAYLIST => art::DOWNLOAD,
+        SUB_SPEED_MENU => art::SPEED,
+        COPY_SUB_LINE | COPY_FRAME_SUBS => art::COPY,
+        SCREENSHOT_SUBS => art::CAMERA,
         PICTURE_WINDOW | PREVIEW_TOGGLE => art::PICTURE,
         ASPECT_MENU | FRAME_WINDOW => art::ASPECT,
         CROP_WINDOW => art::CROP,
@@ -154,7 +161,7 @@ fn icon(id: usize, label: &str) -> Option<&'static str> {
         FULL => art::FULLSCREEN,
         PIN_WINDOW => art::PIN,
         SLEEP_MENU | SLEEP_END => art::MOON,
-        SLEEP_EXTEND | ADD | ADD_AUDIO => art::PLUS,
+        SLEEP_EXTEND | ADD | ADD_AUDIO | ADD_FOLLOWING => art::PLUS,
         QUEUE | QUEUE_ORDER_MENU | LOAD_QUEUE => art::QUEUE,
         OPEN | OPEN_FOLDER | MEDIA_MENU | EXPORT_FOLDER | SHOW_IN_FOLDER => art::FOLDER,
         PREFERENCES => art::GEAR,
@@ -170,8 +177,8 @@ fn icon(id: usize, label: &str) -> Option<&'static str> {
         TL_GO | REJOIN_LIVE => art::JUMP,
         TL_ZOOM_IN => art::ZOOM_IN,
         TL_ZOOM_OUT => art::ZOOM_OUT,
-        TL_PAN_BACK | AUDIO_EARLY | DELAY_DOWN | DUAL_EARLY => art::LEFT,
-        TL_PAN_FWD | AUDIO_LATE | DELAY_UP | DUAL_LATE => art::RIGHT,
+        TL_PAN_BACK | AUDIO_EARLY | DELAY_DOWN | DUAL_EARLY | SUB_STEP_PREV => art::LEFT,
+        TL_PAN_FWD | AUDIO_LATE | DELAY_UP | DUAL_LATE | SUB_STEP_NEXT => art::RIGHT,
         TL_MARK_START | MARK_A => art::LOOP_START,
         TL_MARK_END | MARK_B => art::LOOP_END,
         _ => return None,
@@ -493,6 +500,7 @@ fn media_action(id: usize) -> bool {
         || (CAP..CAP + 128).contains(&id)
         || (CHAP..CHAP + 512).contains(&id)
         || (DUAL_TRACK..DUAL_TRACK + 128).contains(&id)
+        || (SUB_SPEED..SUB_SPEED + crate::media::SUBTITLE_SPEEDS.len()).contains(&id)
         || (ASPECT_ORIGINAL..=ASPECT_SQUARE).contains(&id)
         || (SCENE_IMPORT..=SCENE_KIND_ACTION).contains(&id)
         || matches!(
@@ -509,6 +517,7 @@ fn media_action(id: usize) -> bool {
             PLAY | GO_START
                 | SCREENSHOT
                 | COPY_FRAME
+                | COPY_TIME
                 | COMPARE
                 | STOP_COMPARE
                 | ADD_AUDIO

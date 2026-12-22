@@ -26,6 +26,12 @@ fn uri(path: &Path) -> Option<CString> {
     }
 }
 
+pub fn uri_text(path: &Path) -> String {
+    uri(path)
+        .and_then(|u| u.into_string().ok())
+        .unwrap_or_default()
+}
+
 /// Returns false when neither the file manager nor the folder opened.
 pub fn show(file: &Path, window: Ptr) -> bool {
     #[cfg(target_os = "macos")]

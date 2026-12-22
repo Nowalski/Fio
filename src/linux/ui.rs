@@ -42,6 +42,10 @@ thread_local! {
     static FILMS:Cell<Ptr>=const{Cell::new(null_mut())};
     /// Set while the picture is zoomed, so a left drag pans it.
     static ZOOMED:Cell<bool>=const{Cell::new(false)};
+    /// Tab moved the focus, so Space presses the focused button.
+    static TABBED:Cell<bool>=const{Cell::new(false)};
+    /// H is down; key repeat must not toggle again.
+    static H_DOWN:Cell<bool>=const{Cell::new(false)};
     /// Root position where the current pan drag started.
     static PAN_FROM:Cell<Option<(f64, f64)>>=const{Cell::new(None)};
 }
@@ -97,8 +101,7 @@ unsafe fn root(e: Ptr) -> Option<(f64, f64)> {
     let (mut x, mut y) = (0., 0.);
     (unsafe { gdk_event_get_root_coords(e, &mut x, &mut y) } != 0).then_some((x, y))
 }
-/// Queues an action from outside the widget callbacks (D-Bus).
-#[cfg(target_os = "linux")]
+/// Queues an action from outside this file (D-Bus, the queue list).
 pub fn emit_action(a: Action) {
     emit(a)
 }
@@ -216,6 +219,17 @@ const CLICKS: &[&str] = &[
     "add_mark",
     "del_mark",
     "add_sub",
+    "add_following",
+    "sub_shift_prev",
+    "sub_shift_next",
+    "copy_sub",
+    "copy_time",
+    "stereo",
+    "replay_gain",
+    "about",
+    "about_license",
+    "about_parts",
+    "about_source",
     "reset_sub",
     "sleep_badge",
     "crop_detect",
@@ -236,8 +250,6 @@ const CLICKS: &[&str] = &[
     "scene_export",
 ];
 const COMBOS: &[&str] = &[
-    "items",
-    "queue_remove",
     "aspect",
     "speed",
     "chapters",
@@ -250,6 +262,7 @@ const COMBOS: &[&str] = &[
     "audio_device",
     "recent",
     "slang",
+    "sub_speed",
     "sleep",
     "cue_results",
     "scene_warnings",
@@ -341,6 +354,9 @@ unsafe extern "C" fn position_click(_: Ptr, _: Ptr, _: Ptr) -> i32 {
     emit(Action::Click("time_mode"));
     1
 }
+unsafe extern "C" fn to_top(_: Ptr, _: Ptr, scroll: Ptr) {
+    unsafe { gtk_adjustment_set_value(scroll, 0.) }
+}
 unsafe extern "C" fn goto_activate(_: Ptr, _: Ptr) {
     emit(Action::Click("goto_go"));
 }
@@ -377,12 +393,24 @@ unsafe extern "C" fn dismissed(w: Ptr, _: Ptr) {
     }
 }
 unsafe extern "C" fn mouse(_: Ptr, e: Ptr, _: Ptr) -> i32 {
+    // GTK passes a press on a menu's empty parts on to the window; it must
+    // not reach the picture below.
+    if !POP.get().is_null() {
+        return 0;
+    }
     let mut b = 0;
     unsafe {
         gdk_event_get_button(e, &mut b);
     }
     if b == 3 {
         emit(Action::Click("more"));
+        return 1;
+    }
+    // The mouse's back and forward buttons.
+    if matches!(b, 8 | 9) {
+        if unsafe { gdk_event_get_event_type(e) } == 4 {
+            emit(Action::Click(if b == 8 { "prev" } else { "next" }));
+        }
         return 1;
     }
     let kind = unsafe { gdk_event_get_event_type(e) };
@@ -499,6 +527,9 @@ fn smooth_notches(y: f64) -> i32 {
     })
 }
 unsafe extern "C" fn scroll(_: Ptr, e: Ptr, _: Ptr) -> i32 {
+    if !POP.get().is_null() {
+        return 0;
+    }
     let mut d = 0;
     let (mut x, mut y) = (0., 0.);
     let mut mods = 0;
@@ -547,17 +578,91 @@ unsafe extern "C" fn scroll(_: Ptr, e: Ptr, _: Ptr) -> i32 {
     }
     0
 }
-unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
+/// Another alphabet's letter (Cyrillic, Greek, Hebrew, …), which no
+/// shortcut uses. Function, media and Latin keys stay as they are.
+fn foreign(k: u32) -> bool {
+    (0x100..0xfd00).contains(&k) || (0x0100_0100..0x0200_0000).contains(&k)
+}
+/// The key of an event. With a non-Latin layout active, the same physical
+/// key in the person's Latin layout, so the letter shortcuts keep working.
+unsafe fn event_key(e: Ptr) -> u32 {
+    let mut k = 0;
+    unsafe {
+        gdk_event_get_keyval(e, &mut k);
+        let mut code = 0u16;
+        if !foreign(k) || gdk_event_get_keycode(e, &mut code) == 0 {
+            return k;
+        }
+        let (mut keys, mut vals, mut n) = (null_mut::<KeymapKey>(), null_mut::<u32>(), 0);
+        let map = gdk_keymap_get_for_display(gdk_display_get_default());
+        if gdk_keymap_get_entries_for_keycode(map, code.into(), &mut keys, &mut vals, &mut n) != 0 {
+            let latin = (0..n.max(0) as usize)
+                .filter(|&i| (*keys.add(i)).level == 0)
+                .map(|i| *vals.add(i))
+                .find(|v| (0x21..0x7f).contains(v));
+            k = latin.unwrap_or(k);
+        }
+        g_free(keys.cast());
+        g_free(vals.cast());
+    }
+    k
+}
+/// A button reached with Tab: Space presses it, as everywhere else.
+unsafe fn button_has_ring(window: Ptr) -> bool {
+    unsafe {
+        let focus = gtk_window_get_focus(window);
+        TABBED.get()
+            && !focus.is_null()
+            && gtk_window_get_focus_visible(window) != 0
+            && g_type_check_instance_is_a(focus, gtk_button_get_type()) != 0
+    }
+}
+/// ⌘ keys GTK doesn't handle by itself on a Mac: editing in text fields,
+/// minimizing, and closing the scopes window without quitting Fio.
+unsafe fn mac_key(window: Ptr, k: u32) -> bool {
+    unsafe {
+        let focus = gtk_window_get_focus(window);
+        if !focus.is_null() && g_type_check_instance_is_a(focus, gtk_entry_get_type()) != 0 {
+            match k | 32 {
+                118 => gtk_editable_paste_clipboard(focus),
+                99 => gtk_editable_copy_clipboard(focus),
+                120 => gtk_editable_cut_clipboard(focus),
+                97 => gtk_editable_select_region(focus, 0, -1),
+                _ => return false,
+            }
+            return true;
+        }
+        match k | 32 {
+            109 => gtk_window_iconify(window),
+            119 if gtk_widget_get_toplevel(FILMS.get()) == window => return false,
+            119 => gtk_widget_hide(window),
+            _ => return false,
+        }
+    }
+    true
+}
+unsafe extern "C" fn key(window: Ptr, e: Ptr, _: Ptr) -> i32 {
     if !NATIVE.get().is_null() {
         return 0;
     }
-    let mut k = 0;
     let mut mods = 0;
-    unsafe {
-        gdk_event_get_keyval(e, &mut k);
+    let k = unsafe {
         gdk_event_get_state(e, &mut mods);
+        event_key(e)
+    };
+    let command = cfg!(target_os = "macos") && mods & ((1 << 4) | (1 << 26) | (1 << 28)) != 0;
+    if command && unsafe { mac_key(window, k) } {
+        return 1;
     }
     if !POP.get().is_null() {
+        return 0;
+    }
+    // Tab and Shift+Tab.
+    if matches!(k, 0xff09 | 0xfe20) {
+        TABBED.set(true);
+        return 0;
+    }
+    if k == 0x20 && unsafe { button_has_ring(window) } {
         return 0;
     }
     let shift = mods & 1 != 0;
@@ -578,10 +683,11 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         108 if ctrl => "append",
         115 if ctrl => "screenshot",
         99 if ctrl => "copy_frame",
+        118 if ctrl => "paste",
         98 if ctrl => "add_mark",
-        107 if ctrl => "marks",
+        107 if ctrl => "chapters_menu",
         // Ctrl+J (chapters) and A (audio) open the same popovers as on Windows.
-        106 if ctrl => "marks",
+        106 if ctrl => "chapters_menu",
         117 if ctrl => "stream",
         113 if ctrl => "quit",
         102 if ctrl => "search_subs",
@@ -598,7 +704,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         0xff53 if ctrl && !shift => "sub_next",
         // Ctrl+, Alt+M, Shift+F10 and the Menu key open the menu, as the
         // Windows build's Preferences, More and context menus do.
-        44 if ctrl => "more",
+        44 if ctrl => "settings_menu",
         109 if mods & 8 != 0 && !ctrl => "more",
         // ⌥M types µ on a Mac keyboard.
         0xb5 if cfg!(target_os = "macos") && mods & 8 != 0 => "more",
@@ -627,6 +733,7 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         100 if !shift => "hold_start",
         44 => "frame_back",
         46 => "frame_forward",
+        104 if H_DOWN.replace(true) => return 1,
         104 => "hide_subs",
         109 => "mute",
         102 => "full",
@@ -636,8 +743,9 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         98 => "compare",
         105 => "decode",
         110 => "lab_note",
-        99 => "marks",
-        115 | 97 => "captions",
+        99 => "chapters_menu",
+        115 => "subs_menu",
+        97 => "audio_menu",
         114 => "repeat",
         122 => "sleep_menu",
         103 => "goto",
@@ -645,7 +753,8 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         93 => "speed_up",
         0xff55 if shift => "chapter_prev",
         0xff56 if shift => "chapter_next",
-        49..=57 if !shift => TENTHS[(lower - 49) as usize],
+        // Also with Shift, which French keyboards need for digits.
+        49..=57 => TENTHS[(lower - 49) as usize],
         0x1008ff16 | 0xff55 => "prev",
         0x1008ff17 | 0xff56 => "next",
         _ => return 0,
@@ -655,14 +764,15 @@ unsafe extern "C" fn key(_: Ptr, e: Ptr, _: Ptr) -> i32 {
 }
 /// Releasing D (or leaving the window) ends hold-for-2x.
 unsafe extern "C" fn key_up(_: Ptr, e: Ptr, _: Ptr) -> i32 {
-    let mut k = 0;
-    unsafe { gdk_event_get_keyval(e, &mut k) };
-    if matches!(k, 100 | 68) {
-        emit(Action::Click("hold_end"));
+    match unsafe { event_key(e) } {
+        100 | 68 => emit(Action::Click("hold_end")),
+        104 | 72 => H_DOWN.set(false),
+        _ => (),
     }
     0
 }
 unsafe extern "C" fn focus_out(_: Ptr, _: Ptr, _: Ptr) -> i32 {
+    H_DOWN.set(false);
     emit(Action::Click("hold_end"));
     0
 }
@@ -688,11 +798,19 @@ unsafe fn gvfs_path(uri: *const std::ffi::c_char) -> Option<PathBuf> {
 }
 unsafe extern "C" fn dropped(_: Ptr, _: Ptr, _: i32, _: i32, s: Ptr, _: u32, _: u32, _: Ptr) {
     unsafe {
-        let uris = gtk_selection_data_get_uris(s);
-        if uris.is_null() {
-            return;
+        let files = local_files(gtk_selection_data_get_uris(s));
+        if !files.is_empty() {
+            emit(Action::Files("open", files));
         }
-        let mut files = vec![];
+    }
+}
+/// The local files in a list of URIs, which this frees.
+unsafe fn local_files(uris: *mut *mut std::ffi::c_char) -> Vec<PathBuf> {
+    let mut files = vec![];
+    if uris.is_null() {
+        return files;
+    }
+    unsafe {
         for i in 0..20_000 {
             let item = *uris.add(i);
             if item.is_null() {
@@ -711,9 +829,29 @@ unsafe extern "C" fn dropped(_: Ptr, _: Ptr, _: i32, _: i32, s: Ptr, _: u32, _: 
             }
         }
         g_strfreev(uris);
+    }
+    files
+}
+/// What Ctrl+V can open.
+pub enum Pasted {
+    Files(Vec<PathBuf>),
+    Text(String),
+}
+/// Files copied in a file manager, or copied text.
+pub fn pasted() -> Option<Pasted> {
+    unsafe {
+        let clipboard = gtk_clipboard_get(gdk_atom_intern(c"CLIPBOARD".as_ptr(), 0));
+        let files = local_files(gtk_clipboard_wait_for_uris(clipboard));
         if !files.is_empty() {
-            emit(Action::Files("open", files));
+            return Some(Pasted::Files(files));
         }
+        let raw = gtk_clipboard_wait_for_text(clipboard);
+        if raw.is_null() {
+            return None;
+        }
+        let text = str_copy(raw).trim().to_owned();
+        g_free(raw.cast());
+        (!text.is_empty()).then_some(Pasted::Text(text))
     }
 }
 unsafe extern "C" fn response(w: Ptr, code: i32, d: Ptr) {
@@ -829,6 +967,21 @@ impl Ui {
                 builder,
                 timer: g_timeout_add(120, timer, null_mut()),
             };
+            super::dress::start(|id| ui.w(id));
+            super::dress::queue_start(ui.w("queue_list"));
+            for id in ["more", "marks", "captions"] {
+                let scroll = gtk_scrolled_window_get_vadjustment(ui.w(&format!("{id}_scroll")));
+                let stack = ui.w(&format!("{id}_stack"));
+                // Tab keeps the focused control in view, and a new page
+                // starts at its top.
+                gtk_container_set_focus_vadjustment(stack, scroll);
+                signal(
+                    stack,
+                    c"notify::visible-child",
+                    to_top as *const (),
+                    scroll as usize,
+                );
+            }
             let win = ui.w("window");
             gtk_window_set_icon_name(win, c"io.github.Nowalski.Fio".as_ptr());
             for (i, name) in CLICKS.iter().enumerate() {
@@ -854,11 +1007,11 @@ impl Ui {
                 signal(ui.w(name), c"change-value", slide as *const (), i);
             }
             for name in [
-                "queue", "more", "stream", "marks", "captions", "help", "search", "goto",
+                "queue", "more", "stream", "marks", "captions", "help", "search", "goto", "about",
             ] {
                 let pop = ui.w(&format!("{name}_popup"));
                 let anchor = match name {
-                    "help" => "more",
+                    "help" | "about" => "more",
                     "search" => "captions",
                     "goto" => "position",
                     _ => name,
@@ -920,6 +1073,8 @@ impl Ui {
                     0,
                 );
                 signal(scopes, c"key-press-event", key as *const (), 0);
+                signal(scopes, c"key-release-event", key_up as *const (), 0);
+                signal(scopes, c"focus-out-event", focus_out as *const (), 0);
                 signal(
                     ui.w("scopes_area"),
                     c"draw",
@@ -975,6 +1130,27 @@ impl Ui {
             Ok(ui)
         }
     }
+    /// Shows or hides the mouse pointer over the player.
+    pub fn pointer(&self, show: bool) {
+        unsafe {
+            let window = gtk_widget_get_window(self.w("window"));
+            if window.is_null() {
+                return;
+            }
+            let blank = if show {
+                null_mut()
+            } else {
+                gdk_cursor_new_from_name(gdk_display_get_default(), c"none".as_ptr())
+            };
+            gdk_window_set_cursor(window, blank);
+            if !blank.is_null() {
+                g_object_unref(blank);
+            }
+        }
+    }
+    pub fn tooltip(&self, id: &str, text: &str) {
+        unsafe { gtk_widget_set_tooltip_text(self.w(id), c(text).as_ptr()) }
+    }
     pub fn w(&self, id: &str) -> Ptr {
         let item = unsafe { gtk_builder_get_object(self.builder, c(id).as_ptr()) };
         assert!(!item.is_null(), "missing GTK control: {id}");
@@ -1017,6 +1193,9 @@ impl Ui {
     /// Only when the text changes: GTK3 rebuilds the button's label (and
     /// relayouts the window) on every set, even with the same text.
     pub fn button_label(&self, id: &str, text: &str) {
+        if super::dress::label(id, text) {
+            return;
+        }
         unsafe {
             let w = self.w(id);
             let val = c(text);
@@ -1046,12 +1225,18 @@ impl Ui {
             gtk_window_set_title(self.w("window"), c(&format!("{text} · Fio")).as_ptr());
         }
     }
-    pub fn icon(&self, id: &str, icon: &str, size: i32) {
-        let w = self.w(&format!("{id}_icon"));
-        unsafe {
-            gtk_image_set_from_icon_name(w, c(&format!("{icon}-symbolic")).as_ptr(), 1);
-            gtk_image_set_pixel_size(w, size);
-        }
+    pub fn icon(&self, id: &str, shape: &str, size: i32) {
+        let image = self.w(&format!("{id}_icon"));
+        unsafe { super::dress::icon(image, id, shape, size, false) }
+    }
+    /// Fills the queue's list and returns how many rows were left out.
+    pub fn queue_list(
+        &self,
+        rows: Vec<(usize, String)>,
+        playing: Option<usize>,
+        empty: &str,
+    ) -> usize {
+        unsafe { super::dress::queue(self.w("queue_list"), rows, playing, empty) }
     }
     pub fn value(&self, id: &str, value: f64) {
         unsafe {
@@ -1102,11 +1287,27 @@ impl Ui {
         POP.set(target);
         unsafe {
             if matches!(id, "more" | "marks" | "captions" | "help") {
-                // Keep the whole menu reachable in short windows.
-                let room = gtk_widget_get_allocated_height(self.w("window")) - 110;
+                // Menus under the title bar end above the playback bar; those
+                // that grow up from it may cover the title. What doesn't fit
+                // in a short window scrolls.
+                let bars = if matches!(id, "more" | "help") {
+                    205
+                } else {
+                    160
+                };
+                let room = gtk_widget_get_allocated_height(self.w("window")) - bars;
                 gtk_scrolled_window_set_max_content_height(
                     self.w(&format!("{id}_scroll")),
-                    room.max(220),
+                    room.max(180),
+                );
+            }
+            if matches!(id, "queue" | "about") {
+                // In the small music window GTK puts these beside their
+                // button, where they may be as tall as the window.
+                let tall = gtk_widget_get_allocated_height(self.w("window"));
+                gtk_scrolled_window_set_max_content_height(
+                    self.w(&format!("{id}_page")),
+                    (tall - 165).max((tall - 40).min(260)),
                 );
             }
             gtk_popover_popup(target);
@@ -1116,26 +1317,41 @@ impl Ui {
                 gtk_widget_grab_focus(self.w("goto_text"));
             } else if id == "search" {
                 gtk_widget_grab_focus(self.w("cue_query"));
+            } else if id == "queue" {
+                super::dress::queue_focus(self.w("queue_list"), self.w("queue_scroll"));
             } else if id == "marks" && NOTE_FOCUS.replace(false) {
                 gtk_widget_grab_focus(self.w("note_text"));
             } else if id == "more" && SLEEP_FOCUS.replace(false) {
-                // Scrolls the menu to the focused row in short windows.
-                gtk_container_set_focus_vadjustment(
-                    self.w("more_box"),
-                    gtk_scrolled_window_get_vadjustment(self.w("more_scroll")),
-                );
                 gtk_widget_grab_focus(self.w("sleep"));
+            } else if matches!(id, "more" | "marks" | "captions") {
+                // On the open tab; GTK would mark the first one.
+                let list = gtk_container_get_children(self.w(&format!("{id}_tabs")));
+                let mut node = list;
+                while !node.is_null() {
+                    if gtk_toggle_button_get_active((*node).data) != 0 {
+                        gtk_widget_grab_focus((*node).data);
+                    }
+                    node = (*node).next;
+                }
+                g_list_free(list);
             }
         }
     }
     pub fn pop_note(&self) {
         NOTE_FOCUS.set(true);
+        self.page("marks", "notes");
         self.pop("marks");
     }
     /// The menu, with the Sleep timer focused (Z).
     pub fn pop_sleep(&self) {
         SLEEP_FOCUS.set(true);
+        self.page("more", "playback");
         self.pop("more");
+    }
+    /// Chooses the tab a menu opens on.
+    pub fn page(&self, id: &str, name: &str) {
+        let stack = self.w(&format!("{id}_stack"));
+        unsafe { gtk_stack_set_visible_child_name(stack, c(name).as_ptr()) }
     }
     pub fn dismiss(&self) {
         let p = POP.replace(null_mut());
@@ -1253,12 +1469,53 @@ impl Ui {
             }
         }
     }
+    /// Whether the window manager shows the window fullscreen now.
+    pub fn window_fullscreen(&self) -> bool {
+        const FULLSCREEN: i32 = 1 << 4;
+        unsafe {
+            let window = gtk_widget_get_window(self.w("window"));
+            !window.is_null() && gdk_window_get_state(window) & FULLSCREEN != 0
+        }
+    }
+    #[cfg(target_os = "linux")]
+    pub fn wayland(&self) -> bool {
+        unsafe {
+            g_type_check_instance_is_a(gdk_display_get_default(), gdk_wayland_display_get_type())
+                != 0
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    pub fn wayland(&self) -> bool {
+        false
+    }
+    pub fn untoggle(&self, id: &str) {
+        unsafe { gtk_toggle_button_set_active(self.w(id), 0) }
+    }
+    /// An icon button whose meaning changes: its tooltip, and the name
+    /// screen readers say (the tooltip without its key).
+    pub fn name(&self, id: &str, tip: &str) {
+        unsafe {
+            let w = self.w(id);
+            let val = c(tip);
+            let old = gtk_widget_get_tooltip_text(w);
+            let same = !old.is_null() && CStr::from_ptr(old) == val.as_c_str();
+            g_free(old.cast());
+            if same {
+                return;
+            }
+            gtk_widget_set_tooltip_text(w, val.as_ptr());
+            let name = tip.split("  ·  ").next().unwrap_or(tip);
+            atk_object_set_name(gtk_widget_get_accessible(w), c(name).as_ptr());
+        }
+    }
     pub fn repeat(&self, on: bool) {
         unsafe {
             gtk_widget_set_name(
                 self.w("repeat"),
                 if on { c"repeat-on" } else { c"repeat-off" }.as_ptr(),
             );
+            let image = self.w("repeat_icon");
+            super::dress::icon(image, "repeat", crate::glyphs::REPEAT, 18, on);
             gtk_widget_set_tooltip_text(
                 self.w("repeat"),
                 if on {
@@ -1333,6 +1590,20 @@ mod tests {
         );
         let remote = unsafe { super::gvfs_path(c"https://example.invalid/clip.mkv".as_ptr()) };
         assert_eq!(remote, None);
+    }
+}
+#[cfg(test)]
+mod key_tests {
+    #[test]
+    fn only_other_alphabets_are_looked_up_again() {
+        // Cyrillic shcha and Greek phi, then a Unicode keysym.
+        for k in [0x6dd, 0x7f6, 0x0100_0531] {
+            assert!(super::foreign(k));
+        }
+        // o, é, µ, Escape, F1, media Next.
+        for k in [0x6f, 0xe9, 0xb5, 0xff1b, 0xffbe, 0x1008_ff17] {
+            assert!(!super::foreign(k));
+        }
     }
 }
 #[cfg(test)]

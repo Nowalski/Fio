@@ -72,10 +72,13 @@ def stage_rust_library_notices(doc, identity, contents):
     )
 
 
-def notices(metadata):
-    text = ["Fio Player · GPL-3.0-or-later\nSee COPYING for the full license.",
-            "This package does not ship libmpv, FFmpeg, GTK or system libraries. "
-            "Those are installed by the Linux distribution under their respective licenses.",
+LINUX_RUNTIME = ("This package does not ship libmpv, FFmpeg, GTK or system libraries. "
+                 "Those are installed by the Linux distribution under their respective licenses.")
+
+
+def notices(metadata, runtime=LINUX_RUNTIME, license_file="COPYING"):
+    text = [f"Fio Player · GPL-3.0-or-later\nSee {license_file} for the full license.",
+            runtime,
             "Rust compiler/runtime provenance and standard-library notices are recorded in "
             f"{RUST_LIBRARY_ORIGIN} and {RUST_LIBRARY_NOTICE}.",
             "The following dependency notices come from this build's Cargo sources."]

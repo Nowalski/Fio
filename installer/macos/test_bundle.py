@@ -28,6 +28,15 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(night["CFBundleVersion"], "0.8.1026")
         self.assertNotEqual(night["CFBundleIdentifier"], stable["CFBundleIdentifier"])
 
+    def test_finder_can_offer_every_format_the_player_opens(self):
+        broad, exact = bundle_info("0.8.4", self.data)["CFBundleDocumentTypes"]
+        # macOS ignores extensions in an entry that also names content types.
+        self.assertNotIn("CFBundleTypeExtensions", broad)
+        self.assertNotIn("LSItemContentTypes", exact)
+        self.assertEqual({broad["LSHandlerRank"], exact["LSHandlerRank"]}, {"Alternate"})
+        for extension in ("mkv", "webm", "flac", "m3u8", "fioqueue"):
+            self.assertIn(extension, exact["CFBundleTypeExtensions"])
+
     def test_lossless_icon(self):
         data = bytes(range(16))
         encoded = png(2, data)

@@ -61,7 +61,7 @@ Linux catches up with Windows, and both platforms get new viewing tools. See the
 
 - **Linux:** Frame Lab, video scopes, intro detection, scene markers, review notes, timeline previews, resume, A-B loop, a second subtitle and queue search, reorder and shuffle.
 - **Hold <kbd>D</kbd>** to play at 2× until you let go.
-- **Dialogue boost** lifts voices and evens out loud and quiet scenes.
+- **Dialogue boost** lifts voices and evens out loud and quiet scenes. **ReplayGain** plays tagged music at an even level.
 - **Credits skip** offers Next episode when a file's chapters name the end credits.
 - **Subtitles from speech** with your own [whisper.cpp](https://github.com/ggml-org/whisper.cpp), made on your computer. Nothing is uploaded.
 
@@ -71,7 +71,7 @@ Three viewing tools for Windows and Linux. Nothing is uploaded, and nothing chan
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="site/assets/search-lines.webp" alt="Subtitle search listing five lines with timestamps; the current line is highlighted."><br><b>Search subtitle lines</b><br><kbd>Ctrl</kbd>+<kbd>F</kbd> finds any line in a local SRT or WebVTT file, ignoring case and accents. Choose a line and Fio plays from there.</td>
+<td width="33%" valign="top"><img src="site/assets/search-lines.webp" alt="Subtitle search listing five lines with timestamps; the current line is highlighted."><br><b>Search subtitle lines</b><br><kbd>Ctrl</kbd>+<kbd>F</kbd> finds any line in a local SRT, WebVTT or ASS file, ignoring case and accents. Choose a line and Fio plays from there.</td>
 <td width="33%" valign="top"><img src="site/assets/crop-after.webp" alt="A 2.39:1 picture cropped to fill the full width of the Fio window."><br><b>Crop black bars, after you check</b><br>Fio measures the frame and shows the picture area first. Apply fills more of the screen without stretching; Reset restores the full frame.</td>
 <td width="33%" valign="top"><img src="site/assets/sleep-player.webp" alt="Fio with a Sleep 15 min badge in its header."><br><b>Sleep timer</b><br><kbd>Z</kbd> pauses after 15 minutes to 2 hours, or when this file ends instead of playing the next one. A badge shows the time left; click it to cancel.</td>
 </tr>
@@ -191,7 +191,7 @@ Cargo downloads the locked Rust dependencies on the first build. The script does
 | Preferences | <kbd>Ctrl</kbd>+<kbd>,</kbd> |
 | All shortcuts | <kbd>F1</kbd> |
 
-On Linux a few letters differ (B bookmarks, C chapters, L Frame Lab compare); see the [Linux guide](docs/linux.md).
+On Linux a few letters differ (C opens chapters and bookmarks, L also compares two videos, W toggles the wipe); see the [Linux guide](docs/linux.md).
 
 </details>
 

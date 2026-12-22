@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+- Linux and macOS preview: redesigned menus and panels. Settings sit in boxed groups with Fio's own icons, a one-line explanation and a clear switch, the toolbar uses the same icons, and the shortcut list is sorted into groups.
+- Linux and macOS preview: the menu, the chapters panel and the subtitles panel are split into tabs, so a page fits the window instead of being one long list. **Ctrl+,** opens the Settings tab. The queue is no longer cut off in the compact audio window.
+- Linux and macOS preview: **Wipe** in Frame Lab no longer closes the second video with "Could not open B".
+- Linux and macOS preview: the queue is a real list. Click a file to play it, or the cross at its right to take it out.
+- Linux and macOS preview: **About Fio** in the menu shows the version, the license and the open-source components.
+- Windows: Help and About use the same boxed rows as Preferences, headings in all panels are plain text instead of spaced capitals, and the timeline's hover label has room for longer chapter names.
+- **Add next files from this folder** in the queue adds the files that follow the playing one, such as the rest of a season.
+- **Previous line now** and **Next line now** shift subtitle timing so that line shows at this moment. **Copy subtitle line** copies the text on screen.
+- **Stereo mix** mixes surround sound down for two speakers. It is off until you turn it on.
+- **Subtitle speed** fixes subtitles made for another frame rate, which drift further off as the film goes on. Linux: under **S**. Windows: Subtitles › Subtitle timing.
+- **Copy current time** copies the exact position, such as `1:02:03.250`. It can be typed back into Go to time.
+- Subtitle search reads styled ASS and SSA files too.
+- The queue can be saved as an M3U8 playlist for other players (Linux: end the name with `.m3u8`).
+- Linux and macOS preview: **Ctrl+V** opens a copied file, path or web address, and the mouse's back and forward buttons change file.
+- macOS preview: open files from Finder with double-click, **Open With** or the Dock icon. ⌘C, ⌘V, ⌘X and ⌘A work in text fields, ⌘M minimizes, and ⌘W in the scopes window closes only that window. The app also carries the license texts of its Rust components.
+- **ReplayGain** plays music with volume tags at an even level. It is off until you turn it on.
+- Windows: copy or save a frame with its subtitles.
+- Linux and macOS preview: mpv draws on its own thread, so opening a file or seeking no longer freezes the window for a moment.
+- Linux and macOS preview: clicks and the wheel on a menu's empty parts no longer pause the video or change the volume. The mouse pointer hides in fullscreen, buttons show when they are pressed, and switched-off ones keep their shape.
+- Linux and macOS preview: **Clear** in Recent files also forgets where each file stopped and its track choices, as on Windows. Bookmarks and markers stay.
+- Linux and macOS preview: **Add next files from this folder** skips files that are already in the queue, the Frame Lab divider keeps its place after **Swap**, and exporting review notes no longer replaces an existing file without asking.
+- Windows: the first file follows your preferred languages and sound output. Before, only the files after it were sure to.
+- Windows: the Next and Previous media keys work while a file is still opening, **Pause video when Fio is minimized** also covers a video that starts while minimized, and skipping quickly no longer loses a file's saved tracks.
+- Windows: an error from an earlier action no longer shows as the next file failing. Messages no longer stay in the title bar for good.
+- Windows: Advanced and Scene markers show their last rows on short screens. Text boxes, sliders and switches have clearer edges, and screen readers name every text box.
+- Windows: a downloaded update can be installed for a day instead of an hour, and a full disk or a replaced build is named as the reason. Fio is offered under Open with for saved queues and ten more formats.
+- Playlists with Cyrillic, Japanese and other old-style names open on Windows, and subtitles from speech accept MP3, AAC, AIFF, AC-3 and WavPack files without tags.
+- Linux and macOS preview: letter shortcuts work on Cyrillic, Greek and other non-Latin keyboard layouts, and number keys on AZERTY. **Space** presses the button you reached with **Tab**.
+- Linux and macOS preview: the window follows fullscreen changes made by the desktop, media keys for play and pause no longer toggle, and saving the resume point on a slow disk no longer interrupts playback.
+- Linux and macOS preview: the side bar of the file dialog is readable again on systems with a light theme.
+- An A-B loop whose end was set while the video played now loops. Before, playback ran on past the end point.
+- Stepping or seeking to the end while paused, and Frame Lab, no longer open the next file on Linux. The sleep timer waits for a file that is still opening.
+- Windows: closing or restarting after a file failed to play keeps its place in the queue, media keys can move past such a file, the compact window's size is no longer saved as the normal one, and leaving fullscreen on a screen with another scale restores the right size.
+- Windows: clearing recent files also stays cleared when a file was being opened at that moment, and canceling an update download removes the partial file.
+- Subtitle search reads files in Central European, Cyrillic and Turkish encodings when that is your preferred subtitle language, and files with a few damaged characters.
+- A first film sorts before its sequels: "Toy Story" comes before "Toy Story 2" when you open a folder.
+- Checking for updates says so when GitHub limits requests from your network. On Linux a Nightly now offers the stable release of the same version.
+
 ## 0.1.16
 
 - Windows: redesigned dark menus. Every command has an icon, a tick marks what is on, related commands sit together, the highlighted row is a rounded bar, and menus size themselves to their text. The right-click menu also closes its rows up on small screens instead of scrolling. High contrast and the light menus stay the ones Windows draws.

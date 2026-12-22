@@ -103,7 +103,7 @@ impl Desktop {
         );
         self.ui.button_label(
             "pref_long_seek",
-            &format!("Longer arrow-key seeks (10 s): {}", on(p.long_seek)),
+            &format!("Longer arrow-key seeks: {}", on(p.long_seek)),
         );
         // Private windows keep no history, and resume needs history.
         self.ui.enable("pref_history", !self.private);
@@ -120,9 +120,13 @@ impl Desktop {
                 p.history = !p.history;
                 if !p.history {
                     // As on Windows: turning history off forgets it.
-                    let _ = self.recent_edit(Vec::clear);
+                    let cleared = self.history_clear();
                     self.recent_ui();
-                    self.toast("Recent files cleared. Fio won't keep new ones.");
+                    self.toast(if cleared {
+                        "Recent files cleared. Fio won't keep new ones."
+                    } else {
+                        "Fio won't keep new recent files, but couldn't clear the saved list."
+                    });
                 }
             }
             "pref_resume" if !self.private && p.history => p.resume = !p.resume,

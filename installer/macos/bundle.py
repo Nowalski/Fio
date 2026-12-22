@@ -50,6 +50,16 @@ def build(arch):
     return Path(artifact["executable"]), Path(script["out_dir"]), bundle_info(package["version"], env)
 
 
+def media_types():
+    """What the app opens, from the lists the player itself uses."""
+    source = (Path(__file__).resolve().parents[2] / "src/media.rs").read_text(encoding="utf-8")
+    found = []
+    for name in ("VIDEO", "AUDIO", "LISTS", "QUEUES"):
+        body = re.search(rf"pub const {name}: &\[&str\] = &\[(.*?)\];", source, re.S)
+        found += re.findall(r'"([^"]+)"', body.group(1))
+    return found
+
+
 def bundle_info(base, env):
     # The same Rust ReleaseVersion::numeric() used by the Windows installer
     # provides an all-digit bundle build for both stable and nightly.
@@ -73,6 +83,22 @@ def bundle_info(base, env):
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": base,
         "CFBundleVersion": build_no,
+        # Offer Fio under Open With, without taking over any default app.
+        # Extensions are ignored in an entry that names content types.
+        "CFBundleDocumentTypes": [
+            {
+                "CFBundleTypeName": "Video or audio",
+                "CFBundleTypeRole": "Viewer",
+                "LSHandlerRank": "Alternate",
+                "LSItemContentTypes": ["public.movie", "public.audio"],
+            },
+            {
+                "CFBundleTypeName": "Media file",
+                "CFBundleTypeRole": "Viewer",
+                "LSHandlerRank": "Alternate",
+                "CFBundleTypeExtensions": media_types(),
+            },
+        ],
         "FioBuildVersion": version,
         "LSApplicationCategoryType": "public.app-category.video",
         "NSHighResolutionCapable": True,

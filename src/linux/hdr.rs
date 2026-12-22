@@ -123,6 +123,7 @@ impl Desktop {
                     let key = job.key.clone();
                     self.hdr.job = None;
                     self.hdr.done = Some((key, result));
+                    self.scopes_refresh();
                 }
                 Err(mpsc::TryRecvError::Disconnected) => self.hdr.job = None,
                 Err(mpsc::TryRecvError::Empty) => {}

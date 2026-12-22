@@ -98,14 +98,6 @@ impl Desktop {
         None
     }
 
-    fn look_effect(&self) -> Look {
-        if self.look_blocked().is_none() {
-            self.look.wanted
-        } else {
-            Look::default()
-        }
-    }
-
     /// Keep mpv's chain in step with the choice and the playing file.
     pub(super) fn look_sync(&mut self) {
         let blocked = self.look_blocked();
@@ -113,7 +105,11 @@ impl Desktop {
             self.look.shown = Some(blocked);
             self.look_ui();
         }
-        let effect = self.look_effect();
+        let effect = if blocked.is_none() {
+            self.look.wanted
+        } else {
+            Look::default()
+        };
         if effect == self.look.sent {
             return;
         }

@@ -51,7 +51,7 @@ pub(super) fn describe(s: Option<&Sample>) -> String {
         .and_then(|v| v.demuxer_cache_seconds)
         .map_or_else(|| "n/a".into(), |v| format!("{v:.1} s"));
     format!(
-        "LIVE DECODE\n{decoder}  ·  video {}  ·  audio {}\nfps {} container / {} filtered  ·  cache {cache}\ndropped: decoder {}  ·  output {}",
+        "Live decode\n{decoder}  ·  video {}  ·  audio {}\nfps {} container / {} filtered  ·  cache {cache}\ndropped: decoder {}  ·  output {}",
         rate(s.and_then(|v| v.video_bitrate_bps)),
         rate(s.and_then(|v| v.audio_bitrate_bps)),
         fps(s.and_then(|v| v.container_fps)),

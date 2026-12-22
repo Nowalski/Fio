@@ -115,10 +115,40 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     a.len().cmp(&b.len())
 }
 
+/// Orders file names by their stem first, so "Toy Story.mkv" comes before
+/// "Toy Story 2.mkv" (a space sorts before the dot of the extension).
+pub fn natural_name_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let stem = |s: &str| s.rfind('.').filter(|&i| i > 0).unwrap_or(s.len());
+    natural_cmp(&a[..stem(a)], &b[..stem(b)]).then_with(|| natural_cmp(a, b))
+}
+
 pub fn extension(path: &Path, valid: &[&str]) -> bool {
     path.extension()
         .and_then(|s| s.to_str())
         .is_some_and(|s| valid.iter().any(|e| s.eq_ignore_ascii_case(e)))
+}
+/// From a sorted folder listing, the files after `current` of its own kind
+/// (video, audio or picture), so cover art doesn't join a run of episodes.
+pub fn following(files: Vec<PathBuf>, current: &Path) -> Vec<PathBuf> {
+    let kind = |p: &Path| {
+        [VIDEO, AUDIO, PICTURES]
+            .iter()
+            .position(|list| extension(p, list))
+    };
+    let name = |p: &Path| p.file_name().unwrap_or_default().to_os_string();
+    let here = name(current);
+    let Some(at) = files.iter().position(|p| name(p) == here).or_else(|| {
+        files
+            .iter()
+            .position(|p| name(p).eq_ignore_ascii_case(&here))
+    }) else {
+        return Vec::new();
+    };
+    files
+        .into_iter()
+        .skip(at + 1)
+        .filter(|p| kind(p) == kind(current))
+        .collect()
 }
 pub fn is_picture(path: &Path) -> bool {
     extension(path, PICTURES)
@@ -265,6 +295,38 @@ pub fn parse_time(text: &str) -> Option<f64> {
     }
     secs.is_finite().then_some(secs)
 }
+/// A position to paste into notes or Go to time: `1:02:03.250`.
+pub fn exact_time(seconds: f64) -> String {
+    let ms = (seconds.max(0.) * 1000.).round() as u64;
+    let (h, m, s) = (ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60);
+    format!("{h}:{m:02}:{s:02}.{:03}", ms % 1000)
+}
+#[cfg(test)]
+#[test]
+fn exact_times_can_be_typed_back() {
+    assert_eq!(exact_time(3723.25), "1:02:03.250");
+    assert_eq!(exact_time(59.9996), "0:01:00.000");
+    assert_eq!(exact_time(-1.), "0:00:00.000");
+    for t in [0., 7.042, 3599.999, 40_000.5] {
+        assert!((parse_time(&exact_time(t)).unwrap() - t).abs() < 0.0006);
+    }
+}
+/// How many times slower subtitles made for one frame rate must run to
+/// follow a video in another (mpv's `sub-speed`).
+pub const SUBTITLE_SPEEDS: [(&str, f64); 5] = [
+    ("Normal speed", 1.),
+    ("25 → 23.976 fps", 25. * 1001. / 24000.),
+    ("23.976 → 25 fps", 24000. / 1001. / 25.),
+    ("24 → 23.976 fps", 1.001),
+    ("23.976 → 24 fps", 1. / 1.001),
+];
+/// The row of [`SUBTITLE_SPEEDS`] in use.
+pub fn subtitle_speed(now: f64) -> usize {
+    SUBTITLE_SPEEDS
+        .iter()
+        .position(|(_, v)| (v - now).abs() < 1e-5)
+        .unwrap_or(0)
+}
 /// A short hint for why libmpv could not play a file (`mpv_end_file.error`).
 /// These are mpv 0.42 client.h error families. They are not granular enough
 /// to diagnose corruption or an exact codec without independent evidence.
@@ -299,6 +361,27 @@ pub fn encode_queue(paths: &[PathBuf]) -> io::Result<Vec<u8>> {
         ));
     }
     Ok(bytes)
+}
+
+/// The queue as an M3U8 playlist, which other players read too.
+pub fn encode_playlist(paths: &[PathBuf]) -> io::Result<Vec<u8>> {
+    validate_queue_count(paths.len())?;
+    let mut text = String::from("#EXTM3U\n");
+    for path in paths {
+        let line = path
+            .to_str()
+            .filter(|p| !p.contains(['\n', '\r']))
+            .ok_or_else(|| io::Error::other("A filename could not be saved in this playlist."))?;
+        text.push_str(line);
+        text.push('\n');
+    }
+    // The limit `playlist` reads back.
+    if text.len() > 1024 * 1024 {
+        return Err(io::Error::other(
+            "This playlist exceeds 1 MiB. Save it as a Fio queue instead.",
+        ));
+    }
+    Ok(text.into_bytes())
 }
 
 fn validate_queue_count(count: usize) -> io::Result<()> {
@@ -350,6 +433,32 @@ pub fn saved_queue(
     }
     Ok((files, skipped))
 }
+/// Text in this computer's own old code page (Cyrillic, Japanese, …).
+#[cfg(windows)]
+fn ansi(bytes: &[u8]) -> String {
+    use windows_sys::Win32::Globalization::{CP_ACP, MultiByteToWideChar};
+    // A playlist is at most 1 MiB, and never becomes more units than bytes.
+    let mut wide = vec![0u16; bytes.len()];
+    let n = unsafe {
+        MultiByteToWideChar(
+            CP_ACP,
+            0,
+            bytes.as_ptr(),
+            bytes.len() as i32,
+            wide.as_mut_ptr(),
+            wide.len() as i32,
+        )
+    };
+    String::from_utf16_lossy(&wide[..n.max(0) as usize])
+}
+/// Elsewhere such a list came from an unknown computer: Western European.
+#[cfg(not(windows))]
+fn ansi(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|&b| crate::subtitle_cues::windows_1252(b))
+        .collect()
+}
 fn decode_list(data: Vec<u8>) -> io::Result<String> {
     let bad = || io::Error::other("Use a UTF-8 or UTF-16 local playlist.");
     if data.starts_with(&[0xff, 0xfe]) || data.starts_with(&[0xfe, 0xff]) {
@@ -370,14 +479,9 @@ fn decode_list(data: Vec<u8>) -> io::Result<String> {
         )
         .map_err(|_| bad());
     }
-    // Older tools (Winamp, foobar2000's .m3u) write the ANSI code page; read
-    // those as Windows-1252. A name that decodes wrongly fails `is_file` later.
-    let s = String::from_utf8(data).unwrap_or_else(|e| {
-        e.into_bytes()
-            .iter()
-            .map(|&b| crate::subtitle_cues::windows_1252(b))
-            .collect()
-    });
+    // Older tools (Winamp, foobar2000's .m3u) write the ANSI code page.
+    // A name that decodes wrongly fails `is_file` later.
+    let s = String::from_utf8(data).unwrap_or_else(|e| ansi(e.as_bytes()));
     Ok(s.strip_prefix('\u{feff}').unwrap_or(&s).to_owned())
 }
 pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize)> {
@@ -508,6 +612,41 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_first_film_comes_before_its_sequels() {
+        let mut names = [
+            "Toy Story 3.mkv",
+            "Ep 1.5.mkv",
+            "Toy Story.mkv",
+            "ep10.mkv",
+            "Toy Story 2.mkv",
+            "Ep 1.mkv",
+            "ep2.mkv",
+        ];
+        names.sort_by(|a, b| natural_name_cmp(a, b));
+        assert_eq!(
+            names,
+            [
+                "Ep 1.mkv",
+                "Ep 1.5.mkv",
+                "ep2.mkv",
+                "ep10.mkv",
+                "Toy Story.mkv",
+                "Toy Story 2.mkv",
+                "Toy Story 3.mkv",
+            ]
+        );
+    }
+    #[test]
+    fn only_later_files_of_the_same_kind_follow() {
+        let all = ["E1.mkv", "E2.mkv", "E3.mp4", "theme.mp3", "cover.jpg"];
+        let list = || all.map(|n| Path::new("/tv").join(n)).to_vec();
+        let after = |n: &str| following(list(), &Path::new("/tv").join(n));
+        assert_eq!(after("E1.mkv"), list()[1..3]);
+        assert!(after("E3.mp4").is_empty());
+        assert!(after("gone.mkv").is_empty());
+        assert_eq!(after("e2.MKV"), list()[2..3]);
+    }
     #[test]
     fn typed_times_parse_like_the_windows_field() {
         assert_eq!(parse_time("1:02:03"), Some(3723.));

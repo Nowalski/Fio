@@ -1,5 +1,6 @@
-//! Searchable text from local SRT and WebVTT files. Data only: cue text is
+//! Searchable text from local SRT, WebVTT and ASS/SSA files. Data only: cue text is
 //! never interpreted as markup, a command or a link, and nothing is uploaded.
+use crate::languages::Lang;
 use std::{
     io::Read,
     path::Path,
@@ -14,6 +15,8 @@ const MAX_TEXT: usize = 320;
 pub enum Format {
     Srt,
     WebVtt,
+    /// ASS and the older SSA: styled lines, of which only the text is read.
+    Ass,
 }
 
 impl Format {
@@ -22,6 +25,8 @@ impl Format {
             Some(Self::Srt)
         } else if crate::media::extension(path, &["vtt", "webvtt"]) {
             Some(Self::WebVtt)
+        } else if crate::media::extension(path, &["ass", "ssa"]) {
+            Some(Self::Ass)
         } else {
             None
         }
@@ -48,8 +53,9 @@ impl Cue {
     }
 }
 
-pub fn read(path: &Path, cancel: &AtomicBool) -> Result<Vec<Cue>, &'static str> {
-    let format = Format::of(path).ok_or("Only SRT and WebVTT files can be searched.")?;
+/// `lang` is the preferred subtitle language, for files in an old encoding.
+pub fn read(path: &Path, lang: Lang, cancel: &AtomicBool) -> Result<Vec<Cue>, &'static str> {
+    let format = Format::of(path).ok_or("Only SRT, WebVTT and ASS files can be searched.")?;
     let file = std::fs::File::open(path).map_err(|_| "Couldn't read this subtitle file.")?;
     let mut raw = Vec::new();
     file.take(MAX_BYTES + 1)
@@ -61,7 +67,7 @@ pub fn read(path: &Path, cancel: &AtomicBool) -> Result<Vec<Cue>, &'static str> 
     if cancel.load(Ordering::Acquire) {
         return Err("Cancelled.");
     }
-    let cues = parse(&decode(&raw), format, cancel);
+    let cues = parse(&decode(&raw, lang), format, cancel);
     if cancel.load(Ordering::Acquire) {
         return Err("Cancelled.");
     }
@@ -72,8 +78,8 @@ pub fn read(path: &Path, cancel: &AtomicBool) -> Result<Vec<Cue>, &'static str> 
 }
 
 /// UTF-8 (with or without BOM) and UTF-16 with BOM. Anything else that is
-/// not valid UTF-8 is read as Windows-1252, the common legacy SRT encoding.
-pub fn decode(bytes: &[u8]) -> String {
+/// not valid UTF-8 is read in the old Windows encoding of `lang`.
+pub fn decode(bytes: &[u8], lang: Lang) -> String {
     if let Some(rest) = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]) {
         return String::from_utf8_lossy(rest).into_owned();
     }
@@ -97,8 +103,54 @@ pub fn decode(bytes: &[u8]) -> String {
     }
     match std::str::from_utf8(bytes) {
         Ok(text) => text.to_owned(),
-        Err(_) => bytes.iter().map(|&b| windows_1252(b)).collect(),
+        Err(_) => mostly_utf8(bytes).unwrap_or_else(|| legacy(bytes, lang)),
     }
+}
+
+/// UTF-8 with a few stray bytes (merged or hand-edited files) keeps its
+/// other accents. Legacy text has hardly any valid multi-byte sequences.
+fn mostly_utf8(bytes: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(bytes);
+    let (mut good, mut bad) = (0usize, 0usize);
+    for c in text.chars().filter(|c| !c.is_ascii()) {
+        if c == char::REPLACEMENT_CHARACTER {
+            bad += 1;
+        } else {
+            good += 1;
+        }
+    }
+    (good > bad * 8).then(|| text.into_owned())
+}
+
+/// Windows code pages 1250, 1251 and 1254, from byte 0x80 up.
+const CENTRAL: &str = "€\u{fffd}‚\u{fffd}„…†‡\u{fffd}‰Š‹ŚŤŽŹ\u{fffd}‘’“”•–—\u{fffd}™š›śťžź\u{a0}ˇ˘Ł¤Ą¦§¨©Ş«¬\u{ad}®Ż°±˛ł´µ¶·¸ąş»Ľ˝ľżŔÁÂĂÄĹĆÇČÉĘËĚÍÎĎĐŃŇÓÔŐÖ×ŘŮÚŰÜÝŢßŕáâăäĺćçčéęëěíîďđńňóôőö÷řůúűüýţ˙";
+const CYRILLIC: &str = "ЂЃ‚ѓ„…†‡€‰Љ‹ЊЌЋЏђ‘’“”•–—\u{fffd}™љ›њќћџ\u{a0}ЎўЈ¤Ґ¦§Ё©Є«¬\u{ad}®Ї°±Ііґµ¶·ё№є»јЅѕїАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя";
+const TURKISH: &str = "€\u{fffd}‚ƒ„…†‡ˆ‰Š‹Œ\u{fffd}\u{fffd}\u{fffd}\u{fffd}‘’“”•–—˜™š›œ\u{fffd}\u{fffd}Ÿ\u{a0}¡¢£¤¥¦§¨©ª«¬\u{ad}®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ";
+
+/// Text in the old Windows encoding of the preferred subtitle language;
+/// Western European when nothing else is known.
+fn legacy(bytes: &[u8], lang: Lang) -> String {
+    let page = match lang.code() {
+        "pl" | "hr" => CENTRAL,
+        "ru" => CYRILLIC,
+        // Serbian is written both ways: Cyrillic text is nearly all high
+        // bytes, Latin text only has a few.
+        "sr" => {
+            let high = bytes.iter().filter(|b| **b >= 0xc0).count();
+            let latin = bytes.iter().filter(|b| b.is_ascii_alphabetic()).count();
+            if high > latin { CYRILLIC } else { CENTRAL }
+        }
+        "tr" => TURKISH,
+        _ => return bytes.iter().map(|&b| windows_1252(b)).collect(),
+    };
+    let page: Vec<char> = page.chars().collect();
+    bytes
+        .iter()
+        .map(|&b| match b {
+            0x80.. => page[usize::from(b - 0x80)],
+            _ => char::from(b),
+        })
+        .collect()
 }
 
 pub(crate) fn windows_1252(b: u8) -> char {
@@ -279,6 +331,71 @@ fn srt_cue_ends<'a>(lines: impl Iterator<Item = &'a str>) -> bool {
             && lines.next().is_some_and(|l| l.contains("-->"))
 }
 
+/// `Dialogue:` lines of the `[Events]` section. Its `Format:` line names the
+/// columns; the text is always last, as it may contain commas.
+fn parse_ass(text: &str, cancel: &AtomicBool) -> Vec<Cue> {
+    // ASS v4+ and SSA v4 both put start and end second and third.
+    let (mut start_at, mut end_at, mut columns) = (1, 2, 10);
+    let mut cues = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        if cues.len() >= MAX_CUES || (i % 1024 == 0 && cancel.load(Ordering::Acquire)) {
+            break;
+        }
+        let Some((kind, rest)) = line.split_once(':') else {
+            continue;
+        };
+        if kind.trim() == "Format" {
+            let names: Vec<_> = rest.split(',').map(str::trim).collect();
+            let at = |name| names.iter().position(|n| *n == name);
+            // The styles section has a Format line too, without times.
+            if let (Some(s), Some(e), Some("Text")) =
+                (at("Start"), at("End"), names.last().copied())
+            {
+                (start_at, end_at, columns) = (s, e, names.len());
+            }
+            continue;
+        }
+        if kind.trim() != "Dialogue" {
+            continue;
+        }
+        let fields: Vec<_> = rest.splitn(columns, ',').collect();
+        let time = |at: usize| fields.get(at).and_then(|t| timestamp(t));
+        let (Some(start), Some(end), true) =
+            (time(start_at), time(end_at), fields.len() == columns)
+        else {
+            continue;
+        };
+        let raw = fields[columns - 1];
+        // Vector drawings (signs, karaoke shapes) are numbers, not words.
+        if drawing(raw) {
+            continue;
+        }
+        let text = clean(raw);
+        if !text.is_empty() {
+            cues.push(Cue::new(start, end.max(start), text));
+        }
+    }
+    cues
+}
+
+/// Whether an ASS override tag turns on drawing mode (`\p1`, not `\pos`).
+fn drawing(raw: &str) -> bool {
+    raw.split('{').skip(1).any(|tag| {
+        let tag = tag.split('}').next().unwrap_or_default();
+        tag.split('\\').any(|t| {
+            t.strip_prefix('p')
+                .is_some_and(|n| n.trim().parse::<u32>().is_ok_and(|n| n > 0))
+        })
+    })
+}
+
+fn in_order(mut cues: Vec<Cue>) -> Vec<Cue> {
+    cues.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.end.total_cmp(&b.end)));
+    // Layered ASS lines repeat the same words at the same time.
+    cues.dedup_by(|b, a| a.start == b.start && a.text == b.text);
+    cues
+}
+
 pub fn parse(text: &str, format: Format, cancel: &AtomicBool) -> Vec<Cue> {
     let normalized;
     let text = if text.contains('\r') {
@@ -291,6 +408,9 @@ pub fn parse(text: &str, format: Format, cancel: &AtomicBool) -> Vec<Cue> {
     } else {
         text
     };
+    if format == Format::Ass {
+        return in_order(parse_ass(text, cancel));
+    }
     let mut cues = Vec::new();
     let mut lines = text.lines().peekable();
     let mut first = true;
@@ -362,9 +482,7 @@ pub fn parse(text: &str, format: Format, cancel: &AtomicBool) -> Vec<Cue> {
             cues.push(Cue::new(start, end, text));
         }
     }
-    cues.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.end.total_cmp(&b.end)));
-    cues.dedup_by(|b, a| a.start == b.start && a.text == b.text);
-    cues
+    in_order(cues)
 }
 
 /// What a player shell knows about one subtitle track.
@@ -404,7 +522,7 @@ pub fn pick_source(subs: &[TrackRef<'_>]) -> Result<(std::path::PathBuf, String)
             return Ok((path, format!("{label}  (not the subtitles on screen)")));
         }
         return Err(if t.external.is_some() {
-            "This subtitle file is styled (ASS/SSA) or another format. Search reads SRT and WebVTT."
+            "Search can't read this subtitle format. It reads SRT, WebVTT and ASS files."
         } else if !t.text {
             "These subtitles are images (PGS, VobSub or DVB), so they have no text. Load an SRT or WebVTT file."
         } else {
@@ -504,6 +622,26 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_words_of_ass_and_ssa_lines() {
+        let cues = run(
+            "[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,20\n\n[Events]\n\
+             Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n\
+             Dialogue: 0,0:00:05.50,0:00:07.00,Default,,0,0,0,,{\\i1}Well, hello{\\i0}\\Nthere\n\
+             Dialogue: 1,0:00:05.50,0:00:07.00,Default,,0,0,0,,{\\blur3}Well, hello\\Nthere\n\
+             Comment: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,hidden note\n\
+             Dialogue: 0,0:00:01.00,0:00:02.00,Sign,,0,0,0,,{\\pos(5,5)\\p1}m 0 0 l 10 0\n\
+             Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,{\\pos(5,5)}First\n",
+            Format::Ass,
+        );
+        let got: Vec<_> = cues.iter().map(|c| (c.start, c.text.as_str())).collect();
+        assert_eq!(got, [(3., "First"), (5.5, "Well, hello there")]);
+        // SSA without a Format line, and a cut-off last line.
+        let ssa = "Dialogue: Marked=0,0:00:01.00,0:00:02.00,D,,0,0,0,,Hi\nDialogue: 0,0:00";
+        let cues = run(ssa, Format::Ass);
+        assert_eq!((cues.len(), cues[0].text.as_str()), (1, "Hi"));
+    }
+
+    #[test]
     fn srt_without_blank_separator_does_not_glue_the_next_number() {
         let cues = run(
             "1\n00:00:01,000 --> 00:00:02,000\nOne\n2\n00:00:03,000 --> 00:00:04,000\nTwo\n",
@@ -569,18 +707,42 @@ mod tests {
 
     #[test]
     fn decodes_bom_utf16_and_legacy_codepage() {
-        assert_eq!(decode(b"\xef\xbb\xbfcaf\xc3\xa9"), "café");
+        assert_eq!(decode(b"\xef\xbb\xbfcaf\xc3\xa9", Lang::default()), "café");
         let le: Vec<u8> = [0xff, 0xfe]
             .into_iter()
             .chain("Hé".encode_utf16().flat_map(u16::to_le_bytes))
             .collect();
-        assert_eq!(decode(&le), "Hé");
+        assert_eq!(decode(&le, Lang::default()), "Hé");
         let be: Vec<u8> = [0xfe, 0xff]
             .into_iter()
             .chain("Hé".encode_utf16().flat_map(u16::to_be_bytes))
             .collect();
-        assert_eq!(decode(&be), "Hé");
-        assert_eq!(decode(b"caf\xe9 \x93hi\x94"), "café “hi”");
+        assert_eq!(decode(&be, Lang::default()), "Hé");
+        assert_eq!(decode(b"caf\xe9 \x93hi\x94", Lang::default()), "café “hi”");
+    }
+
+    #[test]
+    fn a_stray_byte_does_not_garble_a_utf8_file() {
+        let mut bytes = "Où est le café près de l’hôtel ? Là-bas, à côté."
+            .as_bytes()
+            .to_vec();
+        bytes.push(0xe9);
+        let text = decode(&bytes, Lang::default());
+        assert!(text.starts_with("Où est le café près"), "{text}");
+    }
+
+    #[test]
+    fn old_encodings_follow_the_preferred_subtitle_language() {
+        let lang = Lang::from_code;
+        assert_eq!(decode(b"\xbf\xf3\xb3w", lang("pl")), "żółw");
+        assert_eq!(decode(b"\xcf\xf0\xe8\xe2\xe5\xf2", lang("ru")), "Привет");
+        assert_eq!(decode(b"\xcf\xf0\xe8\xe2\xe5\xf2", lang("sr")), "Привет");
+        assert_eq!(decode(b"Ka\x9ae, \x9eivot", lang("sr")), "Kaše, život");
+        assert_eq!(decode(b"\xfe\xfd\xf0", lang("tr")), "şığ");
+        assert_eq!(decode(b"caf\xe9", lang("de")), "café");
+        for page in [CENTRAL, CYRILLIC, TURKISH] {
+            assert_eq!(page.chars().count(), 128);
+        }
     }
 
     #[test]
@@ -641,9 +803,9 @@ mod tests {
             "a.en.srt"
         );
         assert!(
-            pick_source(&[t(true, true, Some("/a.ass"))])
+            pick_source(&[t(true, true, Some("/a.smi"))])
                 .unwrap_err()
-                .contains("ASS")
+                .contains("can't read")
         );
         assert!(
             pick_source(&[t(true, false, None)])
@@ -679,9 +841,21 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let file = root.join("a.srt");
         std::fs::write(&file, "00:00:01,000 --> 00:00:02,000\nHi\n").unwrap();
-        assert_eq!(read(&file, &AtomicBool::new(false)).unwrap().len(), 1);
-        assert!(read(&file, &AtomicBool::new(true)).is_err());
-        assert!(read(&root.join("a.ass"), &AtomicBool::new(false)).is_err());
+        assert_eq!(
+            read(&file, Lang::default(), &AtomicBool::new(false))
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(read(&file, Lang::default(), &AtomicBool::new(true)).is_err());
+        assert!(
+            read(
+                &root.join("a.ass"),
+                Lang::default(),
+                &AtomicBool::new(false)
+            )
+            .is_err()
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]

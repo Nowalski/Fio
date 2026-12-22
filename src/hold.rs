@@ -37,6 +37,13 @@ pub fn speed_label(speed: f64) -> String {
     format!("{}×", text.trim_end_matches('0').trim_end_matches('.'))
 }
 
+/// mpv only turns back at a loop end it hasn't reached yet, and playback
+/// runs on while the end is being set. True when the loop has to be started
+/// by jumping to its first point.
+pub fn loop_missed(end: f64, position: f64, paused: bool) -> bool {
+    position > end + 0.001 || (!paused && position + 0.25 > end)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -59,5 +66,15 @@ mod tests {
         assert_eq!(SPEEDS[nearest(1.)], 1.);
         assert_eq!(SPEEDS[nearest(1.6)], 1.5);
         assert_eq!(SPEEDS[nearest(9.)], 4.);
+    }
+
+    #[test]
+    fn a_loop_end_behind_the_playhead_starts_the_loop() {
+        // Set at the playhead while playing: already behind it.
+        assert!(loop_missed(7.8, 7.8, false));
+        assert!(loop_missed(7.8, 12., false) && loop_missed(7.8, 12., true));
+        // Paused on the chosen frame, or well before it: mpv does the rest.
+        assert!(!loop_missed(7.8, 7.8, true));
+        assert!(!loop_missed(7.8, 5., false));
     }
 }

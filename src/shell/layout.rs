@@ -684,13 +684,7 @@ impl App {
                     p.waveform(cx, cy - 84, (view - 70).min(400));
                     p.logo(cx - 21, cy - 104, 42, BLACK);
                 }
-                p.mono(
-                    [16, cy - 50, view - 32, 20],
-                    "A U D I O",
-                    11,
-                    ACCENT,
-                    CENTER,
-                );
+                p.eyebrow([16, cy - 50, view - 32, 20], "Audio", ACCENT, CENTER);
                 p.label(
                     [24, cy - 22, view - 48, 34],
                     &if self.info.music_title.is_empty() {

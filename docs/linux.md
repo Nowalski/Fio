@@ -5,7 +5,7 @@ tested for **Debian 13 amd64**. It uses the system's libmpv 0.38+ (client API 2.
 Fio does not ship a private codec pack on Linux. The graphical session can use
 X11 or Wayland. The Linux package uses software decoding and
 a Cairo display surface by default. Available formats depend on the installed
-libmpv. **Hardware decoding** is opt-in under the playback menu (☰). It uses
+libmpv. **Hardware decoding** is opt-in under **Settings** in the menu (≡). It uses
 mpv's copy-back modes (VA-API, VDPAU or NVDEC, whichever the driver offers),
 so frames still reach the Cairo surface; the menu shows the decoder in use, or
 says software when the GPU can't decode the file. It is not part of the
@@ -49,7 +49,9 @@ versions or CPUs is implied.
 - The queue (**Q**) can be searched by file name. **Move up** and **Move down**
   change where the playing file sits, **Shuffle** mixes the files after it, and
   **Repeat** starts again at the first file after the last one.
-  **Remove a file…** takes one out of the queue without deleting it. For
+  Click a file to play it; the cross at its right takes it out of the queue
+  without deleting it. **Add next files from this folder** adds the files that
+  follow the playing one, such as the rest of a season. For
   interlaced recordings, turn on **Deinterlace** in the menu; it resets with
   the next file.
 - Desktop media widgets, media keys and Bluetooth headsets can play, pause,
@@ -101,16 +103,16 @@ versions or CPUs is implied.
   range applies to this file only and is not saved. Scans run only when you
   ask, also on network or FUSE mounts, read audio through a private pipe, and
   are off in private playback.
-- The playback menu includes aspect, rotation, speed and save-frame controls.
+- The menu (≡) has six tabs: Playback, Picture, Sound, Tools, Settings and Help.
   **[** and **]** step the speed; **Page Up** and **Page Down** change file.
   **G** jumps to a typed time and a click on the clock shows the time left; **Ctrl+Shift+O** opens a folder, **Ctrl+L**
   adds files to the queue and **Ctrl+S** saves the current frame (**Ctrl+C** copies it).
-  **F1** or **/** shows shortcut help; **Alt+M**, **Shift+F10** or **Ctrl+,** opens the menu; **I** shows the live decode readout; **Ctrl+Q** closes Fio.
-- **Ctrl+F** (or **Search subtitle lines** under **S**) searches the lines of a
-  local SRT or WebVTT file, ignoring case and accents. Choose a line to play
-  from it. Embedded, ASS/SSA and picture subtitles are named as unsupported.
+  **F1** or **/** shows shortcut help; **Alt+M** or **Shift+F10** opens the menu and **Ctrl+,** its **Settings** tab; **I** shows the live decode readout; **Ctrl+Q** closes Fio.
+- **Ctrl+F** (or **Search lines…** under **S**) searches the lines of a
+  local SRT, WebVTT or ASS/SSA file, ignoring case and accents. Choose a line to play
+  from it. Embedded and picture subtitles are named as unsupported.
   Nothing is uploaded or stored.
-- **Z** opens the playback menu at the **Sleep timer**: pause after 15 minutes
+- **Z** opens the menu at the **Sleep timer**: pause after 15 minutes
   to 2 hours, or when this file ends instead of moving to the next one. A
   **Sleep** badge in the top bar shows the time left; click it to cancel. The
   timer only pauses Fio and is not saved.
@@ -124,26 +126,35 @@ versions or CPUs is implied.
 - **Stills**: JPEG, PNG, WebP, AVIF, TIFF, GIF and **JPEG XL** open like
   video when the system FFmpeg can decode them. Debian 13's FFmpeg includes
   JPEG XL (libjxl).
+- **Ctrl+V** opens a copied file, path or web address. **Tools → Copy current
+  time** puts the exact position on the clipboard, and **Save** in the queue
+  writes an M3U8 playlist when the name ends in `.m3u8`.
+- **Sound → Stereo mix** mixes surround sound down for two speakers.
 - **Compact audio window**: while music or another audio-only file plays,
   the window shrinks to a small now-playing player with the same controls,
   then returns to its earlier size when video plays. It leaves maximized and
-  fullscreen windows alone. Turn it off in the playback menu; the choice is
+  fullscreen windows alone. Turn it off under **Settings** in the menu; the choice is
   remembered outside private playback.
-- **Preferences** in the playback menu, as on Windows: **Play next
+- **Settings** in the menu, like Preferences on Windows: **Play next
   automatically** (continue through the queue), **Remember recent files**
   (turning it off clears the list) and **Resume from saved time**. Private
   playback keeps no history.
-- **Viewing look** in the playback menu adds the Cinema grade and a brightness
+- **Viewing look** in the menu adds the Cinema grade and a brightness
   trim (−30 to +30) to local Rec.709 SDR movies, as on Windows. **Original**
   turns both off. HDR files, streams and Frame Lab always show original
   colors. The look runs as FFmpeg filters in software, so very large videos
   can need more CPU while it is on.
-- **Crop black bars** in the playback menu measures the current frame and shows
+- **Crop black bars** in the menu measures the current frame and shows
   the picture area before anything changes. **Apply** fills more of the window
   without stretching; **Reset** shows the full frame. The crop is for this file
   only and is not offered for rotated video.
-- **S → Subtitle timing** shifts subtitles by 0.1 s, the playback menu's
-  **Audio offset** moves audio by 50 ms, and **Keep on top** floats the window.
+- **S → Subtitle timing** shifts subtitles by 0.1 s, the menu's
+  **Audio offset** moves audio by 50 ms, and **Keep on top** floats the window (on X11;
+  Wayland leaves that to the window's own menu).
+  Under **S**, **Previous line now** and **Next line now** shift the timing so
+  that line shows at this moment, and **Copy line** copies its text.
+  The list beside it sets the subtitle speed, for subtitles made for another
+  frame rate.
   Offsets you set are remembered for that file only. **Add file…** beside the audio list loads a
   separate audio track.
 - Rest the pointer on the seek bar to see a small preview frame of that
@@ -152,11 +163,12 @@ versions or CPUs is implied.
   closes after a few idle seconds.
 - **Dialogue boost** (under Audio offset) lifts voices and evens out loud and
   quiet scenes with FFmpeg's built-in audio filters. It is off by default and
-  remembered outside private playback.
-- **A-B loop** in the playback menu repeats the range between the two points
+  remembered outside private playback. **ReplayGain** below it uses the volume
+  tags in music files, so songs play at an even level.
+- **A-B loop** in the menu repeats the range between the two points
   you set; **Clear** stops it. Loops reset for each file.
 
-- **Ctrl+I** (or **Video scopes** in the playback menu) opens a separate
+- **Ctrl+I** (or **Video scopes** in the menu) opens a separate
   window with the RGB parade, waveform, vectorscope and RGB histogram of the
   playing picture, plus mean and peak luma, the decoded format and any HDR
   light-level tags. Samples come from libmpv's in-memory scaled picture, at
@@ -168,11 +180,11 @@ versions or CPUs is implied.
   linear average and peak in nits; the waveform and histogram then show source
   PQ from 0 to 10,000 nits. HLG and SDR have no absolute source nits. The
   Windows per-pixel pointer readout isn't included.
-- **Live decode readout** in the playback menu shows the active decoder (CPU
+- **Live decode readout** in the menu shows the active decoder (CPU
   or GPU), video and audio bitrate, frame rates, demuxer cache and dropped
   frames over the video, sampled twice a second only while it is on.
 
-- **L** or **B** (or **Frame Lab: compare with…** in the playback menu) opens a second
+- **L** or **B** (or **Frame Lab: compare with…** in the menu) opens a second
   local video as B. A keeps the audio and timeline; B is muted, follows A and
   shows the exact frame while paused. **W** switches between side by side and
   a wipe with a movable divider; Shift+Left / Shift+Right move the divider.
@@ -194,7 +206,7 @@ versions or CPUs is implied.
   JSON as Windows, without your media path. Private playback keeps markers
   for the session only.
 
-**Check for updates** (playback menu) asks GitHub for the latest stable
+**Check for updates** (in the menu, under **Help**) asks GitHub for the latest stable
 release, only when you click it, using the system's libcurl. When a newer
 version exists it offers that release's `.deb`; download it, compare its
 checksum and install it with `sudo apt install ./fio-player_VERSION_amd64.deb`

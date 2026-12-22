@@ -10,6 +10,15 @@ pub fn keep() {
     }
 }
 
+/// Puts plain text on the clipboard.
+pub fn copy_text(text: &str) {
+    let text = std::ffi::CString::new(text.replace('\0', "")).unwrap_or_default();
+    unsafe {
+        let clipboard = gtk_clipboard_get(gdk_atom_intern(c"CLIPBOARD".as_ptr(), 0));
+        gtk_clipboard_set_text(clipboard, text.as_ptr(), -1);
+    }
+}
+
 /// Puts tightly packed BGR0 rows on the clipboard. Cairo's RGB24 is the
 /// same byte order on little-endian machines, which every supported one is.
 pub fn copy_frame(w: usize, h: usize, bgr0: &[u8]) -> Result<(), String> {

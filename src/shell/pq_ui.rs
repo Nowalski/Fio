@@ -415,32 +415,35 @@ impl App {
         let pq = transfer == "pq" && self.info.primaries == "bt.2020";
         let frame = self.hdr_frame();
         let title = if frame.is_some() {
-            "MEASURED  /  DECODED PQ FRAME"
+            "Measured decoded PQ frame"
         } else if pq {
-            "MEASURE SOURCE NITS  /  PQ"
+            "Measure source nits (PQ)"
         } else {
             match transfer {
-                "hlg" => "SOURCE LUMINANCE  /  HLG",
-                "pq" => "SOURCE LUMINANCE  /  PQ",
-                "" | "unknown" => "SOURCE LUMINANCE",
-                _ => "SOURCE LUMINANCE  /  SDR",
+                "hlg" => "Source luminance (HLG)",
+                "pq" => "Source luminance (PQ)",
+                "" | "unknown" => "Source luminance",
+                _ => "Source luminance (SDR)",
             }
         };
-        p.mono(
+        p.eyebrow(
             [x, y + 7, w, 20],
             title,
-            11,
             if pq { ACCENT } else { MUTED },
             LEFT,
         );
         if let Some(f) = frame {
             let wide = w / 3;
-            for (i, (label, level)) in [("MIN", f.min), ("LINEAR AVG", f.avg), ("PEAK", f.peak)]
-                .into_iter()
-                .enumerate()
+            for (i, (label, level)) in [
+                ("Minimum", f.min),
+                ("Linear average", f.avg),
+                ("Peak", f.peak),
+            ]
+            .into_iter()
+            .enumerate()
             {
                 let lx = x + i as i32 * wide;
-                p.mono([lx, y + 29, wide - 6, 15], label, 10, MUTED, LEFT);
+                p.label([lx, y + 29, wide - 6, 15], label, 12, 400, MUTED, LEFT);
                 p.label(
                     [lx, y + 44, wide - 6, 26],
                     &format!("{} nits", units(level)),

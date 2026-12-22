@@ -13,6 +13,7 @@ Homebrew hidden, and source.py collects the matching sources.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -205,6 +206,22 @@ def notices(resources, sources):
     return rows
 
 
+def rust_notices(resources):
+    """License texts of the Rust crates and standard library in the executable."""
+    path = ROOT / "tools/build-linux-release.py"
+    spec = importlib.util.spec_from_file_location("linux_release", path)
+    release = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(release)
+    _, identity, _, library = release.rust_library_inputs()
+    metadata = json.loads(run("cargo", "metadata", "--locked", "--format-version", "1",
+                              "--filter-platform", TARGET))
+    text = release.notices(
+        metadata, "The bundled GTK, mpv, FFmpeg and other libraries are listed in "
+        "THIRD_PARTY-macOS.json, with their licenses in the third-party folder.", "LICENSE")
+    (resources / "copyright").write_text(text, encoding="utf-8")
+    release.stage_rust_library_notices(resources, identity, library)
+
+
 def assemble(nightly, staging):
     exe_src, out_dir, info = build(nightly)
     version = info["FioBuildVersion"]
@@ -233,6 +250,7 @@ def assemble(nightly, staging):
     for filename in ("LICENSE", "THIRD_PARTY.md"):
         shutil.copy2(ROOT / filename, resources / filename)
     rows = notices(resources, files.values())
+    rust_notices(resources)
     (resources / "runtime-receipt.json").write_text(json.dumps({
         "schema": "fio-macos-runtime-closure-v1", "version": version, "architecture": "arm64",
         "libmpv": "Contents/Frameworks/libmpv.2.dylib"}) + "\n")

@@ -46,7 +46,8 @@ pub(super) fn judge(body: &[u8], running: &str) -> Result<Found, String> {
         .ok_or("GitHub reported an unexpected version.")?;
     let mine = ReleaseVersion::parse(running).ok_or("This build has no release version.")?;
     let version = tag.trim_start_matches('v').to_owned();
-    if latest.base <= mine.base {
+    // A nightly is newer than the last stable, but older than its own.
+    if latest.base < mine.base || (latest.base == mine.base && mine.nightly.is_none()) {
         return Ok(Found::Current(version));
     }
     let want = format!("fio-player_{version}_amd64.deb");
@@ -92,6 +93,8 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
     const PROTOCOLS: c_int = 181;
     const REDIR_PROTOCOLS: c_int = 182;
     const HTTPS: c_long = 2;
+    const HTTP_ERROR: c_int = 22;
+    const RESPONSE_CODE: c_int = 0x20_0002;
     let unavailable = |_| {
         if cfg!(target_os = "macos") {
             "Couldn't load the system's libcurl to check for updates.".to_string()
@@ -114,6 +117,9 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
         let perform = *lib
             .get::<unsafe extern "C" fn(Easy) -> c_int>(b"curl_easy_perform")
             .map_err(unavailable)?;
+        let getinfo = *lib
+            .get::<unsafe extern "C" fn(Easy, c_int, ...) -> c_int>(b"curl_easy_getinfo")
+            .map_err(unavailable)?;
         let cleanup = *lib
             .get::<unsafe extern "C" fn(Easy)>(b"curl_easy_cleanup")
             .map_err(unavailable)?;
@@ -134,7 +140,16 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
             && setopt(easy, WRITEFUNCTION, collect as *const c_void) == 0
             && setopt(easy, WRITEDATA, (&raw mut body).cast::<c_void>()) == 0;
         let code = if ok { perform(easy) } else { -1 };
+        let mut status: c_long = 0;
+        if code == HTTP_ERROR {
+            let _ = getinfo(easy, RESPONSE_CODE, &raw mut status);
+        }
         cleanup(easy);
+        if status == 403 || status == 429 {
+            return Err(
+                "GitHub is limiting requests from this network. Try again in an hour.".into(),
+            );
+        }
         if code != 0 {
             return Err("Could not reach GitHub. Check your connection and try again.".into());
         }
@@ -161,7 +176,7 @@ impl Desktop {
             .name("fio-update-check".into())
             .spawn(move || {
                 let _ = send
-                    .send(fetch(LATEST).and_then(|body| judge(&body, env!("CARGO_PKG_VERSION"))));
+                    .send(fetch(LATEST).and_then(|body| judge(&body, env!("FIO_BUILD_VERSION"))));
                 unsafe { g_main_context_wakeup(null_mut()) };
             });
         if started.is_ok() {
@@ -213,12 +228,46 @@ impl Desktop {
     }
 
     fn open_uri(&mut self, url: &str) {
-        let Ok(uri) = CString::new(url) else { return };
-        let ok = unsafe {
-            gtk_show_uri_on_window(self.ui.w("window"), uri.as_ptr(), 0, null_mut()) != 0
-        };
-        if !ok {
+        if !self.show_uri(url) {
             self.toast("Could not open a browser. The download is on the Fio releases page.");
+        }
+    }
+
+    fn show_uri(&self, uri: &str) -> bool {
+        let Ok(uri) = CString::new(uri) else {
+            return false;
+        };
+        unsafe { gtk_show_uri_on_window(self.ui.w("window"), uri.as_ptr(), 0, null_mut()) != 0 }
+    }
+
+    /// The links in About. The licenses installed with this copy open
+    /// first; the project's page is for builds that carry none.
+    pub(super) fn about_open(&mut self, which: &str) {
+        const PROJECT: &str = "https://github.com/Nowalski/Fio";
+        let (names, page): (&[&str], &str) = match which {
+            "about_license" => (&["COPYING", "LICENSE"], "/blob/main/LICENSE"),
+            "about_parts" => (
+                &["copyright", "THIRD_PARTY.md"],
+                "/blob/main/THIRD_PARTY.md",
+            ),
+            _ => (&[], ""),
+        };
+        let folder = if cfg!(target_os = "macos") {
+            std::env::current_exe()
+                .ok()
+                .and_then(|exe| Some(exe.parent()?.parent()?.join("Resources")))
+        } else {
+            Some("/usr/share/doc/fio-player".into())
+        };
+        let file = folder.and_then(|dir| {
+            let mut all = names.iter().map(|name| dir.join(name));
+            all.find(|file| file.is_file())
+        });
+        self.ui.dismiss();
+        let shown = file.is_some_and(|f| self.show_uri(&super::reveal::uri_text(&f)))
+            || self.show_uri(&format!("{PROJECT}{page}"));
+        if !shown {
+            self.toast("Could not open this. It is also at github.com/Nowalski/Fio.");
         }
     }
 }
@@ -268,6 +317,18 @@ mod tests {
             Ok(Found::Current("0.1.8".into()))
         );
         assert!(judge(&answer("nightly", &[]), "0.1.9").is_err());
+        // The stable release of the version a nightly led up to is newer.
+        assert_eq!(
+            judge(&answer("v0.1.9", &[]), "0.1.9-nightly.2"),
+            Ok(Found::Newer {
+                version: "0.1.9".into(),
+                deb: None
+            })
+        );
+        assert_eq!(
+            judge(&answer("v0.1.8", &[]), "0.1.9-nightly.2"),
+            Ok(Found::Current("0.1.8".into()))
+        );
         assert!(judge(b"<html>", "0.1.9").is_err());
         assert_eq!(
             judge(&answer("v0.2.0", &[]), "0.1.9"),

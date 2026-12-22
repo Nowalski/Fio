@@ -38,6 +38,11 @@ fn discover_public(
     let raw = match fetch(&route, Request::Metadata, MAX_RELEASE) {
         Ok(body) => body,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Status::NotPublished),
+        // GitHub allows 60 anonymous requests an hour from one address,
+        // which offices and VPNs share.
+        Err(e) if e.kind() == io::ErrorKind::QuotaExceeded => {
+            return Err("GitHub is limiting requests from this network. Try again in an hour.");
+        }
         Err(_) => return Err("Could not check GitHub. Check your connection and try again."),
     };
     if raw.len() as u64 > MAX_RELEASE {
@@ -190,6 +195,17 @@ mod tests {
                 Ok(Status::Current)
             ));
         }
+    }
+
+    #[test]
+    fn a_rate_limit_is_not_reported_as_a_connection_problem() {
+        let ask = |kind: io::ErrorKind| {
+            discover_public(Channel::Stable, "0.1.1", |_, _, _| Err(kind.into()))
+                .err()
+                .unwrap()
+        };
+        assert!(ask(io::ErrorKind::QuotaExceeded).contains("limiting"));
+        assert!(ask(io::ErrorKind::TimedOut).contains("connection"));
     }
 
     #[test]

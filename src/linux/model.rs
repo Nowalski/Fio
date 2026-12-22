@@ -72,7 +72,7 @@ pub fn files(paths: Vec<PathBuf>) -> (Vec<PathBuf>, usize) {
                     };
                     media::is_picture(a)
                         .cmp(&media::is_picture(b))
-                        .then_with(|| media::natural_cmp(&name(a), &name(b)))
+                        .then_with(|| media::natural_name_cmp(&name(a), &name(b)))
                         .then_with(|| name(a).cmp(&name(b)))
                 });
                 (files, 0)
@@ -575,6 +575,33 @@ pub fn dialogue_boost(private: bool) -> bool {
 }
 pub fn save_dialogue_boost(private: bool, on: bool) -> io::Result<()> {
     save_state_flag(private, "dialogue-boost", on)
+}
+/// Off unless chosen, as mpv itself has it.
+pub fn replay_gain(private: bool) -> bool {
+    state_flag(private, "replaygain")
+}
+pub fn save_replay_gain(private: bool, on: bool) -> io::Result<()> {
+    save_state_flag(private, "replaygain", on)
+}
+/// Mix surround down to two speakers; off unless chosen.
+pub fn stereo(private: bool) -> bool {
+    state_flag(private, "stereo")
+}
+pub fn save_stereo(private: bool, on: bool) -> io::Result<()> {
+    save_state_flag(private, "stereo", on)
+}
+/// Removes every saved resume time and track choice.
+pub fn clear_resume(private: bool) -> io::Result<()> {
+    let Some(dir) = state_root(private) else {
+        return Ok(());
+    };
+    for kind in ["resume-v1", "tracks-v1"] {
+        match fs::remove_dir_all(dir.join(kind)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => (),
+        }
+    }
+    Ok(())
 }
 pub fn marks_path(p: &Path, private: bool) -> Option<PathBuf> {
     let dir = state_root(private)?;

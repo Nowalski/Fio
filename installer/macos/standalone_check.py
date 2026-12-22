@@ -51,6 +51,15 @@ def main():
         bundle.validate_draws(receipt, True)
         evidence[mode] = receipt
         print(mode, json.dumps(receipt), flush=True)
+    # Finder hands files over as an event, not as an argument: open the clip
+    # the way a double-click does, and require the same moving picture.
+    receipt_file = home / "finder.json"
+    run("open", "-n", "-W", "--stdout", receipt_file, "-a", app, args.clip,
+        "--args", "--private", "--smoke", timeout=60)
+    receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
+    bundle.validate_draws(receipt, True)
+    evidence["finder"] = receipt
+    print("finder", json.dumps(receipt), flush=True)
     print(json.dumps(evidence, indent=2))
     print("The standalone app played the checks without Homebrew.")
 

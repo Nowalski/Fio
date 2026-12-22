@@ -190,6 +190,19 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
     if settings.dialogue_boost {
         engine.send(Command::Control(crate::dialogue::command(true)));
     }
+    if settings.replay_gain {
+        engine.run(&["set", "replaygain", crate::dialogue::replay_gain(true)]);
+    }
+    if settings.stereo_mix {
+        engine.run(&["set", "audio-channels", crate::dialogue::stereo(true)]);
+    }
+    // Before the first file, which would otherwise pick its tracks and
+    // output without them.
+    engine.run(&["set", "alang", settings.audio_lang.mpv()]);
+    engine.run(&["set", "slang", settings.sub_lang.mpv()]);
+    if !settings.audio_device.is_empty() {
+        engine.send(Command::AudioDevice(Some(settings.audio_device.clone())));
+    }
     if let Some(path) = first.as_ref() {
         engine.send(Command::Open(
             1,
@@ -250,6 +263,7 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         expand_on_restore: false,
         moving: false,
         paused_for_minimize: false,
+        minimize_check: false,
         engine,
         state,
         a_seen: Instant::now(),
@@ -431,6 +445,11 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         DispatchMessageW(&m);
     }
     let app = APP.with(|cell| cell.borrow_mut().take());
+    // A download cancelled by quitting deletes its partial file when its
+    // thread ends. The window is already hidden; give it a moment.
+    if let Some(job) = app.as_ref().and_then(|a| a.update_task.as_ref()) {
+        let _ = job.recv_timeout(Duration::from_secs(6));
+    }
     DestroyWindow(hwnd);
     if let Some(a) = app {
         DeleteObject(a.tool.font);
@@ -666,6 +685,17 @@ impl App {
         // WM_KEYDOWN bit 30 marks a repeat, not a new H press.
         // Keep this below editable controls and Ctrl shortcut routing.
         if c == 'H' && key_data & (1 << 30) != 0 {
+            return true;
+        }
+        // "?" sits on another key on German, French and other keyboards.
+        // Frame Lab keeps Shift with + and - for whole frames.
+        let help = VkKeyScanW(u16::from(b'?'));
+        if shift
+            && help >> 8 == 1
+            && k == (help & 0xff) as u16
+            && !(self.compare.is_some() && matches!(k, VK_OEM_PLUS | VK_OEM_MINUS))
+        {
+            self.action(HELP);
             return true;
         }
         match k {
@@ -971,7 +1001,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
         windows_transport::MEDIA_COMMAND => {
             if let Some(action) = windows_transport::Action::from_message(w) {
                 mutate(|a| {
-                    if a.source_generation == l as u64 && a.native_transport.active() {
+                    use windows_transport::Action::{Next, Previous};
+                    // While the next file opens, the media session still
+                    // sends the last one's number; skipping on is meant
+                    // whatever is playing.
+                    let skip = matches!(action, Next | Previous);
+                    if (skip || a.source_generation == l as u64) && a.native_transport.active() {
                         a.windows_transport_action(action);
                     }
                 });
@@ -1476,12 +1511,15 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             } else if w == TIMER_CLOSE {
                 PostQuitMessage(2);
             } else if w == TIMER_NATIVE_TRANSPORT {
-                mutate(|a| {
+                let ran = mutate(|a| {
                     a.native_transport.ready = true;
                     a.sync_windows_transport();
                 });
+                if ran.is_none() {
+                    SetTimer(hwnd, w, 50, None);
+                }
             } else if w == ETIP {
-                mutate(|a| {
+                let ran = mutate(|a| {
                     a.toast = None;
                     a.partial(0, 0, a.w, 56);
                     if a.hud_open() {
@@ -1489,6 +1527,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                     }
                     a.repaint_tool();
                 });
+                if ran.is_none() {
+                    SetTimer(hwnd, ETIP, 50, None);
+                }
             }
             return 0;
         }

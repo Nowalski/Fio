@@ -76,4 +76,4 @@ Command-Q. Test hardware decode and external displays separately. Complete the
 runtime redistribution, source and notice checks, provide a self-contained package
 or a declared package-manager distribution, verify signing and notarization for
 the intended channel, then retest the actual download. Do not imply parity with
-Windows-only facilities such as Frame Lab or the Windows installer updater.
+the Windows installer updater, which has no Mac counterpart.
