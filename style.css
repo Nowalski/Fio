@@ -160,6 +160,7 @@ h2{font-size:clamp(1.9rem,3.8vw,3rem);line-height:1.1;letter-spacing:-.03em;font
 .release-links a{color:var(--mint);text-decoration:none}
 .release-links a:hover{text-decoration:underline}
 .platform-shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.1rem;margin-top:clamp(2rem,4vw,3rem)}
+@media(max-width:560px){.platform-shots{grid-template-columns:1fr}}
 .platform-shots figcaption{margin-top:.6rem;text-align:center;color:var(--mute);font-size:.9rem}
 
 /* Footer */
