@@ -37,8 +37,10 @@ if (wipe) {
   wipe.addEventListener('pointerdown', event => {
     dragging = true;
     wipe.setPointerCapture(event.pointerId);
-    fromPointer(event);
+    // A finger may only be scrolling past; its tap arrives as a click.
+    if (event.pointerType !== 'touch') fromPointer(event);
   });
+  wipe.addEventListener('click', fromPointer);
   wipe.addEventListener('pointermove', event => {
     if (dragging || event.pointerType === 'mouse') fromPointer(event);
   });
