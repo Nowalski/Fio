@@ -30,9 +30,14 @@ pub enum Action {
     Pan(f64, f64, f64, f64),
     Close,
 }
+/// Main loop wake-ups in milliseconds.
+const FAST: u32 = 120;
+const SLOW: u32 = 500;
 thread_local! {
     static EVENTS:RefCell<VecDeque<Action>>=const{RefCell::new(VecDeque::new())};
     static QUIET:Cell<bool>=const{Cell::new(false)};
+    /// A one-time wake-up is already on its way.
+    static WAKING:Cell<bool>=const{Cell::new(false)};
     static POP:Cell<Ptr>=const{Cell::new(null_mut())};
     static NATIVE:Cell<Ptr>=const{Cell::new(null_mut())};
     /// The next "marks" popup puts the cursor in the note field.
@@ -357,6 +362,13 @@ unsafe extern "C" fn position_click(_: Ptr, _: Ptr, _: Ptr) -> i32 {
 unsafe extern "C" fn to_top(_: Ptr, _: Ptr, scroll: Ptr) {
     unsafe { gtk_adjustment_set_value(scroll, 0.) }
 }
+unsafe extern "C" fn follow_tab(tab: Ptr, _: Ptr) {
+    unsafe {
+        if gtk_toggle_button_get_active(tab) != 0 {
+            gtk_widget_grab_focus(tab);
+        }
+    }
+}
 unsafe extern "C" fn goto_activate(_: Ptr, _: Ptr) {
     emit(Action::Click("goto_go"));
 }
@@ -387,6 +399,16 @@ unsafe extern "C" fn close(_: Ptr, _: Ptr, _: Ptr) -> i32 {
 unsafe extern "C" fn timer(_: Ptr) -> i32 {
     1
 }
+unsafe extern "C" fn one_wake(_: Ptr) -> i32 {
+    WAKING.set(false);
+    0
+}
+/// Logging out, `kill` or Ctrl+C closes Fio as its own Quit does, so review
+/// notes and the resume point are kept. A second one ends it at once.
+unsafe extern "C" fn asked_to_stop(_: Ptr) -> i32 {
+    emit(Action::Close);
+    0
+}
 unsafe extern "C" fn dismissed(w: Ptr, _: Ptr) {
     if POP.get() == w {
         POP.set(null_mut());
@@ -414,7 +436,15 @@ unsafe extern "C" fn mouse(_: Ptr, e: Ptr, _: Ptr) -> i32 {
         return 1;
     }
     let kind = unsafe { gdk_event_get_event_type(e) };
-    if b == 1 && kind == 5 {
+    // The picture only: GTK also hands a double-click on a button, slider or
+    // bar on to the window, and Skip intro sits over the picture.
+    let button = unsafe { gtk_get_event_widget(e) };
+    let button = !button.is_null()
+        && unsafe { g_type_check_instance_is_a(button, gtk_button_get_type()) } != 0;
+    if button {
+        return 0;
+    }
+    if b == 1 && kind == 5 && unsafe { films_point(e) }.is_some() {
         PAN_FROM.set(None);
         emit(Action::Click("full"));
         return 1;
@@ -665,6 +695,11 @@ unsafe extern "C" fn key(window: Ptr, e: Ptr, _: Ptr) -> i32 {
     if k == 0x20 && unsafe { button_has_ring(window) } {
         return 0;
     }
+    // Escape closes the scopes window, not the player's fullscreen.
+    if k == 0xff1b && unsafe { gtk_widget_get_toplevel(FILMS.get()) } != window {
+        unsafe { gtk_widget_hide(window) };
+        return 1;
+    }
     let shift = mods & 1 != 0;
     let ctrl = mods & 4 != 0
         || (cfg!(target_os = "macos") && mods & ((1 << 4) | (1 << 26) | (1 << 28)) != 0);
@@ -884,7 +919,7 @@ fn signal(w: Ptr, name: &CStr, cb: *const (), data: usize) {
 }
 pub struct Ui {
     builder: Ptr,
-    timer: u32,
+    timer: Cell<(u32, u32)>,
 }
 impl Drop for Ui {
     fn drop(&mut self) {
@@ -895,8 +930,8 @@ impl Drop for Ui {
                 g_object_unref(dialog);
             }
             self.dismiss();
-            if self.timer != 0 {
-                g_source_remove(self.timer);
+            if self.timer.get().0 != 0 {
+                g_source_remove(self.timer.get().0);
             }
             gtk_widget_destroy(self.w("window"));
             g_object_unref(self.builder);
@@ -965,7 +1000,7 @@ impl Ui {
             name_controls(builder);
             let ui = Self {
                 builder,
-                timer: g_timeout_add(120, timer, null_mut()),
+                timer: Cell::new((g_timeout_add(FAST, timer, null_mut()), FAST)),
             };
             super::dress::start(|id| ui.w(id));
             super::dress::queue_start(ui.w("queue_list"));
@@ -981,6 +1016,14 @@ impl Ui {
                     to_top as *const (),
                     scroll as usize,
                 );
+                // The keyboard ring follows the tab that was clicked.
+                let tabs = gtk_container_get_children(ui.w(&format!("{id}_tabs")));
+                let mut node = tabs;
+                while !node.is_null() {
+                    signal((*node).data, c"toggled", follow_tab as *const (), 0);
+                    node = (*node).next;
+                }
+                g_list_free(tabs);
             }
             let win = ui.w("window");
             gtk_window_set_icon_name(win, c"io.github.Nowalski.Fio".as_ptr());
@@ -1127,6 +1170,11 @@ impl Ui {
                 Some(3),
             );
             gtk_widget_show(win);
+            for signal in [1, 2, 15] {
+                g_unix_signal_add(signal, asked_to_stop, null_mut());
+            }
+            // Nothing is preselected; Tab starts at the first control.
+            gtk_window_set_focus(win, null_mut());
             Ok(ui)
         }
     }
@@ -1341,6 +1389,24 @@ impl Ui {
         NOTE_FOCUS.set(true);
         self.page("marks", "notes");
         self.pop("marks");
+    }
+    /// How often the main loop wakes on its own: fast while a picture or
+    /// sound moves, slow while the window only waits.
+    pub fn pace(&self, busy: bool) {
+        let ms = if busy { FAST } else { SLOW };
+        let (old, now) = self.timer.get();
+        if now != ms {
+            unsafe {
+                g_source_remove(old);
+                self.timer.set((g_timeout_add(ms, timer, null_mut()), ms));
+            }
+        }
+    }
+    /// Wakes the main loop once more, after `wait`.
+    pub fn wake_after(&self, wait: std::time::Duration) {
+        if !WAKING.replace(true) {
+            unsafe { g_timeout_add(wait.as_millis() as u32 + 1, one_wake, null_mut()) };
+        }
     }
     /// The menu, with the Sleep timer focused (Z).
     pub fn pop_sleep(&self) {

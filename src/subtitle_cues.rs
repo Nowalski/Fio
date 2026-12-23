@@ -131,8 +131,8 @@ const TURKISH: &str = "€\u{fffd}‚ƒ„…†‡ˆ‰Š‹Œ\u{fffd}\u{fffd}\
 /// Western European when nothing else is known.
 fn legacy(bytes: &[u8], lang: Lang) -> String {
     let page = match lang.code() {
-        "pl" | "hr" => CENTRAL,
-        "ru" => CYRILLIC,
+        "pl" | "hr" | "cs" | "sk" | "hu" | "ro" => CENTRAL,
+        "ru" | "uk" => CYRILLIC,
         // Serbian is written both ways: Cyrillic text is nearly all high
         // bytes, Latin text only has a few.
         "sr" => {
@@ -370,12 +370,30 @@ fn parse_ass(text: &str, cancel: &AtomicBool) -> Vec<Cue> {
         if drawing(raw) {
             continue;
         }
-        let text = clean(raw);
+        let text = clean(&without_comments(raw));
         if !text.is_empty() {
             cues.push(Cue::new(start, end.max(start), text));
         }
     }
     cues
+}
+
+/// ASS shows nothing between braces, so a translator's `{note}` is no text.
+fn without_comments(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut rest = raw;
+    while let Some((shown, tail)) = rest.split_once('{') {
+        out.push_str(shown);
+        let Some((_, after)) = tail.split_once('}') else {
+            // An unclosed brace is text.
+            out.push('{');
+            rest = tail;
+            break;
+        };
+        rest = after;
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Whether an ASS override tag turns on drawing mode (`\p1`, not `\pos`).
@@ -864,5 +882,8 @@ mod tests {
         assert_eq!(cues.len(), 1);
         assert_eq!(clean("{\\an8 Hello world"), "{\\an8 Hello world");
         assert_eq!(clean("{\\an8}Hello"), "Hello");
+        // Braces hide a comment in ASS, but are plain text in SRT.
+        assert_eq!(without_comments("{TL: keep}Hello{ fx } {x"), "Hello {x");
+        assert_eq!(clean("{sic} Hello"), "{sic} Hello");
     }
 }

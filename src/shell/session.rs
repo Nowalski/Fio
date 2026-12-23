@@ -539,7 +539,11 @@ impl App {
                 }
             }
         };
-        let Some(stream) = stream else { return };
+        if let Some(stream) = stream {
+            self.open_stream(stream);
+        }
+    }
+    pub(super) fn open_stream(&mut self, stream: crate::media::StreamUrl) {
         if !self.scene_can_replace_draft() {
             return;
         }
@@ -746,6 +750,7 @@ impl App {
                 Notice::Shot(_)
                 | Notice::Frame(_)
                 | Notice::SubtitleLine(_)
+                | Notice::SubtitleStepped(..)
                 | Notice::AudioDevices(..)
                 | Notice::PictureRejected(_)
                 | Notice::LiveDecode(..)
@@ -863,10 +868,9 @@ impl App {
                 Notice::Ready(_) => {
                     self.ready = true;
                     self.apply_languages();
-                    self.engine.send(Command::AudioDevice(
-                        (!self.settings.audio_device.is_empty())
-                            .then(|| self.settings.audio_device.clone()),
-                    ));
+                    // Launch already asked for the chosen output, and said so
+                    // if it is missing; this only lists what is there.
+                    self.engine.send(Command::AudioDevice(None));
                     if self.settings.captions != core::Captions::default() {
                         self.send_captions();
                     }
@@ -1054,6 +1058,12 @@ impl App {
                         }
                     });
                 }
+                Notice::SubtitleStepped(next, moved) => self.notify(match (moved, next) {
+                    (true, true) => "Subtitles moved to the next line",
+                    (true, false) => "Subtitles moved to the previous line",
+                    (false, true) => "No later subtitle line",
+                    (false, false) => "No earlier subtitle line",
+                }),
                 Notice::OpenFailed(generation, _) if generation != self.source_generation => {}
                 notice @ (Notice::Problem(_) | Notice::OpenFailed(_, _)) => {
                     let open_failed = matches!(notice, Notice::OpenFailed(_, _));
@@ -1161,7 +1171,7 @@ unsafe fn copy_frame(owner: HWND, w: usize, h: usize, mut px: Vec<u8>) -> Result
     use windows_sys::Win32::Foundation::GlobalFree;
     use windows_sys::Win32::Graphics::Gdi::{BI_RGB, BITMAPINFOHEADER};
     use windows_sys::Win32::System::DataExchange::{
-        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+        CloseClipboard, EmptyClipboard, SetClipboardData,
     };
     use windows_sys::Win32::System::Memory::{
         GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock,
@@ -1211,7 +1221,7 @@ unsafe fn copy_frame(owner: HWND, w: usize, h: usize, mut px: Vec<u8>) -> Result
             std::ptr::copy_nonoverlapping(line.as_ptr(), pixels.add(y * row), row);
         }
         GlobalUnlock(mem);
-        if OpenClipboard(owner) == 0 {
+        if !open_clipboard(owner) {
             GlobalFree(mem);
             return Err("The clipboard is busy. Try again.".into());
         }
@@ -1225,17 +1235,82 @@ unsafe fn copy_frame(owner: HWND, w: usize, h: usize, mut px: Vec<u8>) -> Result
     }
     Ok(())
 }
+/// Clipboard managers hold it for a moment after each copy, so wait briefly.
+unsafe fn open_clipboard(owner: HWND) -> bool {
+    use windows_sys::Win32::System::DataExchange::OpenClipboard;
+    for wait in [0, 10, 10, 20, 20] {
+        std::thread::sleep(std::time::Duration::from_millis(wait));
+        if unsafe { OpenClipboard(owner) } != 0 {
+            return true;
+        }
+    }
+    false
+}
+/// What Ctrl+V can open.
+pub(super) enum Pasted {
+    Files(Vec<PathBuf>),
+    Text(String),
+}
+/// Copied files, or a copied path or web address.
+pub(super) unsafe fn pasted(owner: HWND) -> Option<Pasted> {
+    use windows_sys::Win32::System::DataExchange::{CloseClipboard, GetClipboardData};
+    use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    use windows_sys::Win32::UI::Shell::DragQueryFileW;
+    const CF_UNICODETEXT: u32 = 13;
+    const CF_HDROP: u32 = 15;
+    unsafe {
+        if !open_clipboard(owner) {
+            return None;
+        }
+        let drop = GetClipboardData(CF_HDROP);
+        let found = if !drop.is_null() {
+            let count = DragQueryFileW(drop, u32::MAX, null_mut(), 0).min(20_000);
+            let files = (0..count)
+                .filter_map(|i| {
+                    let len = DragQueryFileW(drop, i, null_mut(), 0);
+                    let mut name = vec![0u16; len as usize + 1];
+                    let got = DragQueryFileW(drop, i, name.as_mut_ptr(), len + 1);
+                    use std::os::windows::ffi::OsStringExt;
+                    (got > 0).then(|| std::ffi::OsString::from_wide(&name[..got as usize]).into())
+                })
+                .collect::<Vec<PathBuf>>();
+            (!files.is_empty()).then_some(Pasted::Files(files))
+        } else {
+            let mem = GetClipboardData(CF_UNICODETEXT);
+            let text = if mem.is_null() {
+                null_mut()
+            } else {
+                GlobalLock(mem).cast::<u16>()
+            };
+            if text.is_null() {
+                None
+            } else {
+                // A path or address is short; never read past the block.
+                let room = (GlobalSize(mem) / 2).min(8192);
+                let units = std::slice::from_raw_parts(text, room);
+                let end = units.iter().position(|&c| c == 0).unwrap_or(room);
+                let line = String::from_utf16_lossy(&units[..end]);
+                GlobalUnlock(mem);
+                // Explorer's "Copy as path" adds quotes.
+                let line = line.trim().trim_matches('"').trim();
+                (!line.is_empty()).then(|| Pasted::Text(line.to_owned()))
+            }
+        };
+        CloseClipboard();
+        found
+    }
+}
 /// Puts plain text on the clipboard, with Windows line ends.
 pub(super) unsafe fn copy_text(owner: HWND, text: &str) -> Result<(), String> {
     use windows_sys::Win32::Foundation::GlobalFree;
     use windows_sys::Win32::System::DataExchange::{
-        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+        CloseClipboard, EmptyClipboard, SetClipboardData,
     };
     use windows_sys::Win32::System::Memory::{
         GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock,
     };
     const CF_UNICODETEXT: u32 = 13;
-    let failed = || "Couldn't copy the subtitle line".to_string();
+    let failed = || "Couldn't copy the text".to_string();
     let text = crate::chrome::wide(&text.lines().collect::<Vec<_>>().join("\r\n"));
     unsafe {
         let mem = GlobalAlloc(GMEM_MOVEABLE, size_of_val(text.as_slice()));
@@ -1249,7 +1324,7 @@ pub(super) unsafe fn copy_text(owner: HWND, text: &str) -> Result<(), String> {
         }
         std::ptr::copy_nonoverlapping(text.as_ptr(), dst, text.len());
         GlobalUnlock(mem);
-        if OpenClipboard(owner) == 0 {
+        if !open_clipboard(owner) {
             GlobalFree(mem);
             return Err("The clipboard is busy. Try again.".into());
         }

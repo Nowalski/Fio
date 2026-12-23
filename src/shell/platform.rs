@@ -517,8 +517,38 @@ impl App {
         }
         order
     }
+    fn speed_step(&mut self, faster: bool) {
+        // At either end, still say where speed is.
+        let v = crate::hold::step(self.state.speed, faster).unwrap_or(self.state.speed);
+        self.hold_speed = None;
+        self.set("speed", &v.to_string());
+        self.notify(format!("Speed {}", crate::hold::speed_label(v)));
+    }
+    /// Ctrl+V opens a copied file, path or web address, as on Linux.
+    fn paste(&mut self) {
+        match unsafe { session::pasted(self.hwnd) } {
+            Some(session::Pasted::Files(files)) => self.scan(files, false, false),
+            Some(session::Pasted::Text(text)) => {
+                let path = PathBuf::from(&text);
+                if path.is_absolute() {
+                    self.scan(vec![path], false, false);
+                } else if let Ok(url) = crate::media::StreamUrl::parse(&text) {
+                    if self.dead {
+                        self.notify("Playback engine unavailable. Restart Fio.");
+                    } else {
+                        self.open_stream(url);
+                    }
+                } else {
+                    self.notify("Copy a file or a web address first, then paste it.");
+                }
+            }
+            None => self.notify("Nothing to open on the clipboard."),
+        }
+    }
     unsafe fn key(&mut self, k: u16, alt: bool, h: HWND, key_data: isize) -> bool {
-        let ctrl = down(VK_CONTROL);
+        // AltGr arrives as Ctrl+Alt. It types characters, never a shortcut.
+        let altgr = down(VK_CONTROL) && down(VK_MENU);
+        let ctrl = down(VK_CONTROL) && !altgr;
         let shift = down(VK_SHIFT);
         if self.closing {
             return false;
@@ -643,6 +673,17 @@ impl App {
         {
             return false;
         }
+        if altgr {
+            // German and many other keyboards type [ and ] this way.
+            for (sign, faster) in [(b'[', false), (b']', true)] {
+                let typed = VkKeyScanW(u16::from(sign));
+                if typed >> 8 == 6 && k == (typed & 0xff) as u16 {
+                    self.speed_step(faster);
+                    return true;
+                }
+            }
+            return false;
+        }
         let c = char::from_u32(k as u32).unwrap_or_default();
         if ctrl && matches!(k, VK_LEFT | VK_RIGHT) {
             // Previous or next subtitle line, like many desktop players.
@@ -671,6 +712,12 @@ impl App {
                 'K' => BOOKMARKS_MENU,
                 'S' => SCREENSHOT,
                 'C' => COPY_FRAME,
+                'V' => {
+                    if key_data & (1 << 30) == 0 {
+                        self.paste();
+                    }
+                    return true;
+                }
                 '0' => TL_RESET,
                 'Q' => {
                     // Close Fio, as Ctrl+Q does on Linux and in other players.
@@ -684,7 +731,11 @@ impl App {
         }
         // WM_KEYDOWN bit 30 marks a repeat, not a new H press.
         // Keep this below editable controls and Ctrl shortcut routing.
-        if c == 'H' && key_data & (1 << 30) != 0 {
+        // Held down, these would switch on and off many times a second.
+        if key_data & (1 << 30) != 0
+            && (matches!(c, 'H' | 'F' | 'M' | 'R' | 'L' | 'Q' | 'W')
+                || matches!(k, VK_SPACE | VK_F11))
+        {
             return true;
         }
         // "?" sits on another key on German, French and other keyboards.
@@ -720,14 +771,7 @@ impl App {
             VK_SPACE => self.action(PLAY),
             VK_HOME => self.action(GO_START),
             VK_F11 => self.action(FULL),
-            VK_OEM_4 | VK_OEM_6 => {
-                // At either end, still say where speed is.
-                let v =
-                    crate::hold::step(self.state.speed, k == VK_OEM_6).unwrap_or(self.state.speed);
-                self.hold_speed = None;
-                self.set("speed", &v.to_string());
-                self.notify(format!("Speed {}", crate::hold::speed_label(v)));
-            }
+            VK_OEM_4 | VK_OEM_6 => self.speed_step(k == VK_OEM_6),
             VK_OEM_MINUS | VK_SUBTRACT if shift && self.compare.is_some() => self.pair_frame(-1.),
             VK_OEM_PLUS | VK_ADD if shift && self.compare.is_some() => self.pair_frame(1.),
             VK_OEM_MINUS | VK_SUBTRACT => self.action(OFFSET_MINUS),
@@ -1025,6 +1069,17 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             return 0;
         }
         WM_APPCOMMAND => {
+            // The mouse's back and forward buttons, as on Linux.
+            let step = match (l >> 16) as u16 & 0x0fff {
+                1 => Some(PREV),
+                2 => Some(NEXT),
+                _ => None,
+            };
+            if let Some(id) = step
+                && mutate(|a| a.action(id)).is_some()
+            {
+                return 1;
+            }
             if let Some(action) = windows_transport::Action::from_app_command(l)
                 && mutate(|a| !a.native_transport.active() && a.windows_transport_action(action))
                     .unwrap_or(false)

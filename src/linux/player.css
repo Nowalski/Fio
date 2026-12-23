@@ -66,6 +66,8 @@ popover undershoot.top { background-image: linear-gradient(to bottom, #131b24 4p
 button:disabled image { opacity: 0.35; }
 .group button.row:disabled { opacity: 0.6; color: #e4eef5; }
 .group button.row:disabled image { opacity: 1; }
+/* Switched-off buttons keep an outline everywhere, not only .soft ones in a box. */
+popover button.soft:disabled, .group button:disabled:not(.row):not(.primary) { border-color: #2f3d4c; color: #8796a4; }
 /* The queue: number, name and a quiet cross that shows on the row. */
 list { background: transparent; }
 list row { padding: 1px 4px; border-radius: 7px; color: #dbe6ee; background: transparent; }

@@ -77,6 +77,7 @@ unsafe extern "C" {
     pub fn gtk_widget_trigger_tooltip_query(w: Ptr);
     pub fn gtk_button_get_label(b: Ptr) -> Str;
     pub fn gtk_button_get_type() -> usize;
+    pub fn gtk_get_event_widget(e: Ptr) -> Ptr;
     pub fn gtk_button_new() -> Ptr;
     pub fn gtk_container_get_children(c: Ptr) -> *mut GList;
     pub fn gtk_stack_set_visible_child_name(s: Ptr, name: Str);
@@ -116,6 +117,7 @@ unsafe extern "C" {
     pub fn gtk_window_set_keep_above(w: Ptr, setting: i32);
     pub fn gtk_toggle_button_get_active(w: Ptr) -> i32;
     pub fn gtk_toggle_button_set_active(w: Ptr, active: i32);
+    pub fn gtk_window_set_focus(w: Ptr, focus: Ptr);
     pub fn gtk_window_get_focus(w: Ptr) -> Ptr;
     pub fn gtk_window_get_focus_visible(w: Ptr) -> i32;
     pub fn gtk_window_fullscreen(w: Ptr);
@@ -334,6 +336,11 @@ unsafe extern "C" {
     pub fn g_main_context_wakeup(context: Ptr);
     pub fn g_timeout_add(ms: u32, callback: unsafe extern "C" fn(Ptr) -> i32, data: Ptr) -> u32;
     pub fn g_source_remove(tag: u32) -> i32;
+    pub fn g_unix_signal_add(
+        signal: i32,
+        callback: unsafe extern "C" fn(Ptr) -> i32,
+        data: Ptr,
+    ) -> u32;
     pub fn g_variant_new(format: Str, ...) -> Ptr;
     pub fn g_variant_get(value: Ptr, format: Str, ...);
     pub fn g_variant_unref(value: Ptr);
@@ -364,6 +371,12 @@ unsafe extern "C" {
     pub fn cairo_surface_set_device_scale(s: Ptr, sx: f64, sy: f64);
     pub fn cairo_set_source_surface(cr: Ptr, s: Ptr, x: f64, y: f64);
     pub fn cairo_paint(cr: Ptr);
+    pub fn cairo_save(cr: Ptr);
+    pub fn cairo_restore(cr: Ptr);
+    pub fn cairo_move_to(cr: Ptr, x: f64, y: f64);
+    pub fn cairo_set_font_size(cr: Ptr, size: f64);
+    pub fn cairo_select_font_face(cr: Ptr, family: Str, slant: i32, weight: i32);
+    pub fn cairo_show_text(cr: Ptr, text: Str);
     pub fn cairo_translate(cr: Ptr, x: f64, y: f64);
     pub fn cairo_rectangle(cr: Ptr, x: f64, y: f64, w: f64, h: f64);
     pub fn cairo_clip(cr: Ptr);

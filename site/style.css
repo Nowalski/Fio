@@ -140,7 +140,7 @@ h2{font-size:clamp(1.9rem,3.8vw,3rem);line-height:1.1;letter-spacing:-.03em;font
 .bars{display:grid;grid-template-columns:6.4rem minmax(0,1fr);gap:.3rem .7rem;align-items:center}
 .fmt{font-size:.86rem;color:var(--mute);white-space:nowrap}
 .track{display:block;min-width:0}
-.b{--scale:calc(var(--v) / 1000);display:block;position:relative;height:1.15rem;width:calc(var(--scale) * 100%);border-radius:0 5px 5px 0;background:#4a5a6e;transform-origin:left;transition:transform .9s cubic-bezier(.2,.7,.2,1)}
+.b{--scale:calc(var(--v) / 1000);display:block;position:relative;height:1.15rem;width:calc(var(--scale) * 100%);border-radius:0 5px 5px 0;background:#4a5a6e;transition:width .9s cubic-bezier(.2,.7,.2,1)}
 .fio .b{background:var(--mint)}
 .row.ref .b{background:#303c4b}
 .b em{position:absolute;left:calc(100% + .55rem);top:50%;translate:0 -50%;font-size:.9rem;font-style:normal;font-variant-numeric:tabular-nums;color:var(--soft);white-space:nowrap}
@@ -172,16 +172,18 @@ h2{font-size:clamp(1.9rem,3.8vw,3rem);line-height:1.1;letter-spacing:-.03em;font
 .foot nav a:hover{color:var(--mint)}
 
 /* The bars grow once when seen; without JavaScript they are simply there. */
-.js .chart .b{transform:scaleX(0)}
-.js .chart.in .b{transform:none}
+.js .chart .b{width:0}
+.js .chart.in .b{width:calc(var(--scale)*100%)}
 @media (prefers-reduced-motion:reduce){
   :root{scroll-behavior:auto}
-  .js .chart .b{transform:none}
+  .js .chart .b{width:calc(var(--scale)*100%)}
   *,*::before,*::after{transition:none!important}
 }
 
 @media (max-width:900px){
-  .nav-links{display:none}
+  :root{scroll-padding-top:6.5rem}
+  .nav{flex-wrap:wrap;row-gap:.35rem;padding-top:.6rem}
+  .nav-links{order:5;width:100%;overflow-x:auto;gap:1.3rem;padding:.1rem 0 .6rem}
   .card-search,.scopes,.private,.groups{grid-template-columns:minmax(0,1fr)}
   .scopes-shot{grid-row:2;max-width:20rem}
   .private{gap:0}
@@ -210,5 +212,6 @@ h2{font-size:clamp(1.9rem,3.8vw,3rem);line-height:1.1;letter-spacing:-.03em;font
   .b{--scale:calc(var(--v) / 1200)}
   .foot{display:grid}
   .foot p{margin:0}
+  .foot .brand{justify-self:start}
 }
 @media (max-width:560px){.nav-gh{display:none}}

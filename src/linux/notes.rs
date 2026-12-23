@@ -132,7 +132,7 @@ impl Desktop {
         files.sort_by(|a, b| a.0.cmp(b.0));
         let mut text = String::from("# Fio review notes (not exported)\n");
         for (file, notes) in files {
-            let body = export_notes(notes);
+            let body = export_notes("", notes);
             let body = body.split_once('\n').map_or("", |(_, rest)| rest);
             text.push_str(&format!("\n## {}\n{body}", file.display()));
         }
@@ -150,7 +150,12 @@ impl Desktop {
         } else {
             dest.to_path_buf()
         };
-        std::fs::write(&dest, export_notes(notes)).map_err(|_| "Could not save the notes.")?;
+        let title = self
+            .file_path()
+            .map(super::model::file_title)
+            .unwrap_or_default();
+        std::fs::write(&dest, export_notes(&title, notes))
+            .map_err(|_| "Could not save the notes.")?;
         if let Some(file) = self.file_path().map(PathBuf::from) {
             self.notes.exported.insert(file);
         }

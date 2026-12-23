@@ -25,6 +25,12 @@
     <category>AudioVideo</category>
     <category>Player</category>
   </categories>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Playing a video with subtitles</caption>
+      <image>https://nowalski.github.io/Fio/assets/debian-player.webp</image>
+    </screenshot>
+  </screenshots>
   <content_rating type="oars-1.1"/>
   <provides>
     <binary>fio-player</binary>

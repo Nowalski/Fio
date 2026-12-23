@@ -25,10 +25,18 @@ pub fn stamp(seconds: f64, millis: bool) -> String {
     }
     text
 }
-pub fn export_notes(notes: &[Note]) -> String {
+/// `title` names the film, without its folder.
+pub fn export_notes(title: &str, notes: &[Note]) -> String {
     let mut sorted = notes.to_vec();
     sorted.sort_by(|a, b| a.at.total_cmp(&b.at));
-    let mut output = String::from("# Fio review notes\n\n");
+    let mut output = if title.is_empty() {
+        String::from("# Fio review notes\n\n")
+    } else {
+        format!(
+            "# Fio review notes: {}\n\n",
+            title.replace(['\n', '\r'], " ")
+        )
+    };
     for n in sorted {
         output.push_str(&format!(
             "- {}  {}\n",
@@ -60,8 +68,9 @@ mod tests {
             },
         ];
         assert_eq!(
-            export_notes(&notes),
+            export_notes("", &notes),
             "# Fio review notes\n\n- 00:01.000  start\n- 01:15.500  B is darker\n- 1:02:03.004  two lines\n"
         );
+        assert!(export_notes("Film", &notes).starts_with("# Fio review notes: Film\n\n- "));
     }
 }

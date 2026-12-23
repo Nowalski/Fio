@@ -532,8 +532,9 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
         } else {
             lines.push((lines.len(), l));
         }
-        if lines.len() > 5_000 {
-            return Err(io::Error::other("Playlist has more than 5,000 entries."));
+        // As many as a queue holds, so a saved one always opens again.
+        if lines.len() > QUEUE_ITEMS {
+            return Err(io::Error::other("Playlist has more than 20,000 entries."));
         }
     }
     if pls {

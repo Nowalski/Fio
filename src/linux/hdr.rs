@@ -116,10 +116,12 @@ impl Desktop {
     }
 
     /// Polled with the scopes window: collect a result and refresh the row.
-    pub(super) fn hdr_poll(&mut self) {
+    pub(super) fn hdr_poll(&mut self, due: bool) {
+        let mut due = due;
         if let Some(job) = &self.hdr.job {
             match job.result.try_recv() {
                 Ok(result) => {
+                    due = true;
                     let key = job.key.clone();
                     self.hdr.job = None;
                     self.hdr.done = Some((key, result));
@@ -128,6 +130,9 @@ impl Desktop {
                 Err(mpsc::TryRecvError::Disconnected) => self.hdr.job = None,
                 Err(mpsc::TryRecvError::Empty) => {}
             }
+        }
+        if !due {
+            return;
         }
         // A seek, play or other file makes a running job pointless.
         if self

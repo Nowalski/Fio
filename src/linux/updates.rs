@@ -203,14 +203,17 @@ impl Desktop {
                 self.toast(&format!("Fio is up to date. {v} is the latest stable."));
             }
             Ok(Found::Newer { version, deb }) => {
-                if cfg!(target_os = "macos") {
-                    // The Mac preview has no .deb: offer the release page.
+                let mac = cfg!(target_os = "macos");
+                if mac || deb.is_none() {
+                    // No .deb for this computer: offer the release page.
                     self.ui
                         .button_label("update", &format!("Get Fio {version} (release page)"));
                     self.updates.offer = Some(RELEASES.to_owned());
-                    self.toast(&format!(
-                        "Fio {version} is available. The Mac preview zip is on the release page."
-                    ));
+                    self.toast(&if mac {
+                        format!("Fio {version} is available. The Mac preview zip is on the release page.")
+                    } else {
+                        format!("Fio {version} is available. See the release page for its downloads.")
+                    });
                 } else {
                     self.ui
                         .button_label("update", &format!("Download Fio {version} (.deb)"));

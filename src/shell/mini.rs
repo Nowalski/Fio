@@ -48,7 +48,8 @@ impl App {
                 }
                 return;
             }
-            let restoring = std::mem::take(&mut self.expand_on_restore) && !want;
+            let pending = std::mem::take(&mut self.expand_on_restore);
+            let restoring = pending && !want;
             if self.mini == want && !restoring {
                 return;
             }
@@ -67,7 +68,10 @@ impl App {
             let dpi = GetDpiForWindow(self.hwnd).max(96) as i32;
             let saved = (dp(old.right - old.left, dpi), dp(old.bottom - old.top, dpi));
             let size = if want {
-                self.expanded_size = Some(saved);
+                // Restored from maximized, `saved` is still the music size.
+                if !pending {
+                    self.expanded_size = Some(saved);
+                }
                 self.mini_size.unwrap_or(MINI_WINDOW)
             } else {
                 if !restoring {

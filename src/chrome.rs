@@ -806,6 +806,9 @@ unsafe extern "system" fn hover(
             SetPropW(h, w!("FioPointer"), 1 as _);
             InvalidateRect(h, null(), 0);
         }
+        // Shift, volume and other keys that do nothing here leave Space as
+        // play/pause: the focus ring returns only when a key uses the button.
+        WM_KEYDOWN if matches!(w as u16, 0x10..=0x12 | 0x14 | 0x5b | 0x5c | 0xa0..=0xb7) => {}
         WM_KILLFOCUS | WM_KEYDOWN => {
             if !RemovePropW(h, w!("FioPointer")).is_null() {
                 InvalidateRect(h, null(), 0);

@@ -53,8 +53,10 @@ jobs:
             echo "::error::v$version is already released. Raise the version in Cargo.toml for the next nightlies."; exit 1; fi
           # Nightly N continues the highest nightly of this version on any
           # release (the rolling one, or a draft a failed swap left), else 1.
-          current="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].assets[].name' 2>/dev/null \
-            | sed -nE "s/^Fio-${version//./\\.}-nightly\.([0-9]+)-Setup-x64\.msi$/\1/p" | sort -n | tail -n 1 || true)"
+          # A failed request stops here: starting over at 1 would hide the
+          # build from everyone on a higher nightly.
+          names="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].assets[].name')"
+          current="$(sed -nE "s/^Fio-${version//./\\.}-nightly\.([0-9]+)-Setup-x64\.msi$/\1/p" <<<"$names" | sort -n | tail -n 1)"
           nightly=$(( ${current:-0} + 1 ))
           if (( nightly > 255 )); then echo "::error::Nightly 255 reached; raise the version."; exit 1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"

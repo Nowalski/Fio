@@ -414,8 +414,9 @@ unsafe extern "C" fn method_call(
             b"Seek" if st.loaded && st.can_seek => {
                 let mut offset = 0i64;
                 g_variant_get(params, c"(x)".as_ptr(), &mut offset);
-                let to = (st.position + offset as f64 / 1e6).clamp(0., st.length.max(0.));
-                emit_action(Action::Slide("seek", to));
+                // Relative to where the player is by then: several calls can
+                // arrive between two published positions.
+                emit_action(Action::Slide("seek_by", offset as f64 / 1e6));
             }
             b"SetPosition" if st.loaded && st.can_seek => {
                 let mut track: Str = null_mut::<i8>() as Str;

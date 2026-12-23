@@ -611,6 +611,14 @@ impl Player {
         }
         Ok(())
     }
+    /// `wake` runs on one of mpv's threads whenever events are waiting. It
+    /// may only signal; calling mpv from it is not allowed.
+    #[cfg(unix)]
+    pub fn wake_with(&self, wake: unsafe extern "C" fn(*mut c_void)) {
+        unsafe {
+            (self.api.mpv_set_wakeup_callback)(self.raw, Some(wake), std::ptr::null_mut());
+        }
+    }
     pub fn observe(&self, id: u64, k: &str) -> Result<(), String> {
         let key = CString::new(k).unwrap();
         // Target gamma is invalidated each playback tick. Observe its actual

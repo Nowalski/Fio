@@ -236,13 +236,13 @@ impl App {
     }
 
     pub(super) fn paint_crop_tool(&self, p: &Canvas, x: i32, a: i32) {
-        p.label([x, 82, a, 20], "Picture area", 13, 550, MUTED, LEFT);
-        p.fill(x, 106, a, 80, 0x18212d);
+        p.label([x, 82, a, 20], "Picture area", 12, 650, ACCENT, LEFT);
+        p.card(x, 106, a, 80);
         p.fill(
-            x,
-            106,
-            2,
-            80,
+            x + 1,
+            118,
+            3,
+            56,
             if self.crop.applied.is_some() {
                 ACCENT
             } else {

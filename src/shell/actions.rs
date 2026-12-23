@@ -1231,7 +1231,9 @@ impl App {
                     self.notify("Add a note before exporting.");
                     return;
                 }
-                workspace::save("Notes", "md", core::export_notes(notes).as_bytes())
+                let film = self.queue.playing().map(title).unwrap_or_default();
+                let text = core::export_notes(&film, notes);
+                workspace::save("Notes", "md", text.as_bytes())
             }
         };
         match result {
@@ -1777,14 +1779,7 @@ impl App {
                 }
                 COPY_SUB_LINE if self.loaded => self.engine.send(Command::CopySubtitle),
                 SUB_STEP_NEXT | SUB_STEP_PREV if self.info.subs.iter().any(|t| t.selected) => {
-                    // mpv moves the delay; its next state reports the value.
-                    let next = id == SUB_STEP_NEXT;
-                    self.cmd(&["sub-step", if next { "1" } else { "-1" }]);
-                    self.notify(if next {
-                        "Subtitles moved to the next line"
-                    } else {
-                        "Subtitles moved to the previous line"
-                    });
+                    self.engine.send(Command::StepSubtitle(id == SUB_STEP_NEXT));
                 }
                 ADD_FOLLOWING => self.add_following(),
                 REPLAY_GAIN => self.toggle_replay_gain(),

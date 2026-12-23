@@ -20,6 +20,8 @@ impl Button<'_> {
         match self.id {
             START | FOLDER | DEMO | CONTINUE | RECENT_HOME | SKIP_FILE | RETRY_MEDIA => BLACK,
             CLOSE | LEGAL_BACK | TAB_PICTURE | TAB_SOUND | TAB_CAPTIONS => 0x181f2b,
+            REJOIN_LIVE => BG,
+            QUEUE_PLAY_NEXT => menu_art::CARD,
             ADD..=DETAILS
             | COPY
             | PREF_COMPACT..=PREF_CLEAR
@@ -43,6 +45,7 @@ impl Button<'_> {
             | SOUND_RESET
             | SOUND_MUTE
             | FRAME_FROM_PICTURE..=LAST_BUTTON
+            | SCENE_REVERT_DRAFT..=SCENE_PREVIEW_TARGET
             | HDR_MEASURE
             | SOUND_RECONNECT
             | DECODE_GPU
