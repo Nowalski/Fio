@@ -1080,16 +1080,19 @@ mod tests {
     }
     #[test]
     fn notes_sorted() {
-        let out = export_notes(&[
-            Note {
-                at: 6.,
-                text: "hi\nhi".into(),
-            },
-            Note {
-                at: 1.,
-                text: "first".into(),
-            },
-        ]);
+        let out = export_notes(
+            "",
+            &[
+                Note {
+                    at: 6.,
+                    text: "hi\nhi".into(),
+                },
+                Note {
+                    at: 1.,
+                    text: "first".into(),
+                },
+            ],
+        );
         assert!(out.find("first") < out.find("hi hi"));
     }
 }

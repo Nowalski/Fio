@@ -273,7 +273,7 @@ impl Drawer {
                 REMOVE,
             ],
             Self::Lab => &[
-                TIME, JUMP, ENTRY, NOTE, NOTES, PAIR_PLAY, PAIR_VIEW, EXPORT, COMPARE, DETAILS,
+                TIME, JUMP, ENTRY, NOTE, NOTES, PAIR_PLAY, PAIR_VIEW, COMPARE, EXPORT, DETAILS,
             ],
             Self::Doctor => &[COPY],
             Self::Preferences => &[
@@ -1148,7 +1148,8 @@ impl App {
     }
 
     fn pref_query(&self) -> String {
-        if self.tool.hwnd.is_null() {
+        // A panel too short for the search box shows every row.
+        if self.tool.hwnd.is_null() || self.tool.height < PREF_SEARCH_H {
             return String::new();
         }
         text(self.ctrl(PREF_SEARCH)).trim().to_string()
@@ -1373,6 +1374,7 @@ impl App {
                 LIST | NOTES => self.action(id),
                 SHORTCUT_LIST | LEGAL_TEXT => {}
                 CLOSE => self.close_tool(true),
+                LEGAL_BACK => self.tool_back(),
                 _ if self.drawer.tab().contains(&id)
                     && IsWindowEnabled(from) != 0
                     && !self.scene_local_action(id) =>
@@ -1513,7 +1515,12 @@ impl App {
                     EnableWindow(c, i32::from(active));
                     // The chosen tab or option is only painted; say it too.
                     if CHOICES.contains(&id) {
-                        let title = button_title(id);
+                        // On HDR sources two scopes show another plot.
+                        let shown = text(c);
+                        let title = match id {
+                            SCOPE_WAVE | SCOPE_HIST => shown.as_str(),
+                            _ => button_title(id),
+                        };
                         let said = if selected {
                             format!("{title}, selected")
                         } else {
@@ -2409,8 +2416,8 @@ impl App {
                     ACCENT,
                     RIGHT,
                 );
-                p.fill(x, 162, a, 51, ROW_BASE);
-                p.fill(x, 162, 2, 51, ACCENT);
+                p.card(x, 162, a, 51);
+                p.fill(x + 1, 172, 3, 31, ACCENT);
                 let next_label = if self.repeat && self.loaded && !self.info.still {
                     "Next file · repeat file is on"
                 } else if !self.settings.auto_next || self.info.still {
@@ -2532,15 +2539,20 @@ impl App {
             }
             Drawer::Doctor => {
                 let rows = workspace::doctor(&self.info, &self.state, self.effective_hwdec());
-                let step = ((h - 166) / rows.len().max(1) as i32).clamp(16, 29);
+                let count = rows.len().max(1) as i32;
+                let step = ((h - 170) / count).clamp(16, 29);
+                let shown = count.min((h - 160) / step);
+                p.card(x, 80, a, shown * step + 4);
                 for (i, (label, value)) in rows.iter().enumerate() {
                     let y = 82 + i as i32 * step;
-                    if y + step > h - 78 {
+                    if i as i32 >= shown {
                         break;
                     }
-                    p.fill(x, y, a, step, if i % 2 == 0 { ROW_BASE } else { ROW_ALT });
-                    p.label([x + 9, y, 126, step], label, 13, 400, MUTED, LEFT);
-                    p.label([x + 132, y, a - 141, step], value, 13, 600, TEXT, RIGHT);
+                    if i > 0 {
+                        p.fill(x + 12, y - 1, a - 24, 1, menu_art::CARD_EDGE);
+                    }
+                    p.label([x + 12, y, 123, step], label, 13, 400, MUTED, LEFT);
+                    p.label([x + 132, y, a - 144, step], value, 13, 600, TEXT, RIGHT);
                 }
                 text(
                     h - 85,
@@ -2642,9 +2654,9 @@ impl App {
             }
             Drawer::ReviewExit => {
                 let (notes, drafts) = self.review_counts();
-                p.fill(x, 86, a, 38, ROW_ALT);
+                p.card(x, 86, a, 38);
                 p.label(
-                    [x + 10, 86, a - 20, 38],
+                    [x + 12, 86, a - 24, 38],
                     &format!(
                         "{notes} unsaved {} · {drafts} {}",
                         if notes == 1 { "note" } else { "notes" },
@@ -2674,9 +2686,14 @@ impl App {
             }
             Drawer::Network => {
                 section(84, "Media URL");
-                text(213, "Direct HTTP and HTTPS media only. Prefer HTTPS.");
-                text(237, "Addresses aren’t stored in your playback history.");
-                text(261, "HLS, DASH and web pages aren’t supported.");
+                p.card(x, 208, a, 78);
+                for (y, line) in [
+                    (213, "Direct HTTP and HTTPS media only. Prefer HTTPS."),
+                    (237, "Addresses aren’t stored in your playback history."),
+                    (261, "HLS, DASH and web pages aren’t supported."),
+                ] {
+                    p.label([x + 12, y, a - 24, 21], line, 13, 400, MUTED, LEFT);
+                }
             }
             Drawer::Updates => {
                 use crate::update::Channel;
@@ -2796,7 +2813,15 @@ impl App {
                 p.mono([x + a * 2 / 3 - 21, 150, 40, 19], "100%", 11, TEXT, CENTER);
                 p.mono([x, 150, a, 19], "150%", 11, CORAL, RIGHT);
                 text(213, "Fio only. Over 100% can be loud or clip.");
-                section(305, "Audio signal");
+                p.label(
+                    [x + 2, 299, a - 4, 18],
+                    "Audio signal",
+                    12,
+                    650,
+                    ACCENT,
+                    LEFT,
+                );
+                p.card(x, 320, a, 50);
                 p.card(x, 245, a, 44);
                 p.card(x, h - 61 - 44, a, 35);
                 let source = crate::audio_output::Format::describe(
@@ -2806,7 +2831,7 @@ impl App {
                 );
                 let output = self.info.output_audio.summary(&self.info.audio_out);
                 p.label(
-                    [x, 326, a, 21],
+                    [x + 12, 324, a - 24, 21],
                     &format!("Source: {source}"),
                     13,
                     400,
@@ -2814,7 +2839,7 @@ impl App {
                     LEFT,
                 );
                 p.label(
-                    [x, 347, a, 21],
+                    [x + 12, 345, a - 24, 21],
                     &format!("Output: {output}"),
                     13,
                     400,
@@ -3174,6 +3199,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+Scroll  /  0", "Zoom the picture / reset"),
     ("Ctrl+S", "Save a PNG snapshot"),
     ("Ctrl+C", "Copy the frame to the clipboard"),
+    ("Ctrl+V", "Open a copied file, path or web address"),
     ("", "Accessibility"),
     ("Tab  /  Shift+Tab", "Next or previous control"),
     ("Enter", "Activate a control or current row"),
@@ -3196,7 +3222,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 WM_CTLCOLOREDIT => RAISED,
                 WM_CTLCOLORLISTBOX => ROW_BASE,
                 WM_CTLCOLORSTATIC if GetDlgCtrlID(l as HWND) as usize == QUEUE_UP_NEXT_TEXT => {
-                    ROW_BASE
+                    menu_art::CARD
                 }
                 _ => PANEL_BASE,
             });
@@ -3469,7 +3495,7 @@ fn pref_hits(query: &str) -> Vec<usize> {
     if query.is_empty() {
         return Vec::new();
     }
-    mini::PREF_ROWS[..7]
+    mini::PREF_ROWS
         .iter()
         .copied()
         .chain(ADVANCED_ROWS.iter().map(|&id| (id, button_title(id))))
@@ -3488,6 +3514,7 @@ fn pref_matches(id: usize, label: &str, query: &str) -> bool {
         PREF_AUTO_INTRO => "intro skip opening episodes",
         PREF_HISTORY => "history recent privacy",
         PREF_RESUME => "resume continue position history",
+        PREF_CLEAR => "history privacy delete erase forget",
         PREF_SKIP_INTROS => "opening episodes automatic",
         PREF_PREVIEWS => "thumbnail hover seek bar",
         PREF_PAUSE_MIN => "minimize background",
@@ -3538,6 +3565,7 @@ mod tests {
         assert!(!pref_matches(PREF_DARK, "Dark menus", "gpu"));
         // Settings on the Advanced page are found too.
         assert_eq!(pref_hits("sound output"), [SOUND_OUTPUT]);
+        assert_eq!(pref_hits("clear recent"), [PREF_CLEAR]);
         assert_eq!(pref_hits("language"), [PREF_ALANG, PREF_SLANG]);
         assert_eq!(pref_hits("intros"), [PREF_AUTO_INTRO, PREF_SKIP_INTROS]);
         assert!(pref_hits("").is_empty());

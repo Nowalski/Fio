@@ -28,22 +28,21 @@ pub fn pick(parent: usize, mode: Pick) -> windows::core::Result<Vec<PathBuf>> {
             | FOS_FILEMUSTEXIST
             | FOS_DONTADDTORECENT
             | FOS_NOCHANGEDIR;
-        let mut media: Vec<u16> = [
+        let filter = |kinds: &[&[&str]]| -> Vec<u16> {
+            let all: Vec<_> = kinds
+                .iter()
+                .flat_map(|kind| kind.iter())
+                .map(|x| format!("*.{x}"))
+                .collect();
+            all.join(";").encode_utf16().chain([0]).collect()
+        };
+        let audio = filter(&[crate::media::AUDIO]);
+        let mut media = filter(&[
             crate::media::VIDEO,
             crate::media::AUDIO,
             crate::media::PICTURES,
             crate::media::LISTS,
-        ]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .iter()
-        .map(|x| format!("*.{x}"))
-        .collect::<Vec<_>>()
-        .join(";")
-        .encode_utf16()
-        .collect();
-        media.push(0);
+        ]);
         let (title, name, pattern) = match mode {
             Pick::Media => {
                 options |= FOS_ALLOWMULTISELECT;
@@ -67,9 +66,7 @@ pub fn pick(parent: usize, mode: Pick) -> windows::core::Result<Vec<PathBuf>> {
             Pick::Audio => (
                 w!("Add a separate audio track"),
                 w!("Audio files"),
-                w!(
-                    "*.aac;*.ac3;*.aif;*.aiff;*.eac3;*.caf;*.dts;*.flac;*.m4a;*.mka;*.mp2;*.mp3;*.oga;*.ogg;*.opus;*.wav;*.wma;*.wv"
-                ),
+                PCWSTR(audio.as_ptr()),
             ),
             Pick::SceneMarkers => (
                 w!("Import local scene markers"),

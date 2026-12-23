@@ -6,6 +6,7 @@
 use super::{Desktop, ffi::*, model::clock};
 use crate::scopes::{Frame, SIDE, Worker};
 use std::{
+    ffi::CStr,
     ptr::null_mut,
     sync::Mutex,
     time::{Duration, Instant},
@@ -27,7 +28,15 @@ pub(super) struct ScopeState {
     last: Option<Instant>,
     /// Paints and position when the paused picture was last sampled.
     still: Option<(u64, u64)>,
+    /// When the HDR row was last brought up to date.
+    hdr: Option<Instant>,
 }
+
+/// Titles, in the order `compose` places the plots.
+const TITLES: [&CStr; 4] = [c"RGB parade", c"Waveform", c"Vectorscope", c"RGB histogram"];
+/// Space between two plots, and above each for its title.
+const GAP: f64 = 14.;
+const TITLE: f64 = 22.;
 
 /// Parade and waveform on top, vectorscope and histogram below. Plot
 /// pixels are 0x00RRGGBB; Cairo's ARGB32 needs an opaque alpha.
@@ -55,7 +64,7 @@ pub(super) fn compose(frame: &Frame, source: Option<&crate::source_pq::Frame>) -
 
 fn describe(frame: &Frame) -> String {
     let mut text = format!(
-        "Parade · Waveform  /  Vectorscope · RGB histogram\nAt {}   ·   mean luma {}   ·   peak {}",
+        "At {}   ·   mean luma {}   ·   peak {}",
         clock(frame.at),
         frame.mean,
         frame.peak
@@ -101,20 +110,36 @@ pub(super) unsafe extern "C" fn draw(area: Ptr, cr: Ptr, _: Ptr) -> i32 {
         cairo_surface_mark_dirty(surface);
         let w = gtk_widget_get_allocated_width(area).max(1) as f64;
         let h = gtk_widget_get_allocated_height(area).max(1) as f64;
-        let scale = (w / QUAD as f64).min(h / QUAD as f64);
-        let left = (w - QUAD as f64 * scale) / 2.;
-        let top = (h - QUAD as f64 * scale) / 2.;
-        cairo_translate(cr, left, top);
-        cairo_scale(cr, scale, scale);
-        cairo_set_source_surface(cr, surface, 0., 0.);
-        cairo_paint(cr);
+        let side = ((w - GAP) / 2.).min((h - GAP) / 2. - TITLE).max(1.);
+        let scale = side / SIDE as f64;
+        let left = ((w - GAP) / 2. - side).max(0.);
+        let top = ((h - GAP) / 2. - TITLE - side).max(0.);
+        cairo_select_font_face(cr, c"sans-serif".as_ptr(), 0, 1);
+        cairo_set_font_size(cr, 12.);
+        for (i, title) in TITLES.iter().enumerate() {
+            let (column, row) = ((i % 2) as f64, (i / 2) as f64);
+            let x = left + column * (side + GAP);
+            let y = top + row * (side + TITLE + GAP) + TITLE;
+            cairo_set_source_rgba(cr, 0.55, 0.93, 0.83, 1.);
+            cairo_move_to(cr, x + 1., y - 8.);
+            cairo_show_text(cr, title.as_ptr());
+            cairo_save(cr);
+            cairo_rectangle(cr, x, y, side, side);
+            cairo_clip(cr);
+            cairo_translate(cr, x, y);
+            cairo_scale(cr, scale, scale);
+            let at = SIDE as f64;
+            cairo_set_source_surface(cr, surface, -column * at, -row * at);
+            cairo_paint(cr);
+            cairo_restore(cr);
+        }
         cairo_surface_destroy(surface);
     }
     1
 }
 
 impl Desktop {
-    fn scopes_visible(&self) -> bool {
+    pub(super) fn scopes_visible(&self) -> bool {
         unsafe { gtk_widget_get_visible(self.ui.w("scopes_window")) != 0 }
     }
 
@@ -144,6 +169,13 @@ impl Desktop {
         self.scopes.still = None;
     }
 
+    /// Takes old plots off the screen.
+    fn scopes_blank(&self) {
+        if IMAGE.lock().is_ok_and(|mut image| image.take().is_some()) {
+            unsafe { gtk_widget_queue_draw(self.ui.w("scopes_area")) };
+        }
+    }
+
     fn scopes_stop(&mut self) {
         self.scopes = ScopeState::default();
         self.hdr_stop();
@@ -163,7 +195,13 @@ impl Desktop {
             self.scopes_stop();
             return;
         }
-        self.hdr_poll();
+        // Every pass of the main loop comes here; mpv is asked at most as
+        // often as the clock ticks.
+        let due = self.scopes.hdr.is_none_or(|t| t.elapsed() >= super::TICK);
+        if due {
+            self.scopes.hdr = Some(Instant::now());
+        }
+        self.hdr_poll(due);
         let worker = self.scopes.worker.as_ref().expect("checked above");
         match worker.results.try_recv() {
             Ok(Some(frame)) => {
@@ -186,11 +224,21 @@ impl Desktop {
                 self.scopes.waiting = false;
                 // Nothing came back: try a paused picture again.
                 self.scopes.still = None;
+                let side = |name| self.player.number(name).unwrap_or(0.);
+                let (w, h) = (side("osd-width"), side("osd-height"));
+                if w * h > crate::scopes::MAX_VIEW_PIXELS as f64 {
+                    self.scopes_blank();
+                    self.ui.label(
+                        "scopes_info",
+                        "Reduce the video window to 9 megapixels or less to measure it.",
+                    );
+                }
             }
             Err(_) => {}
         }
         let readable = self.loaded && self.tracks.video && !self.live;
         if !readable {
+            self.scopes_blank();
             self.ui.label(
                 "scopes_info",
                 "Scopes need a playing local video. Streams, stills and audio aren't measured.",

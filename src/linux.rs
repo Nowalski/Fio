@@ -54,6 +54,12 @@ use ui::{Action, Ui};
 
 use crate::hold::SPEEDS;
 const ASPECT: &[&str] = &["-1", "16:9", "4:3", "2.39:1", "1:1", "9:16"];
+/// The shortest time between two reads of the player's state.
+const TICK: Duration = Duration::from_millis(90);
+/// mpv has news: let the main loop run. Called on mpv's own threads.
+unsafe extern "C" fn wake_window(_: *mut std::ffi::c_void) {
+    unsafe { ffi::g_main_context_wakeup(null_mut()) }
+}
 struct Scan {
     append: bool,
     files: Vec<PathBuf>,
@@ -84,6 +90,9 @@ struct Desktop {
     loaded: bool,
     tracks: Info,
     position: f64,
+    /// Where a seek is going, until mpv is there. It still reports the old
+    /// place meanwhile.
+    aim: Option<(f64, Instant)>,
     duration: f64,
     live: bool,
     ended: bool,
@@ -260,6 +269,7 @@ pub fn run() -> Result<(), String> {
     let levels = model::levels(private);
     let player = Player::new(api()?, 0, true, muted, !software, levels.volume)?;
     player.set("volume-max", "150")?;
+    player.wake_with(wake_window);
     player.observe(1, "track-list")?;
     player.observe(2, "chapter-list")?;
     let mut surface = Surface::new(&player, ui.w("gl"), ui.w("cpu"), software)?;
@@ -288,6 +298,7 @@ pub fn run() -> Result<(), String> {
         loaded: false,
         tracks: Info::default(),
         position: 0.,
+        aim: None,
         duration: 0.,
         live: false,
         ended: false,
@@ -536,11 +547,21 @@ pub fn run() -> Result<(), String> {
         }
         if app.surface.failed() && !app.render_error {
             app.render_error = true;
-            app.toast("Rendering failed. Restart Fio with --software.");
+            app.toast("The picture stopped drawing. Restart Fio to bring it back.");
         }
-        if app.last_clock.elapsed() >= Duration::from_millis(90) {
+        let since = app.last_clock.elapsed();
+        if since >= TICK {
             app.last_clock = Instant::now();
             app.tick();
+        }
+        // Waking eight times a second is only for a moving picture. mpv and
+        // every worker wake this loop themselves.
+        let busy = smoke || bench.is_some() || app.busy();
+        app.ui.pace(busy);
+        if !busy && since < TICK {
+            // Whatever woke this pass still shows at once, not at the next
+            // slow beat.
+            app.ui.wake_after(TICK - since);
         }
         if !REDRAW.load(Ordering::Acquire) {
             unsafe {
@@ -551,11 +572,23 @@ pub fn run() -> Result<(), String> {
     Ok(())
 }
 impl Desktop {
+    /// Something moves or is awaited, so the window needs its fast clock.
+    fn busy(&self) -> bool {
+        self.loaded && !self.paused
+            || self.source.is_some() && !self.loaded
+            || matches!(self.source, Some(Source::Stream(_)))
+            || self.pending.is_some()
+            || self.aim.is_some()
+            || self.lab.is_some()
+            || self.toast_until.is_some()
+            || self.scopes_visible()
+    }
     fn empty(&mut self) {
         self.loaded = false;
         self.live = false;
         self.duration = 0.;
         self.position = 0.;
+        self.aim = None;
         self.ui.show("splash", true);
         self.ui.show("start_actions", true);
         self.ui.show("hint", true);
@@ -810,8 +843,9 @@ impl Desktop {
         self.cues_forget();
         // An Add to queue scan still running belongs to the queue, not to
         // this file; an Open scan is replaced by this pick.
-        if !self.pending_append {
-            self.pending = None;
+        if !self.pending_append && self.pending.take().is_some() {
+            // Its Recent entry, if any, was not found missing.
+            self.recent_try = None;
         }
         self.target = None;
         self.playback = None;
@@ -828,6 +862,8 @@ impl Desktop {
         self.autosub_forget();
         self.paused = true;
         self.empty();
+        // The old file's thumbnail must not wait for the pointer to move.
+        self.preview_hover(None);
         self.subs_forget();
         self.picture_reset();
         self.deinterlace_set(false);
@@ -837,7 +873,16 @@ impl Desktop {
         };
         if let Err(e) = result {
             let _ = self.player.command(&["stop"]);
-            return Err(e);
+            // The start screen needs the full window back.
+            self.mini_sync();
+            return Err(match &source {
+                Source::File(p) if !p.exists() => format!(
+                    "Couldn't play {}. It was moved or deleted, or its drive isn't connected.",
+                    file_title(p)
+                ),
+                Source::File(p) => format!("Couldn't play {}. {e}", file_title(p)),
+                Source::Stream(_) => e,
+            });
         }
         // Linux libmpv may not return an ID from loadfile. The new playlist
         // is synchronously replaced, even though decoding is asynchronous.
@@ -847,6 +892,7 @@ impl Desktop {
             .flatten();
         if self.target.is_none() {
             let _ = self.player.command(&["stop"]);
+            self.mini_sync();
             return Err("Could not confirm playback source.".into());
         }
         self.ui.title(&match &source {
@@ -905,9 +951,6 @@ impl Desktop {
                 }
                 8 if self.target.is_some() && self.target == self.playback => {
                     self.loaded = true;
-                    if let Some(note) = self.startup_note.take() {
-                        self.toast(&note);
-                    }
                     refresh = true;
                     self.ended = false;
                     self.mark_file = match &self.source {
@@ -1377,7 +1420,7 @@ impl Desktop {
             // The A-B buttons need a known length.
             self.loop_ui();
         }
-        self.position = new_position;
+        self.position = self.landed(new_position);
         self.position_label();
         // Right after the duration is known, so the file doesn't play a
         // moment from the start before jumping to the saved time.
@@ -1480,9 +1523,13 @@ impl Desktop {
         let eof = self.player.flag("eof-reached") && !self.player.flag("seeking");
         // An end-of-file sleep timer consumes this end: stay on this file.
         let played = eof && !self.stepped.get();
+        // Files just picked are still being read: they play next, not the
+        // queue. If nothing comes of them, the queue goes on.
+        let opening = self.pending.is_some() && !self.pending_append;
         let slept = played && !self.ended && self.sleep_at_end_reached();
         if played
             && !slept
+            && !opening
             && !self.ended
             // A comparison holds A's last frame beside B, as on Windows.
             && self.lab.is_none()
@@ -1495,7 +1542,16 @@ impl Desktop {
         {
             self.toast(&e);
         }
-        self.ended = eof;
+        self.ended = eof && (self.ended || slept || !opening);
+        // Last, and only once nothing else is being said, such as where a
+        // file resumed.
+        if self.loaded
+            && self.toast_until.is_none()
+            && (self.live || !self.ab.resume)
+            && let Some(note) = self.startup_note.take()
+        {
+            self.toast(&note);
+        }
     }
     fn audio_ui(&self) {
         self.ui.name(
@@ -1700,16 +1756,34 @@ impl Desktop {
         self.fullscreen_icon();
         self.motion();
     }
-    fn seek(&self, at: f64) -> Result<(), String> {
+    /// The place to show and to step on from: mpv's own, or the target of a
+    /// seek it hasn't finished.
+    fn landed(&mut self, reported: f64) -> f64 {
+        match self.aim {
+            // Playback may have run on a little since it arrived.
+            Some((to, since))
+                if !(to - 0.5..to + 1.5).contains(&reported)
+                    && since.elapsed() < Duration::from_secs(2) =>
+            {
+                to
+            }
+            _ => {
+                self.aim = None;
+                reported
+            }
+        }
+    }
+    fn seek(&mut self, at: f64) -> Result<(), String> {
         if self.can_seek() {
             if self.player.flag("pause") {
                 self.stepped.set(true);
             }
-            self.player.command(&[
-                "seek",
-                &at.clamp(0., self.duration).to_string(),
-                "absolute+exact",
-            ])?;
+            let at = at.clamp(0., self.duration);
+            self.player
+                .command(&["seek", &at.to_string(), "absolute+exact"])?;
+            // A held arrow key steps on from here, not from the last tick.
+            self.position = at;
+            self.aim = Some((at, Instant::now()));
         }
         Ok(())
     }
@@ -1894,6 +1968,7 @@ impl Desktop {
             Action::Slide(name, v) => match name {
                 "volume" => self.volume(v)?,
                 "seek" => self.seek(v)?,
+                "seek_by" => self.seek(self.position + v)?,
                 "size" => {
                     self.size = v.round().clamp(50., 220.);
                     self.apply_subs()?;
@@ -2131,14 +2206,14 @@ impl Desktop {
                     }
                 }
                 "paste" => match ui::pasted() {
-                    Some(ui::Pasted::Files(files)) => self.scan(files, false),
+                    Some(ui::Pasted::Files(files)) => self.files("open", files)?,
                     Some(ui::Pasted::Text(text)) => {
                         let path = text
                             .strip_prefix("file://")
                             .and_then(|_| url::Url::parse(&text).ok()?.to_file_path().ok())
                             .unwrap_or_else(|| PathBuf::from(&text));
                         if path.is_absolute() {
-                            self.scan(vec![path], false);
+                            self.files("open", vec![path])?;
                         } else if let Ok(url) = media::StreamUrl::parse(&text) {
                             self.open(Source::Stream(url), None, false)?;
                         } else {
@@ -2343,6 +2418,7 @@ impl Desktop {
                     // Previous or next subtitle line.
                     if self.player.number("sid").is_some_and(|v| v > 0.) {
                         let step = if op == "sub_prev" { "-1" } else { "1" };
+                        self.aim = None;
                         self.player.command(&["sub-seek", step])?;
                     } else {
                         self.toast("Turn on subtitles to jump between lines");
@@ -2430,6 +2506,8 @@ impl Desktop {
                 "hold_end" => {
                     if let Some(previous) = self.hold.take() {
                         self.player.set("speed", &previous.to_string())?;
+                        // A file that opened meanwhile listed 2×.
+                        self.ui.choose("speed", crate::hold::nearest(previous));
                         self.toast(&format!("Speed {}", crate::hold::speed_label(previous)));
                     }
                 }

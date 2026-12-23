@@ -16,6 +16,8 @@ const EDGE: f64 = 0.25;
 pub(super) struct Scenes {
     ranges: Vec<Range>,
     store: Option<PathBuf>,
+    /// The file as last read or written here.
+    stored: Option<Vec<u8>>,
     /// Markers were read for the open file.
     read: bool,
     /// The saved file could not be read; keep it aside before saving.
@@ -142,6 +144,7 @@ impl Desktop {
         if let Some(store) = &self.scenes.store
             && store.exists()
         {
+            self.scenes.stored = std::fs::read(store).ok();
             match viewing::read_ranges(store, self.duration) {
                 Ok(ranges) => self.scenes.ranges = ranges,
                 Err(why) => {
@@ -191,11 +194,24 @@ impl Desktop {
         if let Some(store) = &self.scenes.store {
             let bytes = viewing::encode_ranges(&ranges, self.duration)?;
             let failed = "Could not save scene markers. Nothing changed.";
+            // Two windows can show the same file: never drop the other's.
+            let now = std::fs::read(store).ok();
+            if now.is_some()
+                && now != self.scenes.stored
+                && let Ok(newer) = viewing::read_ranges(store, self.duration)
+            {
+                self.scenes.ranges = newer;
+                self.scenes.stored = now;
+                self.scenes.unread = false;
+                self.scenes_ui();
+                return Err("Markers changed in another Fio window. Try again.".into());
+            }
             let aside = store.with_extension("unread.json");
             if self.scenes.unread {
                 std::fs::rename(store, &aside).map_err(|_| failed)?;
             }
             model::write_private(store, &bytes).map_err(|_| failed)?;
+            self.scenes.stored = Some(bytes);
             self.scenes.note.clear();
             if std::mem::take(&mut self.scenes.unread) {
                 self.scenes.note =

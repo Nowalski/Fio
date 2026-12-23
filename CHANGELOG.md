@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Linux and macOS preview: holding or quickly tapping the arrow keys counts every press. Before, most presses were lost while a seek was still under way. The desktop's media controls add up the same way.
+- Linux and macOS preview: logging out, shutting down or ending Fio from a terminal keeps the resume point and unexported review notes, as closing the window does.
+- Linux and macOS preview: double-clicking a button, slider or empty bar no longer switches to fullscreen. Only the picture does.
+- Linux and macOS preview: each video scope has its own title and space around it. Old plots clear when the next file can't be measured, very large windows say why, and **Esc** closes the scopes window.
+- Linux and macOS preview: the Frame Lab bar has a row for B's name and timing, which was cut off at the normal window size. The tabs of the chapters and subtitles panels stay in place when you switch, and nothing looks selected before you use the keyboard.
+- Linux and macOS preview: a paused or empty window wakes far less often, which helps on battery.
+- Linux and macOS preview: a missing file in the queue is named, and the compact audio window opens up again to show it. The note about recovered review notes is no longer hidden by "Resumed at".
+- Linux and macOS preview: files you open just as the current one ends are no longer dropped for the next queue item, **Ctrl+V** adds a copied subtitle file, and subtitle search says why a file has no lines.
+- Linux and macOS preview: two windows on the same video no longer overwrite each other's scene markers.
+- Windows: **Ctrl+V** opens a copied file, path or web address, and the mouse's back and forward buttons change file, as on Linux.
+- Windows: **Space** keeps playing and pausing after you click a button and then press Shift, a volume key or another key that does nothing in Fio. Holding **F**, **M** or **Space** no longer switches back and forth.
+- Windows: **[** and **]** change speed on German and other keyboards that type them with AltGr.
+- Windows: searching Preferences finds **Clear recent files**, a search no longer stays on when the panel is too short to show its box, and **Enter** works on **Back**.
+- Windows: the queue's Up next, Playback Doctor, Sound, Network, Crop and unsaved-notes panels use the same rounded boxes as Preferences, and four scene marker buttons lost their dark corners.
+- Windows: opening a video after music in a maximized window brings back your own window size, a missing sound output is reported once, and **Next line now** says when there is no later line. The dialog for adding an audio track lists every supported format.
+- Preferred languages now include Czech, Slovak, Hungarian, Romanian and Ukrainian. Subtitle search reads their older encodings too.
+- A playlist saved from a queue of more than 5,000 files opens again. Subtitle search leaves out hidden comments in ASS files, and exported review notes name the film.
+- Linux: Fio is offered under Open With for MXF, RealMedia and nine more formats.
+
 ## 0.1.17
 
 - Linux and macOS preview: redesigned menus and panels. Settings sit in boxed groups with Fio's own icons, a one-line explanation and a clear switch, the toolbar uses the same icons, and the shortcut list is sorted into groups.

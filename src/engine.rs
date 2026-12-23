@@ -402,6 +402,8 @@ pub enum Command {
     /// With subtitles or without.
     CopyFrame(bool),
     CopySubtitle,
+    /// Shift subtitle timing so the next (or previous) line shows now.
+    StepSubtitle(bool),
     /// Use this sound output (empty: the system default) if it is
     /// connected, then report the outputs.
     AudioDevice(Option<String>),
@@ -422,6 +424,8 @@ pub enum Notice {
     Frame(Result<(usize, usize, Vec<u8>), String>),
     /// The subtitle text on screen now; empty between lines.
     SubtitleLine(String),
+    /// Whether it was the next line, and whether there was one to move to.
+    SubtitleStepped(bool, bool),
     /// Sound outputs, the one in use, and whether the asked one was missing.
     AudioDevices(Vec<(String, String)>, String, bool),
     PictureRejected(&'static str),
@@ -991,6 +995,18 @@ fn drive(
                 Command::CopySubtitle => {
                     ui(Notice::SubtitleLine(p.get("sub-text")));
                     Ok(())
+                }
+                Command::StepSubtitle(next) => {
+                    // mpv also succeeds when no line is left in that direction.
+                    let before = p.number("sub-delay");
+                    let s = p.command(&["sub-step", if next { "1" } else { "-1" }]);
+                    if s.is_ok() {
+                        ui(Notice::SubtitleStepped(
+                            next,
+                            p.number("sub-delay") != before,
+                        ));
+                    }
+                    s
                 }
                 Command::AudioDevice(want) => {
                     let list = p.audio_devices();

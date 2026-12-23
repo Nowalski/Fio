@@ -35,6 +35,8 @@ pub(super) struct Tools {
     cue_active: Option<usize>,
     cue_loading: Option<(mpsc::Receiver<Loaded>, Arc<AtomicBool>)>,
     cue_note: String,
+    /// What the lines being read or shown belong to.
+    cue_label: String,
     pinned: bool,
 }
 
@@ -371,9 +373,12 @@ impl Desktop {
             .collect();
         match subtitle_cues::pick_source(&tracks) {
             Ok((path, label)) => {
-                self.tools.cue_note = format!("From {label}");
                 if self.tools.cue_path.as_ref() != Some(&path) {
-                    self.cue_load(path);
+                    self.cue_load(path, label);
+                } else if !self.tools.cues.is_empty() {
+                    // Otherwise the note says it is still reading, or why
+                    // there is nothing to search.
+                    self.tools.cue_note = format!("From {label}");
                 }
             }
             Err(why) => {
@@ -406,7 +411,7 @@ impl Desktop {
         self.tools.cue_path = None;
     }
 
-    fn cue_load(&mut self, path: PathBuf) {
+    fn cue_load(&mut self, path: PathBuf, label: String) {
         self.cues_clear();
         let (send, done) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
@@ -420,6 +425,7 @@ impl Desktop {
             }
         });
         self.tools.cue_path = Some(path);
+        self.tools.cue_label = label;
         self.tools.cue_loading = Some((done, cancel));
         self.tools.cue_note = "Reading subtitle lines…".into();
     }
@@ -443,13 +449,7 @@ impl Desktop {
         match result {
             Ok(lines) => {
                 self.tools.cues = lines;
-                let name = path
-                    .file_name()
-                    .map(|f| f.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                if !self.tools.cue_note.contains("not the subtitles") {
-                    self.tools.cue_note = format!("From {name}");
-                }
+                self.tools.cue_note = format!("From {}", self.tools.cue_label);
             }
             Err(why) => self.tools.cue_note = why.to_owned(),
         }

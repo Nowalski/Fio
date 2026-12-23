@@ -134,7 +134,8 @@ impl Desktop {
             return;
         }
         self.tracks_save(later);
-        if !self.prefs.resume {
+        // Before the saved place was applied there is no newer one to keep.
+        if !self.prefs.resume || self.ab.resume {
             return;
         }
         // Keyed from the identity read once at load: no file check here,

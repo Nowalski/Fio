@@ -65,6 +65,7 @@ impl Harness {
                 | Notice::DecodeMode(..)
                 | Notice::AudioReconnected(..)
                 | Notice::SubtitleLine(_)
+                | Notice::SubtitleStepped(..)
                 | Notice::Letterbox(..) => {
                     continue;
                 }
