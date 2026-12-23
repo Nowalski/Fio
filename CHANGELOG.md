@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.18
+
 - Linux and macOS preview: holding or quickly tapping the arrow keys counts every press. Before, most presses were lost while a seek was still under way. The desktop's media controls add up the same way.
 - Linux and macOS preview: logging out, shutting down or ending Fio from a terminal keeps the resume point and unexported review notes, as closing the window does.
 - Linux and macOS preview: double-clicking a button, slider or empty bar no longer switches to fullscreen. Only the picture does.
