@@ -854,6 +854,9 @@ impl App {
             }
             if changed {
                 self.tool_trail(next);
+                if self.drawer == Drawer::Transcript {
+                    self.cue_cancel_load();
+                }
                 if self.drawer == Drawer::Scopes {
                     self.stop_scopes();
                     self.hdr_cancel();
@@ -926,6 +929,9 @@ impl App {
     pub(super) fn close_tool(&mut self, restore_focus: bool) {
         if self.drawer == Drawer::None {
             return;
+        }
+        if self.drawer == Drawer::Transcript {
+            self.cue_cancel_load();
         }
         if self.drawer == Drawer::Lab {
             self.lab_drop.leave_lab();
@@ -3183,7 +3189,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("R", "Repeat this file"),
     ("Ctrl+I", "Video scopes and HDR inspector"),
     ("A  /  S  /  Ctrl+J", "Audio / subtitles / chapters"),
-    ("Ctrl+F", "Search subtitle lines (SRT, WebVTT)"),
+    ("Ctrl+F", "Search subtitle files and embedded text"),
     ("", "Timeline and Frame Lab"),
     ("Alt+T", "Timeline commands"),
     ("Scroll  /  Shift+Scroll", "Zoom or pan the timeline"),

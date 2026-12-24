@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Search the selected text track in local MKV and standard MP4/MOV videos with **Ctrl+F**. Use **Save generated subtitles as SRT…** to keep a Whisper transcript.
+- Windows preserves deliberate playlist repeats. If M3U8 would lose a file, Fio suggests saving a Fio queue instead.
+- Windows private playback ignores saved Whisper choices. **G** opens Go to time in fullscreen, and frame exports requested during an exact seek wait for the new picture.
+- Linux and the macOS preview protect cleared history from older windows and preview scene imports with warnings off. **Replace** saves the preview. **Cancel** restores the original markers.
+- Linux and the macOS preview keep note drafts with their original file and time. Wide windows show Queue and Frame Lab, fullscreen controls stay visible during keyboard navigation, and music with cover art opens in compact mode.
+
 ## 0.1.18
 
 - Linux and macOS preview: holding or quickly tapping the arrow keys counts every press. Before, most presses were lost while a seek was still under way. The desktop's media controls add up the same way.

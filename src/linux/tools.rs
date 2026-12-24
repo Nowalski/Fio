@@ -5,10 +5,9 @@ use super::Desktop;
 use crate::{
     letterbox::{self, Crop, Geometry},
     sleep_clock,
-    subtitle_cues::{self, Cue, TrackRef},
+    subtitle_cues::{self, Cue, Source, TrackRef},
 };
 use std::{
-    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -20,7 +19,7 @@ use std::{
 /// GTK combo menus stay responsive with a bounded number of rows.
 const SHOWN_RESULTS: usize = 300;
 
-type Loaded = (PathBuf, Result<Vec<Cue>, &'static str>);
+type Loaded = Result<(Vec<Cue>, String), &'static str>;
 
 #[derive(Default)]
 pub(super) struct Tools {
@@ -29,14 +28,12 @@ pub(super) struct Tools {
     sleep_warned: bool,
     crop: Option<(Crop, Geometry)>,
     crop_applied: bool,
-    cue_path: Option<PathBuf>,
+    cue_source: Option<Source>,
     cues: Vec<Cue>,
     matches: Vec<usize>,
     cue_active: Option<usize>,
     cue_loading: Option<(mpsc::Receiver<Loaded>, Arc<AtomicBool>)>,
     cue_note: String,
-    /// What the lines being read or shown belong to.
-    cue_label: String,
     pinned: bool,
 }
 
@@ -355,12 +352,17 @@ impl Desktop {
             self.toast("Open a video to search its subtitle lines.");
             return;
         }
-        self.cue_sync();
         self.ui.pop("search");
+        self.cue_sync();
     }
 
     /// Follow the selected subtitle track; read a file only when it changed.
     pub(super) fn cue_sync(&mut self) {
+        // Metadata also refreshes during ordinary playback. Never scan a
+        // container just because a file opened or a language changed.
+        if !self.ui.searching() {
+            return;
+        }
         let tracks: Vec<_> = self
             .tracks
             .subs
@@ -369,16 +371,13 @@ impl Desktop {
                 selected: t.selected,
                 text: t.text,
                 external: t.external.as_deref(),
+                embedded: t.embedded,
             })
             .collect();
-        match subtitle_cues::pick_source(&tracks) {
-            Ok((path, label)) => {
-                if self.tools.cue_path.as_ref() != Some(&path) {
-                    self.cue_load(path, label);
-                } else if !self.tools.cues.is_empty() {
-                    // Otherwise the note says it is still reading, or why
-                    // there is nothing to search.
-                    self.tools.cue_note = format!("From {label}");
+        match subtitle_cues::pick_source(&tracks, self.file_path()) {
+            Ok(source) => {
+                if self.tools.cue_source.as_ref() != Some(&source) {
+                    self.cue_load(source);
                 }
             }
             Err(why) => {
@@ -393,7 +392,7 @@ impl Desktop {
         if let Some((_, cancel)) = self.tools.cue_loading.take() {
             cancel.store(true, Ordering::Release);
         }
-        self.tools.cue_path = None;
+        self.tools.cue_source = None;
         self.tools.cues.clear();
         self.tools.matches.clear();
         self.tools.cue_active = None;
@@ -408,24 +407,29 @@ impl Desktop {
 
     /// Re-read on the next sync, for an edited file at the same path.
     pub(super) fn cue_expect_reload(&mut self) {
-        self.tools.cue_path = None;
+        self.cues_clear();
     }
 
-    fn cue_load(&mut self, path: PathBuf, label: String) {
+    fn cue_load(&mut self, source: Source) {
         self.cues_clear();
         let (send, done) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let stop = cancel.clone();
-        let file = path.clone();
+        let file = source.clone();
         let lang = self.languages.subtitles;
-        std::thread::spawn(move || {
-            let result = subtitle_cues::read(&file, lang, &stop);
-            if send.send((file, result)).is_ok() {
-                unsafe { super::ffi::g_main_context_wakeup(std::ptr::null_mut()) }
-            }
-        });
-        self.tools.cue_path = Some(path);
-        self.tools.cue_label = label;
+        let started = std::thread::Builder::new()
+            .name("fio-subtitle-text".into())
+            .spawn(move || {
+                let result = file.load(lang, &stop);
+                if send.send(result).is_ok() {
+                    unsafe { super::ffi::g_main_context_wakeup(std::ptr::null_mut()) }
+                }
+            });
+        if started.is_err() {
+            self.tools.cue_note = "Couldn't start subtitle search. Try again.".into();
+            return;
+        }
+        self.tools.cue_source = Some(source);
         self.tools.cue_loading = Some((done, cancel));
         self.tools.cue_note = "Reading subtitle lines…".into();
     }
@@ -435,21 +439,20 @@ impl Desktop {
         let Some((done, _)) = &self.tools.cue_loading else {
             return;
         };
-        let (path, result) = match done.try_recv() {
-            Ok(v) => v,
-            Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => {
-                (PathBuf::new(), Err("Couldn't read this subtitle file."))
-            }
-        };
-        self.tools.cue_loading = None;
-        if self.tools.cue_path.as_ref() != Some(&path) {
+        if !self.ui.searching() {
+            self.cues_clear();
             return;
         }
+        let result = match done.try_recv() {
+            Ok(v) => v,
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => Err("Couldn't read this subtitle file."),
+        };
+        self.tools.cue_loading = None;
         match result {
-            Ok(lines) => {
+            Ok((lines, label)) => {
                 self.tools.cues = lines;
-                self.tools.cue_note = format!("From {}", self.tools.cue_label);
+                self.tools.cue_note = format!("From {label}");
             }
             Err(why) => self.tools.cue_note = why.to_owned(),
         }
@@ -472,13 +475,13 @@ impl Desktop {
         let total = self.tools.cues.len();
         let count = if total == 0 {
             String::new()
-        } else if query.trim().is_empty() {
-            format!("{total} lines. ")
         } else if self.tools.matches.len() > SHOWN_RESULTS {
             format!(
-                "{} of {total} lines match; showing the first {SHOWN_RESULTS}. ",
+                "{} of {total} lines match. Showing the first {SHOWN_RESULTS}. ",
                 self.tools.matches.len()
             )
+        } else if query.trim().is_empty() {
+            format!("{total} lines. ")
         } else {
             format!("{} of {total} lines match. ", self.tools.matches.len())
         };
@@ -531,7 +534,10 @@ impl Desktop {
 
     /// Keep the current line selected while the list shows every line.
     pub(super) fn cue_follow(&mut self) {
-        if self.tools.cues.is_empty() || !self.ui.entry("cue_query").trim().is_empty() {
+        if self.tools.cues.is_empty()
+            || !self.ui.searching()
+            || !self.ui.entry("cue_query").trim().is_empty()
+        {
             return;
         }
         let (delay, speed) = self.cue_shift();

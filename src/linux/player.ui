@@ -2608,7 +2608,7 @@
                           <object class="GtkButton" id="search_subs">
                             <property name="visible">True</property>
                             <property name="label">Search lines…</property>
-                            <property name="tooltip-text">Find a line in an SRT, WebVTT or ASS file and play from it</property>
+                            <property name="tooltip-text">Search subtitle files or embedded text and play from a line</property>
                             <style>
                               <class name="soft"/>
                             </style>
@@ -3219,7 +3219,7 @@
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_seek">
                 <property name="visible">True</property>
                 <property name="label">Seek 5 seconds</property>
                 <property name="xalign">0</property>
@@ -3233,7 +3233,7 @@
               </packing>
             </child>
             <child>
-              <object class="GtkLabel" id="help_seek">
+              <object class="GtkLabel">
                 <property name="visible">True</property>
                 <property name="label">← →</property>
                 <property name="xalign">1</property>

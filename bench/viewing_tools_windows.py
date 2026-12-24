@@ -24,8 +24,9 @@ import win32process as proc
 # Control and command IDs from src/chrome.rs and src/shell.rs.
 CLOCK, PLAY, SCREENSHOT = 113, 109, 312
 CUE_QUERY, CUE_ROWS, CUE_GO = 226, 227, 228
+CAP = 800  # first subtitle track
 CROP_DETECT, CROP_APPLY, CROP_RESET = 235, 236, 237
-SLEEP_BADGE = 238
+SLEEP_BADGE = 252
 SLEEP_END, SLEEP_FIRST_PRESET = 432, 434
 SUB_SEARCH, CROP_WINDOW, SCOPES_WINDOW = 441, 442, 399
 LB_GETCOUNT = 0x018B
@@ -190,6 +191,80 @@ def subtitle_search(exe, capture_exe, profile, clip, out, report):
         fio.close()
 
 
+def embedded_search(exe, capture_exe, ffmpeg, out, report):
+    """Exercise track changes, search and the decoded frame at each jump."""
+    from PIL import Image
+
+    results = report["embedded_subtitles"] = {}
+    with tempfile.TemporaryDirectory(prefix="fio-qa-embedded-") as profile:
+        # There must be no sidecar anywhere in the movie directory.
+        folder = Path(profile) / "movies"
+        folder.mkdir()
+        english = Path(profile) / "english.srt"
+        spanish = Path(profile) / "spanish.srt"
+        english.write_text(SRT, encoding="utf-8")
+        spanish.write_text("1\n00:00:02,000 --> 00:00:03,000\nLuna\n\n"
+                           "2\n00:00:06,000 --> 00:00:07,000\nUna canción\n", encoding="utf-8")
+        mkv, mp4 = folder / "dual.mkv", folder / "dual.mp4"
+        # Only the first frame of each target cue has its marker color.
+        pattern = ("color=c=blue:s=640x360:r=25:d=8,"
+                   "drawbox=color=red:t=fill:enable='eq(n,100)',"
+                   "drawbox=color=lime:t=fill:enable='eq(n,150)'")
+        run = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error"]
+        subprocess.run(run + [
+            "-f", "lavfi", "-i", pattern, "-i", english, "-i", spanish,
+            "-map", "0:v", "-map", "1:s", "-map", "2:s",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:s:0", "srt", "-c:s:1", "ass",
+            "-metadata:s:s:0", "language=eng", "-metadata:s:s:1", "language=spa",
+            "-disposition:s:0", "default", "-disposition:s:1", "0", mkv], check=True)
+        subprocess.run(run + ["-i", mkv, "-map", "0", "-c:v", "copy", "-c:s", "mov_text", mp4],
+                       check=True)
+
+        exports = Path(profile) / "Fio Exports"
+        for clip in (mkv, mp4):
+            fio = Fio(exe, profile, [clip])
+            try:
+                wait(lambda: "00:08" in fio.text(CLOCK), f"load {clip.name}")
+                fio.command(SUB_SEARCH)
+                tool = fio.tool("Subtitle search")
+                rows = gui.GetDlgItem(tool, CUE_ROWS)
+                field = gui.GetDlgItem(tool, CUE_QUERY)
+                seen = results[clip.name] = []
+                for track, count, query, second in [(0, 3, "CAFE", 4), (1, 2, "CANCION", 6)]:
+                    label = f"{clip.name} track {track + 1}"
+                    gui.SendMessage(field, c.WM_SETTEXT, 0, "")
+                    fio.command(CAP + track)
+                    wait(lambda: gui.SendMessage(rows, LB_GETCOUNT, 0, 0) == count, label)
+                    gui.SendMessage(field, c.WM_SETTEXT, 0, query)
+                    wait(lambda: gui.SendMessage(rows, LB_GETCOUNT, 0, 0) == 1, f"{label} match")
+                    before = set(exports.glob("Frame-*.png"))
+                    fio.command(CUE_GO)
+                    # A screenshot requested immediately after jumping must
+                    # wait for the new picture even when the clock moves first.
+                    fio.command(SCREENSHOT)
+                    wait(lambda: fio.text(CLOCK).startswith(f"00:{second:02d}"), f"{label} jump")
+                    def displayed():
+                        w, h, bgra = capture(capture_exe, fio.h, fio.p.pid)
+                        pos = ((h // 2) * w + w // 2) * 4
+                        b, g, r = bgra[pos:pos + 3]
+                        # Display color management can mix channels. Require a
+                        # dominant marker here and exact source colors below.
+                        channel = (r, g)[track]
+                        return channel > 180 and channel - max((g, r)[track], b) > 90
+
+                    wait(displayed, f"{label} marker on screen")
+                    shot = wait(lambda: next((p for p in exports.glob("Frame-*.png")
+                                              if p not in before), None), f"{label} snapshot")
+                    wait(lambda: _size(shot), f"{label} snapshot written")
+                    with Image.open(shot) as frame:
+                        rgb = frame.convert("RGB").getpixel((320, 180))
+                        frame.save(out / f"embedded-{clip.suffix[1:]}-{second}s.png")
+                    assert rgb[track] > 200 and max(rgb[1 - track], rgb[2]) < 50, (label, rgb)
+                    seen.append({"track": track + 1, "query": query, "second": second, "rgb": rgb})
+            finally:
+                fio.close()
+
+
 def crop(exe, capture_exe, profile, clip, out, report):
     fio = Fio(exe, profile, [clip])
     try:
@@ -332,6 +407,36 @@ def resume(exe, ffmpeg, root, report):
     report["resume"] = seen
 
 
+def jump_to_time(exe, profile, clip, report):
+    """G always edits the time. Only the fullscreen clock toggles remaining time."""
+    def press(h, key):
+        gui.PostMessage(h, c.WM_KEYDOWN, key, 1)
+        gui.PostMessage(h, c.WM_KEYUP, key, 0xC0000001)
+
+    fio = Fio(exe, profile, [clip])
+    try:
+        wait(lambda: "00:08" in fio.text(CLOCK), "clip loaded")
+        for second in (2, 4):
+            if second == 4:
+                press(fio.h, c.VK_F11)
+                wait(lambda: gui.GetWindowLong(fio.h, c.GWL_STYLE) & c.WS_POPUP, "fullscreen")
+            press(fio.h, ord("G"))
+            tool = fio.tool("Frame Lab")
+            field = gui.GetDlgItem(tool, 203)  # TIME
+            wait(lambda: gui.IsWindowVisible(field) and gui.IsWindowEnabled(field), "time edit")
+            gui.SendMessage(field, c.WM_SETTEXT, 0, str(second))
+            press(field, c.VK_RETURN)
+            wait(lambda: fio.text(CLOCK).startswith(f"00:{second:02d}"), "time jump")
+            press(tool, c.VK_ESCAPE)
+            wait(lambda: not gui.IsWindowVisible(tool), "close Frame Lab")
+        fio.command(CLOCK)
+        wait(lambda: fio.text(CLOCK).startswith("-"), "remaining time")
+        assert not windows(fio.p.pid, "Fio.Tools.1")
+        report["jump_to_time"] = {"windowed": 2, "fullscreen": 4, "clock_toggled": True}
+    finally:
+        fio.close()
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--exe", type=Path, required=True)
@@ -341,10 +446,12 @@ def main():
     args = a.parse_args()
     clip, second = fixtures(args.ffmpeg, args.out / "fixtures")
     report = {"exe": str(args.exe.name)}
+    embedded_search(args.exe, args.capture, args.ffmpeg, args.out, report)
     with tempfile.TemporaryDirectory(prefix="fio-qa-profile-") as profile:
         subtitle_search(args.exe, args.capture, profile, clip, args.out, report)
         crop(args.exe, args.capture, profile, clip, args.out, report)
         scopes(args.exe, args.capture, profile, clip, args.out, report)
+        jump_to_time(args.exe, profile, clip, report)
         sleep_timer(args.exe, args.capture, profile, clip, second, args.out, report)
         # Private runs may only leave compiled shader and GPU driver caches,
         # plus the snapshot this test explicitly exported.

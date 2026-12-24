@@ -90,8 +90,9 @@ versions or CPUs is implied.
   [whisper.cpp](https://github.com/ggml-org/whisper.cpp) `whisper-cli` and a
   model file you choose. Fio decodes the audio to a private temporary 16 kHz
   WAV, runs the program on your computer, loads the result as **Whisper
-  (local)** and deletes the temporary files. Fio ships no speech model and
-  uploads nothing.
+  (local)** and removes the temporary files when the job closes. To keep
+  a copy, choose **S → Save generated subtitles as SRT…** before switching
+  files. Fio ships no speech model and uploads nothing.
 - **C** (or **Ctrl+J**) shows chapters and bookmarks. **R** repeats the playing file. **Ctrl+B** stores a bookmark for the exact
   local cut. **Skip intro** appears for explicitly named opening chapters with
   a bounded end. When a chapter late in the file is named as end credits,
@@ -110,8 +111,11 @@ versions or CPUs is implied.
   **F1** or **/** shows shortcut help; **Alt+M** or **Shift+F10** opens the menu and **Ctrl+,** its **Settings** tab; **I** shows the live decode readout; **Ctrl+Q** closes Fio.
 - **Ctrl+F** (or **Search lines…** under **S**) searches the lines of a
   local SRT, WebVTT or ASS/SSA file, ignoring case and accents. Choose a line to play
-  from it. Embedded and picture subtitles are named as unsupported.
-  Nothing is uploaded or stored.
+  from it. You can also search the selected text track in a local MKV
+  (SubRip, ASS or SSA) or a standard MP4/MOV (timed text). Fragmented MP4,
+  complex edit lists, compressed or laced MKV subtitles and picture captions
+  are unsupported. When Fio falls back to an external file, it labels the
+  search results with the source. Nothing is uploaded.
 - **Z** opens the menu at the **Sleep timer**: pause after 15 minutes
   to 2 hours, or when this file ends instead of moving to the next one. A
   **Sleep** badge in the top bar shows the time left; click it to cancel. The
@@ -191,8 +195,8 @@ versions or CPUs is implied.
   Minus / = nudge B by 10 ms, Shift+minus / Shift+= (+) by one frame, and
   0 or **Reset** puts it back. **Swap** exchanges A and B and **Close B** leaves Frame
   Lab. Where A + offset falls outside B's length, B goes dark instead of
-  holding a stale frame. **N** (or **Note** in the
-  Frame Lab bar) leaves a timecoded note on the current frame.
+  holding a stale frame. **N** (or **Note** in the Frame Lab bar) captures
+  the time when you start a note. Each file keeps its own draft in memory.
 
 - **Review notes** live under Chapters (the bookmarks button): add a note,
   jump to one, remove it, or export this file's notes as Markdown.
@@ -203,8 +207,10 @@ versions or CPUs is implied.
   next time. **Warnings** are off until you choose **Warn and let me skip**
   (a Skip scene button) or **Skip automatically**. A manual-jump marker shows a
   button and never moves by itself. **Import…** and **Export…** use the same
-  JSON as Windows, without your media path. Private playback keeps markers
-  for the session only.
+  JSON as Windows, without your media path. Imports open as a preview
+  with warnings off. **Cancel** restores your markers. **Replace** saves
+  the preview over the current set. Private playback keeps markers only
+  until you close the file.
 
 **Check for updates** (in the menu, under **Help**) asks GitHub for the latest stable
 release, only when you click it, using the system's libcurl. When a newer

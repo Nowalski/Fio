@@ -112,6 +112,7 @@ pub struct Track {
     pub selected: bool,
     /// Subtitles only: text (not picture) codec.
     pub text: bool,
+    pub embedded: Option<crate::subtitle_cues::Embedded>,
     /// A separate file added to the video.
     pub external: Option<PathBuf>,
 }
@@ -166,6 +167,7 @@ pub fn info(p: &Player) -> Info {
                 selected: flag("selected")
                     && row.item("main-selection").and_then(|n| n.integer()) != Some(1),
                 text: kind == "sub" && crate::subtitle_cues::is_text_codec(text("codec")),
+                embedded: crate::subtitle_cues::Embedded::selected(row, p),
                 external: flag("external")
                     .then(|| text("external-filename"))
                     .filter(|f| !f.is_empty())

@@ -1363,6 +1363,10 @@ impl Ui {
     pub fn selection(&self, id: &str) -> Option<usize> {
         unsafe { gtk_combo_box_get_active(self.w(id)).try_into().ok() }
     }
+    pub fn searching(&self) -> bool {
+        let popup = POP.get();
+        !popup.is_null() && popup == self.w("search_popup")
+    }
     pub fn pop(&self, id: &str) {
         let target = self.w(&format!("{id}_popup"));
         self.dismiss();
