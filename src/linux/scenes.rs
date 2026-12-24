@@ -15,6 +15,9 @@ const EDGE: f64 = 0.25;
 #[derive(Default)]
 pub(super) struct Scenes {
     ranges: Vec<Range>,
+    /// Session overlay. Never feed these rows to the persistent writer
+    /// unless the user explicitly chooses Replace.
+    preview: Option<Preview>,
     store: Option<PathBuf>,
     /// The file as last read or written here.
     stored: Option<Vec<u8>>,
@@ -27,6 +30,28 @@ pub(super) struct Scenes {
     /// The warning that was skipped automatically; not again until left.
     skipped: Option<usize>,
     note: String,
+}
+
+struct Preview {
+    ranges: Vec<Range>,
+    mode: Warnings,
+}
+
+impl Scenes {
+    fn preview(&mut self, ranges: Vec<Range>) {
+        self.preview = Some(Preview {
+            ranges,
+            mode: Warnings::Off,
+        });
+        self.skipped = None;
+    }
+
+    fn visible(&self) -> (&[Range], Warnings) {
+        match &self.preview {
+            Some(p) => (&p.ranges, p.mode),
+            None => (&self.ranges, self.mode),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -168,7 +193,16 @@ impl Desktop {
     /// The skip button's target and label for the current position, after
     /// any automatic skip has run.
     pub(super) fn scene_cue(&mut self) -> Result<Option<(f64, String)>, String> {
-        let found = cue(&self.scenes.ranges, self.scenes.mode, self.position);
+        let (ranges, mode) = self.scenes.visible();
+        // Preview intros are manual, even with automatic intro skipping on.
+        if self.scenes.preview.is_some()
+            && let Some(intro) = ranges.iter().find(|r| {
+                r.kind == Kind::Intro && r.start <= self.position && self.position < r.end - EDGE
+            })
+        {
+            return Ok(Some((intro.end, "Skip preview intro".into())));
+        }
+        let found = cue(ranges, mode, self.position);
         if !matches!(found, Some(Cue::Skip(..))) {
             self.scenes.skipped = None;
         }
@@ -230,6 +264,10 @@ impl Desktop {
     pub(super) fn scenes_set_intro(&mut self, intro: Option<(f64, f64)>) {
         if !self.scenes.read {
             return;
+        }
+        // Changing the saved intro is an edit of the original marker set.
+        if self.scenes.preview.take().is_some() {
+            self.toast("Marker preview cancelled to edit the saved intro.");
         }
         let next = with_intro(&self.scenes.ranges, intro);
         if let Err(why) = self.scenes_replace(next) {
@@ -297,7 +335,7 @@ impl Desktop {
         if let Some(r) = self
             .ui
             .selection("scene_list")
-            .and_then(|i| self.scenes.ranges.get(i))
+            .and_then(|i| self.scenes.visible().0.get(i))
         {
             let at = r.start;
             self.seek(at)?;
@@ -307,6 +345,11 @@ impl Desktop {
 
     pub(super) fn scenes_mode(&mut self, i: usize) {
         let mode = mode_from(i.min(2) as u8);
+        if let Some(preview) = &mut self.scenes.preview {
+            preview.mode = mode;
+            self.scenes.skipped = None;
+            return;
+        }
         if mode != self.scenes.mode {
             self.scenes.mode = mode;
             self.scenes.skipped = None;
@@ -316,18 +359,49 @@ impl Desktop {
         }
     }
 
-    /// Apply a marker file to this video, replacing its current markers.
+    pub(super) fn scenes_previewing(&self) -> bool {
+        self.scenes.preview.is_some()
+    }
+
+    /// Import for this file only. Leaving the popover keeps the preview
+    /// active, while changing files or Cancel discards it.
     pub(super) fn scenes_import(&mut self, path: &Path) -> Result<(), String> {
         if !self.scenes.read {
             return Err("Open a local video with a known length first.".into());
         }
         let ranges = viewing::read_ranges(path, self.duration)?;
+        self.scenes.preview(ranges);
+        self.scenes_ui();
+        self.ui.page("marks", "scenes");
+        self.ui.pop("marks");
+        Ok(())
+    }
+
+    pub(super) fn scenes_cancel(&mut self) {
+        self.scenes.preview = None;
+        self.scenes.skipped = None;
+        self.scenes_ui();
+    }
+
+    pub(super) fn scenes_accept(&mut self) -> Result<(), String> {
+        let Some(preview) = self.scenes.preview.take() else {
+            return Ok(());
+        };
+        let ranges = &preview.ranges;
         let intro = ranges
             .iter()
             .find(|r| r.kind == Kind::Intro)
             .map(|r| (r.start, r.end));
         let count = ranges.len();
-        self.scenes_replace(ranges)?;
+        if let Err(why) = self.scenes_replace(ranges.clone()) {
+            self.scenes.preview = Some(preview);
+            self.scenes_ui();
+            return Err(why);
+        }
+        self.scenes.mode = preview.mode;
+        self.scenes.start = None;
+        self.ui.clear_entry("scene_name");
+        self.scenes_ui();
         self.intro_restore(intro);
         self.toast(&format!(
             "Imported {}.",
@@ -342,7 +416,7 @@ impl Desktop {
             return Err("Choose a local folder.".into());
         }
         let path = model::save_name(path, "json")?;
-        let bytes = viewing::encode_ranges(&self.scenes.ranges, self.duration)?;
+        let bytes = viewing::encode_ranges(self.scenes.visible().0, self.duration)?;
         std::fs::write(path, bytes).map_err(|_| "Could not export scene markers.")?;
         self.toast("Scene markers exported.");
         Ok(())
@@ -350,7 +424,28 @@ impl Desktop {
 
     pub(super) fn scenes_ui(&self) {
         let ready = self.scenes.read;
-        let rows: Vec<String> = self.scenes.ranges.iter().map(row_label).collect();
+        let preview = self.scenes_previewing();
+        let (ranges, mode) = self.scenes.visible();
+        let rows: Vec<String> = ranges.iter().map(row_label).collect();
+        self.ui.choose("scene_warnings", mode_index(mode).into());
+        self.ui.show("scene_preview", preview);
+        for id in ["scene_name", "scene_edit", "scene_remove", "scene_import"] {
+            self.ui.show(id, !preview);
+        }
+        if preview {
+            self.ui.label(
+                "scene_summary",
+                &format!(
+                    "Previewing {} for this file. Replace will overwrite {}.",
+                    model::count(ranges.len(), "marker", "markers"),
+                    model::count(
+                        self.scenes.ranges.len(),
+                        "existing marker",
+                        "existing markers"
+                    )
+                ),
+            );
+        }
         let empty = rows.is_empty();
         self.ui.choices(
             "scene_list",
@@ -398,6 +493,26 @@ mod tests {
             label: "x".into(),
             action,
         }
+    }
+
+    #[test]
+    fn preview_never_replaces_saved_rows_or_inherits_auto_skip() {
+        let mut scenes = Scenes {
+            ranges: vec![range(Kind::Intro, 5., 40., None)],
+            mode: Warnings::Skip,
+            stored: Some(vec![1, 2, 3]),
+            ..Default::default()
+        };
+        scenes.preview(vec![range(Kind::Warning, 5., 40., None)]);
+        let (ranges, mode) = scenes.visible();
+        assert_eq!(ranges[0].kind, Kind::Warning);
+        assert_eq!(cue(ranges, mode, 10.), None);
+        scenes.preview(vec![]);
+        assert!(scenes.visible().0.is_empty());
+        scenes.preview = None;
+        assert_eq!(scenes.visible().0[0].kind, Kind::Intro);
+        assert_eq!(scenes.visible().1, Warnings::Skip);
+        assert_eq!(scenes.stored, Some(vec![1, 2, 3]));
     }
 
     #[test]

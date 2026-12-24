@@ -17,15 +17,21 @@ pub fn title(path: &Path) -> String {
 
 pub use crate::media::parse_time;
 
+#[derive(Default)]
+pub struct ScannedFiles {
+    pub files: Vec<PathBuf>,
+    // List positions are deliberate, even if a path is already in the queue.
+    pub listed: std::collections::HashSet<usize>,
+}
+
 /// Scans only the folder selected by the user; never recursively follows links.
 pub fn scan(
     inputs: Vec<PathBuf>,
     cancel: &std::sync::atomic::AtomicBool,
-) -> (Vec<PathBuf>, usize, Option<String>) {
+) -> (ScannedFiles, usize, Option<String>) {
     use crate::media;
     let cancelled = || cancel.load(std::sync::atomic::Ordering::Relaxed);
-    let mut queue = Vec::new();
-    let mut seen = std::collections::HashSet::new();
+    let mut queue = ScannedFiles::default();
     let mut failed = 0;
     let mut reason = None;
     for p in inputs {
@@ -41,7 +47,7 @@ pub fn scan(
                 let mut batch = Vec::new();
                 for entry in entries {
                     if cancelled() {
-                        return (Vec::new(), 0, None);
+                        return (ScannedFiles::default(), 0, None);
                     }
                     let Ok(entry) = entry else {
                         failed += 1;
@@ -61,11 +67,7 @@ pub fn scan(
                         .then_with(|| media::natural_name_cmp(&a.0, &b.0))
                         .then_with(|| a.0.cmp(&b.0))
                 });
-                for (_, item) in batch {
-                    if seen.insert(item.clone()) {
-                        queue.push(item)
-                    }
-                }
+                queue.files.extend(batch.into_iter().map(|(_, item)| item));
             } else {
                 failed += 1;
             }
@@ -79,11 +81,9 @@ pub fn scan(
             match entries {
                 Ok((paths, bad)) => {
                     failed += bad;
-                    for file in paths {
-                        if seen.insert(file.clone()) {
-                            queue.push(file);
-                        }
-                    }
+                    let start = queue.files.len();
+                    queue.files.extend(paths);
+                    queue.listed.extend(start..queue.files.len());
                     reason = Some(
                         if saved {
                             "No available local files in this saved queue."
@@ -99,9 +99,7 @@ pub fn scan(
                 }
             }
         } else if media::explicit_file(&p) {
-            if seen.insert(p.clone()) {
-                queue.push(p)
-            }
+            queue.files.push(p);
         } else {
             failed += 1;
         }

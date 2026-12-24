@@ -121,7 +121,7 @@ struct Comparison {
     audio_selected: bool,
 }
 struct Job {
-    rx: Receiver<(Vec<PathBuf>, usize, Option<String>)>,
+    rx: Receiver<(core::ScannedFiles, usize, Option<String>)>,
     append: bool,
     paused: bool,
     continue_pick: bool,
@@ -163,6 +163,7 @@ const EXPORT_FOLDER: usize = 327;
 const NOTES_DEL: usize = 328;
 const AUTOFOCUS: usize = 329;
 const GO_START: usize = 330;
+const GO_TO_TIME: usize = 461;
 const SHOW_IN_FOLDER: usize = 331;
 const COPY_FRAME: usize = 335;
 
@@ -282,6 +283,7 @@ const STEREO_MIX: usize = 457;
 const SAVE_PLAYLIST: usize = 458;
 /// Subtitle speed submenu and its rows.
 const SUB_SPEED_MENU: usize = 459;
+const EXPORT_SRT: usize = 460;
 const SUB_SPEED: usize = 2200;
 
 const ETIP: usize = 1;

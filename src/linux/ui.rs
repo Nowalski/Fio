@@ -17,6 +17,7 @@ pub enum Action {
     Slide(&'static str, f64),
     Files(&'static str, Vec<PathBuf>),
     Move,
+    WideHeader(bool),
     /// Pointer over the seek bar: (fraction of the rail, x in the bar), or None on leave.
     Hover(Option<(f64, i32)>),
     /// Wheel over the seek bar: (fraction of the rail, zoom steps, pan instead).
@@ -38,6 +39,7 @@ thread_local! {
     static QUIET:Cell<bool>=const{Cell::new(false)};
     /// A one-time wake-up is already on its way.
     static WAKING:Cell<bool>=const{Cell::new(false)};
+    static WIDE:Cell<bool>=const{Cell::new(false)};
     static POP:Cell<Ptr>=const{Cell::new(null_mut())};
     static NATIVE:Cell<Ptr>=const{Cell::new(null_mut())};
     /// The next "marks" popup puts the cursor in the note field.
@@ -197,6 +199,7 @@ const CLICKS: &[&str] = &[
     "update",
     "look_reset",
     "autosub",
+    "export_srt",
     "add_note",
     "jump_note",
     "del_note",
@@ -248,6 +251,8 @@ const CLICKS: &[&str] = &[
     "sub_later",
     "cue_play",
     "scene_go",
+    "scene_replace",
+    "scene_cancel",
     "scene_remove",
     "scene_start",
     "scene_end",
@@ -285,6 +290,7 @@ const FILES: &[&str] = &[
     "scene_export",
     "whisper_cli",
     "whisper_model",
+    "export_srt",
     "export_notes",
     "add_audio",
 ];
@@ -375,6 +381,9 @@ unsafe extern "C" fn goto_activate(_: Ptr, _: Ptr) {
 unsafe extern "C" fn note_activate(_: Ptr, _: Ptr) {
     emit(Action::Click("add_note"));
 }
+unsafe extern "C" fn note_changed(_: Ptr, _: Ptr) {
+    emit(Action::Click("note_changed"));
+}
 unsafe extern "C" fn query_activate(_: Ptr, _: Ptr) {
     emit(Action::Click("cue_play"));
 }
@@ -415,6 +424,7 @@ unsafe extern "C" fn dismissed(w: Ptr, _: Ptr) {
     }
 }
 unsafe extern "C" fn mouse(_: Ptr, e: Ptr, _: Ptr) -> i32 {
+    TABBED.set(false);
     // GTK passes a press on a menu's empty parts on to the window; it must
     // not reach the picture below.
     if !POP.get().is_null() {
@@ -671,7 +681,7 @@ unsafe fn mac_key(window: Ptr, k: u32) -> bool {
     }
     true
 }
-unsafe extern "C" fn key(window: Ptr, e: Ptr, _: Ptr) -> i32 {
+unsafe extern "C" fn key(window: Ptr, e: Ptr, builder: Ptr) -> i32 {
     if !NATIVE.get().is_null() {
         return 0;
     }
@@ -689,7 +699,15 @@ unsafe extern "C" fn key(window: Ptr, e: Ptr, _: Ptr) -> i32 {
     }
     // Tab and Shift+Tab.
     if matches!(k, 0xff09 | 0xfe20) {
-        TABBED.set(true);
+        // Reveal the main window's bars before GTK chooses the next widget.
+        // The scopes window passes no builder and has no player controls.
+        if !builder.is_null() {
+            TABBED.set(true);
+            for id in [c"top", c"bottom"] {
+                unsafe { gtk_widget_show(gtk_builder_get_object(builder, id.as_ptr())) };
+            }
+            emit(Action::Move);
+        }
         return 0;
     }
     if k == 0x20 && unsafe { button_has_ring(window) } {
@@ -807,6 +825,7 @@ unsafe extern "C" fn key_up(_: Ptr, e: Ptr, _: Ptr) -> i32 {
     0
 }
 unsafe extern "C" fn focus_out(_: Ptr, _: Ptr, _: Ptr) -> i32 {
+    TABBED.set(false);
     H_DOWN.set(false);
     emit(Action::Click("hold_end"));
     0
@@ -912,6 +931,16 @@ unsafe extern "C" fn response(w: Ptr, code: i32, d: Ptr) {
         g_object_unref(w);
     }
 }
+/// Logical GTK pixels. Keep the original compact toolbar for small windows.
+unsafe extern "C" fn header_size(_: Ptr, allocation: *const Rect, _: Ptr) {
+    // Changing visibility inside allocation leaves children at stale
+    // coordinates when the full window is restored after playing music.
+    let wide = unsafe { (*allocation).width >= 880 };
+    if WIDE.replace(wide) != wide {
+        emit(Action::WideHeader(wide));
+    }
+}
+
 fn signal(w: Ptr, name: &CStr, cb: *const (), data: usize) {
     unsafe {
         g_signal_connect_data(w, name.as_ptr(), cb, data as Ptr, null_mut(), 0);
@@ -1029,6 +1058,9 @@ impl Ui {
             gtk_window_set_icon_name(win, c"io.github.Nowalski.Fio".as_ptr());
             for (i, name) in CLICKS.iter().enumerate() {
                 signal(ui.w(name), c"clicked", clicked as *const (), i);
+                if *name == "compare" {
+                    signal(ui.w("header_lab"), c"clicked", clicked as *const (), i);
+                }
             }
             for (i, name) in COMBOS.iter().enumerate() {
                 let w = ui.w(name);
@@ -1081,6 +1113,7 @@ impl Ui {
                 note_activate as *const (),
                 0,
             );
+            signal(ui.w("note_text"), c"changed", note_changed as *const (), 0);
             signal(ui.w("cue_query"), c"changed", query_changed as *const (), 0);
             {
                 let seek = ui.w("seek");
@@ -1125,7 +1158,8 @@ impl Ui {
                     0,
                 );
             }
-            signal(win, c"key-press-event", key as *const (), 0);
+            signal(win, c"key-press-event", key as *const (), builder as usize);
+            signal(win, c"size-allocate", header_size as *const (), 0);
             {
                 signal(win, c"key-release-event", key_up as *const (), 0);
                 signal(win, c"focus-out-event", focus_out as *const (), 0);
@@ -1329,6 +1363,10 @@ impl Ui {
     pub fn selection(&self, id: &str) -> Option<usize> {
         unsafe { gtk_combo_box_get_active(self.w(id)).try_into().ok() }
     }
+    pub fn searching(&self) -> bool {
+        let popup = POP.get();
+        !popup.is_null() && popup == self.w("search_popup")
+    }
     pub fn pop(&self, id: &str) {
         let target = self.w(&format!("{id}_popup"));
         self.dismiss();
@@ -1495,7 +1533,13 @@ impl Ui {
         }
     }
     pub fn busy(&self) -> bool {
-        !POP.get().is_null() || !NATIVE.get().is_null()
+        !POP.get().is_null()
+            || !NATIVE.get().is_null()
+            || (TABBED.get()
+                && unsafe {
+                    let w = gtk_widget_get_toplevel(FILMS.get());
+                    !gtk_window_get_focus(w).is_null() && gtk_window_get_focus_visible(w) != 0
+                })
     }
     pub fn address(&self) -> String {
         self.entry("address")
@@ -1618,6 +1662,7 @@ impl Ui {
             "whisper_cli" => (c"Choose the whisper-cli program", 0, None),
             "whisper_model" => (c"Choose a whisper.cpp model (ggml-*.bin)", 0, None),
             "export_notes" => (c"Export review notes", 1, Some(c"Fio review notes.md")),
+            "export_srt" => (c"Save generated subtitles", 1, Some(c"Subtitles.srt")),
             "add_audio" => (c"Add a separate audio file", 0, None),
             _ => (c"Open media", 0, None),
         };

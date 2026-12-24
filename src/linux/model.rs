@@ -112,6 +112,7 @@ pub struct Track {
     pub selected: bool,
     /// Subtitles only: text (not picture) codec.
     pub text: bool,
+    pub embedded: Option<crate::subtitle_cues::Embedded>,
     /// A separate file added to the video.
     pub external: Option<PathBuf>,
 }
@@ -166,6 +167,7 @@ pub fn info(p: &Player) -> Info {
                 selected: flag("selected")
                     && row.item("main-selection").and_then(|n| n.integer()) != Some(1),
                 text: kind == "sub" && crate::subtitle_cues::is_text_codec(text("codec")),
+                embedded: crate::subtitle_cues::Embedded::selected(row, p),
                 external: flag("external")
                     .then(|| text("external-filename"))
                     .filter(|f| !f.is_empty())
@@ -302,17 +304,11 @@ pub fn recent(private: bool) -> Vec<RecentItem> {
     list.truncate(RECENT);
     list
 }
-/// Applies one change to the saved list, under a lock shared by all Fio
-/// windows, and returns the new list.
-pub fn edit_recent(
-    private: bool,
-    edit: impl Fn(&mut Vec<RecentItem>),
-) -> io::Result<Vec<RecentItem>> {
-    let dir = state_root(private).ok_or_else(|| io::Error::other("Private window."))?;
+fn history_lock(dir: &Path) -> io::Result<File> {
     fs::DirBuilder::new()
         .mode(0o700)
         .recursive(true)
-        .create(&dir)?;
+        .create(dir)?;
     let lock = OpenOptions::new()
         .write(true)
         .create(true)
@@ -328,7 +324,78 @@ pub fn edit_recent(
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+    Ok(lock)
+}
+
+/// A clear retires every file that was open at that moment. Check again
+/// under the same lock when an asynchronous save actually runs.
+#[derive(Clone)]
+pub struct History {
+    dir: PathBuf,
+    generation: u64,
+}
+
+impl History {
+    fn generation(dir: &Path) -> io::Result<u64> {
+        match File::open(dir.join(".history-generation")) {
+            Ok(mut file) => {
+                let mut bytes = [0; 8];
+                file.read_exact(&mut bytes)?;
+                Ok(u64::from_le_bytes(bytes))
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(0),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn open(private: bool) -> Option<Self> {
+        let dir = state_root(private)?;
+        let generation = Self::generation(&dir).ok()?;
+        Some(Self { dir, generation })
+    }
+
+    pub fn update(&self, write: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+        let _lock = history_lock(&self.dir)?;
+        if Self::generation(&self.dir)? == self.generation {
+            write()?;
+        }
+        Ok(())
+    }
+
+    fn clear_at(dir: &Path) -> io::Result<()> {
+        let _lock = history_lock(dir)?;
+        let next = Self::generation(dir)?.wrapping_add(1);
+        write_private(&dir.join(".history-generation"), &next.to_le_bytes())?;
+        write_private(&dir.join("recent.json"), b"[]")?;
+        for kind in ["resume-v1", "tracks-v1"] {
+            match fs::remove_dir_all(dir.join(kind)) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => (),
+            }
+        }
+        Ok(())
+    }
+
+    pub fn clear(private: bool) -> io::Result<()> {
+        state_root(private).map_or(Ok(()), |dir| Self::clear_at(&dir))
+    }
+}
+
+/// Applies one change to the saved list, under a lock shared by all Fio
+/// windows, and returns the new list. An old window sees the cleared list.
+pub fn edit_recent(
+    private: bool,
+    history: Option<&History>,
+    edit: impl Fn(&mut Vec<RecentItem>),
+) -> io::Result<Vec<RecentItem>> {
+    let dir = state_root(private).ok_or_else(|| io::Error::other("Private window."))?;
+    let _lock = history_lock(&dir)?;
     let mut list = recent(private);
+    if let Some(history) = history
+        && history.generation != History::generation(&dir)?
+    {
+        return Ok(list);
+    }
     let before = list.clone();
     edit(&mut list);
     list.truncate(RECENT);
@@ -545,6 +612,17 @@ pub struct Prefs {
     pub skip_intros: bool,
     pub long_seek: bool,
 }
+impl Prefs {
+    /// Both the welcome button and its activation use this same decision.
+    pub fn continuation(self, list: &[RecentItem]) -> Option<(usize, f64)> {
+        if !self.history || !self.resume {
+            return None;
+        }
+        list.iter()
+            .enumerate()
+            .find_map(|(i, r)| media::safe_resume(r.pos, r.length).map(|at| (i, at)))
+    }
+}
 pub fn prefs(private: bool) -> Prefs {
     Prefs {
         auto_next: !state_flag(private, "auto-next-off"),
@@ -589,19 +667,6 @@ pub fn stereo(private: bool) -> bool {
 }
 pub fn save_stereo(private: bool, on: bool) -> io::Result<()> {
     save_state_flag(private, "stereo", on)
-}
-/// Removes every saved resume time and track choice.
-pub fn clear_resume(private: bool) -> io::Result<()> {
-    let Some(dir) = state_root(private) else {
-        return Ok(());
-    };
-    for kind in ["resume-v1", "tracks-v1"] {
-        match fs::remove_dir_all(dir.join(kind)) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-            _ => (),
-        }
-    }
-    Ok(())
 }
 pub fn marks_path(p: &Path, private: bool) -> Option<PathBuf> {
     let dir = state_root(private)?;
@@ -842,6 +907,58 @@ mod tests {
         assert!(names[3].starts_with("cover"), "{names:?}");
     }
 
+    #[test]
+    fn toggling_resume_changes_continue_without_clearing_recent() {
+        let mut settings = prefs(true);
+        settings.history = true;
+        let list = [RecentItem {
+            path: "/a.mkv".into(),
+            pos: 17.,
+            length: 60.,
+        }];
+        assert_eq!(settings.continuation(&list), None);
+        settings.resume = true;
+        assert_eq!(settings.continuation(&list), Some((0, 17.)));
+        settings.resume = false;
+        assert_eq!(settings.continuation(&list), None);
+        settings.resume = true;
+        settings.history = false;
+        assert_eq!(settings.continuation(&list), None);
+    }
+
+    #[test]
+    fn clearing_history_blocks_another_windows_delayed_saves() {
+        let dir = env::temp_dir().join(format!(
+            "fio-history-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        fs::create_dir(&dir).unwrap();
+        let old = History {
+            dir: dir.clone(),
+            generation: 0,
+        };
+        let resume = dir.join("resume-v1/clip");
+        let tracks = dir.join("tracks-v1/clip");
+        let save = || {
+            write_private(&resume, b"30")?;
+            write_private(&tracks, b"2")
+        };
+        old.update(save).unwrap();
+        assert!(resume.exists() && tracks.exists());
+        History::clear_at(&dir).unwrap();
+        old.update(save).unwrap();
+        assert!(!resume.exists() && !tracks.exists());
+        let fresh = History {
+            dir: dir.clone(),
+            generation: History::generation(&dir).unwrap(),
+        };
+        fresh.update(save).unwrap();
+        old.update(|| fs::remove_file(&resume)).unwrap();
+        assert!(resume.exists() && tracks.exists());
+        fs::remove_dir_all(dir).unwrap();
+        assert!(History::open(true).is_none());
+    }
     #[test]
     fn recent_list_moves_a_file_first_and_keeps_its_place() {
         let item = |p: &str, pos| RecentItem {

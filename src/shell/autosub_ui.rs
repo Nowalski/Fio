@@ -10,7 +10,7 @@ pub(super) const READY: u32 = WM_APP + 51;
 #[derive(Default)]
 pub(super) struct Autosub {
     tools: Option<Tools>,
-    job: Option<(u64, Job, bool)>,
+    job: Option<(u64, Job, Option<PathBuf>)>,
 }
 
 fn tools_file() -> Option<PathBuf> {
@@ -21,10 +21,32 @@ fn tools_file() -> Option<PathBuf> {
     )
 }
 
+impl Autosub {
+    fn choices(&mut self, private: bool, settings: impl FnOnce() -> Option<PathBuf>) -> &mut Tools {
+        self.tools.get_or_insert_with(|| {
+            if private {
+                Tools::default()
+            } else {
+                settings().map(|f| Tools::load(&f)).unwrap_or_default()
+            }
+        })
+    }
+}
+
+#[test]
+fn private_choices_never_consult_saved_whisper_settings() {
+    let mut session = Autosub::default();
+    let forbidden = || panic!("private session looked up saved settings");
+    assert_eq!(*session.choices(true, forbidden), Tools::default());
+    let model = PathBuf::from("chosen.bin");
+    session.choices(true, forbidden).model = Some(model.clone());
+    assert_eq!(session.choices(true, forbidden).model, Some(model));
+}
+
 impl App {
     pub(super) fn autosub_label(&self) -> String {
         match &self.autosub.job {
-            Some((source, job, false)) if *source == self.source_generation => {
+            Some((source, job, None)) if *source == self.source_generation => {
                 format!("Stop transcribing ({}%)", job.percent())
             }
             _ => "Generate subtitles with whisper.cpp…".into(),
@@ -32,13 +54,31 @@ impl App {
     }
 
     fn whisper(&mut self) -> &mut Tools {
-        self.autosub
-            .tools
-            .get_or_insert_with(|| tools_file().map(|f| Tools::load(&f)).unwrap_or_default())
+        self.autosub.choices(self.private, tools_file)
+    }
+
+    pub(super) fn autosub_forget(&mut self) {
+        self.autosub.job = None;
+    }
+
+    pub(super) fn generated_srt(&self) -> Option<&Path> {
+        let (source, _, output) = self.autosub.job.as_ref()?;
+        if *source != self.source_generation {
+            return None;
+        }
+        output.as_deref()
+    }
+
+    pub(super) fn autosub_export(&mut self, dest: &Path) {
+        let result = self
+            .generated_srt()
+            .ok_or("Generate subtitles first.")
+            .and_then(|source| crate::autosub::save_srt(source, dest));
+        self.notify(result.err().unwrap_or("Subtitles saved."));
     }
 
     pub(super) fn autosub_click(&mut self) {
-        if let Some((source, _, false)) = &self.autosub.job
+        if let Some((source, _, None)) = &self.autosub.job
             && *source == self.source_generation
         {
             self.autosub.job = None;
@@ -79,7 +119,7 @@ impl App {
         );
         match Job::start(api, voice, cli, model, true, wake) {
             Ok(job) => {
-                self.autosub.job = Some((self.source_generation, job, false));
+                self.autosub.job = Some((self.source_generation, job, None));
                 self.notify("Transcribing on this PC. Playback continues.");
             }
             Err(e) => self.notify(e),
@@ -110,15 +150,15 @@ impl App {
             self.autosub.job = None;
             return;
         }
-        if *finished {
+        if finished.is_some() {
             return;
         }
         let Some(result) = job.poll() else {
             return;
         };
-        *finished = true;
         match result {
             Ok(srt) => {
+                *finished = Some(srt.clone());
                 if let Some(srt) = srt.to_str() {
                     let srt = srt.to_owned();
                     self.cmd(&["sub-add", &srt, "select", TRACK]);

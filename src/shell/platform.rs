@@ -784,7 +784,7 @@ impl App {
                 'F' => FULL,
                 'Q' => QUEUE,
                 'N' => AUTOFOCUS,
-                'G' => CLOCK,
+                'G' => GO_TO_TIME,
                 'M' => VOL,
                 'S' => SUB,
                 'H' => TOGGLE_CAPTIONS,
@@ -1011,6 +1011,7 @@ unsafe fn pick(hwnd: HWND, id: usize) {
         SCENE_IMPORT => Pick::SceneMarkers,
         AUTOSUB_CLI => Pick::WhisperProgram,
         AUTOSUB_MODEL => Pick::WhisperModel,
+        EXPORT_SRT => Pick::ExportSrt,
         _ => Pick::Media,
     };
     let (parent, generation) =
@@ -1021,13 +1022,20 @@ unsafe fn pick(hwnd: HWND, id: usize) {
         Ok(_)
             if matches!(
                 id,
-                ADD_CAPTION | ADD_AUDIO | COMPARE | SCENE_IMPORT | AUTOSUB_CLI | AUTOSUB_MODEL
+                ADD_CAPTION
+                    | ADD_AUDIO
+                    | COMPARE
+                    | SCENE_IMPORT
+                    | AUTOSUB_CLI
+                    | AUTOSUB_MODEL
+                    | EXPORT_SRT
             ) && generation != app.source_generation =>
         {
             app.notify("The playing file changed. Choose again for the current file.");
         }
         Ok(files) if id == COMPARE => app.begin_compare(files[0].clone()),
         Ok(files) if id == SCENE_IMPORT => app.load_scene_ranges(&files[0]),
+        Ok(files) if id == EXPORT_SRT => app.autosub_export(&files[0]),
         Ok(files) if matches!(id, AUTOSUB_CLI | AUTOSUB_MODEL) => app.autosub_chose(id, &files[0]),
         Ok(files) if matches!(id, ADD_CAPTION | ADD_AUDIO) => {
             app.open_sidecar(&files[0], id == ADD_AUDIO)

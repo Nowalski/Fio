@@ -8,6 +8,10 @@ use super::{Desktop, ffi::*, model};
 /// are a little taller, so allow for them.
 const MINI: (i32, i32) = (520, 300);
 
+fn music(tracks: &model::Info) -> bool {
+    (!tracks.video || tracks.cover) && !tracks.audio.is_empty()
+}
+
 #[derive(Default)]
 pub(super) struct Mini {
     /// The window is compact now.
@@ -38,7 +42,7 @@ impl Desktop {
     /// Compact for audio-only playback, expanded otherwise. Never shrinks a
     /// window the person maximized.
     pub(super) fn mini_sync(&mut self) {
-        let audio = self.loaded && !self.tracks.video && !self.tracks.audio.is_empty();
+        let audio = self.loaded && music(&self.tracks);
         // Fullscreen covers the compact size and gives it back on exit, so
         // it does not need to expand first.
         let want = self.compact_audio && audio && (self.mini.active || !self.maximized());
@@ -105,6 +109,15 @@ impl Desktop {
             "pref_long_seek",
             &format!("Longer arrow-key seeks: {}", on(p.long_seek)),
         );
+        let seconds = self.seek_step();
+        self.ui
+            .label("help_seek", &format!("Seek {seconds} seconds"));
+        self.ui
+            .name("back", &format!("Seek back {seconds} seconds  ·  Left"));
+        self.ui.name(
+            "forward",
+            &format!("Seek forward {seconds} seconds  ·  Right"),
+        );
         // Private windows keep no history, and resume needs history.
         self.ui.enable("pref_history", !self.private);
         self.ui.enable("pref_resume", !self.private && p.history);
@@ -116,25 +129,27 @@ impl Desktop {
             "pref_next" => p.auto_next = !p.auto_next,
             "pref_skip_intros" => p.skip_intros = !p.skip_intros,
             "pref_long_seek" => p.long_seek = !p.long_seek,
-            "pref_history" if !self.private => {
-                p.history = !p.history;
-                if !p.history {
-                    // As on Windows: turning history off forgets it.
-                    let cleared = self.history_clear();
-                    self.recent_ui();
-                    self.toast(if cleared {
-                        "Recent files cleared. Fio won't keep new ones."
-                    } else {
-                        "Fio won't keep new recent files, but couldn't clear the saved list."
-                    });
-                }
-            }
+            "pref_history" if !self.private => p.history = !p.history,
             "pref_resume" if !self.private && p.history => p.resume = !p.resume,
             _ => return,
         }
         let before = std::mem::replace(&mut self.prefs, p);
         self.prefs_ui();
-        if model::save_prefs(self.private, before, p).is_err() {
+        // Persist disabling history before retiring open files, so another
+        // window opening a new file sees the preference before the clear.
+        let saved = model::save_prefs(self.private, before, p);
+        if before.history && !p.history {
+            let cleared = self.history_clear();
+            self.toast(if cleared {
+                "Recent files cleared. Fio won't keep new ones."
+            } else {
+                "Fio won't keep new recent files, but couldn't clear the saved list."
+            });
+        }
+        if before.history != p.history || before.resume != p.resume {
+            self.recent_ui();
+        }
+        if saved.is_err() {
             self.toast("Changed for this session. Could not save the preference.");
         }
     }
@@ -150,5 +165,23 @@ impl Desktop {
             self.toast("Changed for this session. Could not save the preference.");
         }
         self.mini_sync();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cover_art_does_not_expand_the_music_player() {
+        let mut tracks = model::Info::default();
+        assert!(!music(&tracks));
+        tracks.audio.push(model::Track::default());
+        assert!(music(&tracks));
+        tracks.video = true;
+        tracks.cover = true;
+        assert!(music(&tracks));
+        tracks.cover = false;
+        assert!(!music(&tracks));
     }
 }

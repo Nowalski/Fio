@@ -16,7 +16,9 @@ Name it something like `Episode 4.fio-scenes.json`. Include start/end seconds fr
 }
 ```
 
-Use **right-click video → Scene markers → Import local scene markers**. Then choose **Warn and let me skip**, **Skip marked scenes automatically**, or **Warnings off**. Importing a file does not enable warnings by itself. Marker imports and modes apply only to this local playback session. No auto-detection, upload, download or subscription is involved.
+On Windows, use **right-click video → Scene markers → Import local scene markers**. Imported markers apply to this playback session until you save an edit. Choose **Warn and let me skip**, **Skip marked scenes automatically**, or **Warnings off**.
+
+On Linux and the macOS preview, choose **Chapters → Scene markers → Import…**. Review the count and markers before choosing **Replace** to save them or **Cancel** to restore the earlier set. You can close the panel and try the preview first. Imports start with warnings off. Private playback keeps changes only for the open file.
 
 - Each range needs a label and a valid start/end within the video. Up to 128 ranges and 96 KiB are accepted. Combine overlapping or immediately adjacent warnings. A final end must leave a small playable tail; warnings are not used to skip the final frames of a file.
 - A mismatched cut, unmarked content, seek behavior, or transition may still expose unexpected images or sound. Do not treat this as safety or parental-control software. A title-level age rating like FSK 18 does not tell Fio where any scene starts or ends.

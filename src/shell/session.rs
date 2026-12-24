@@ -106,7 +106,7 @@ impl App {
     }
     pub(super) fn finished(&mut self) {
         let Some(job) = &self.job else { return };
-        let Ok((mut files, mut bad, reason)) = job.rx.try_recv() else {
+        let Ok((mut scan, mut bad, reason)) = job.rx.try_recv() else {
             return;
         };
         crate::startup::mark("shell_scan_ready");
@@ -114,15 +114,16 @@ impl App {
         let after = job.after.clone();
         self.job = None;
         if let Some(current) = after {
-            files = crate::media::following(files, &current);
+            // Add following always scans just one folder, never a playlist.
+            scan.files = crate::media::following(scan.files, &current);
             // Other files in the folder were not asked for.
             bad = 0;
-            if files.is_empty() {
+            if scan.files.is_empty() {
                 self.notify("Nothing follows this file in its folder.");
                 return;
             }
         }
-        if files.is_empty() {
+        if scan.files.is_empty() {
             let reason = if continue_pick {
                 "That saved file is unavailable. Open it from its new location."
             } else {
@@ -142,7 +143,7 @@ impl App {
         }
         if append && (self.loaded || self.loading || !self.queue.files.is_empty()) {
             let start = self.queue.files.len();
-            self.queue.add(files);
+            self.queue.add_scanned(scan);
             self.refresh_queue(self.queue.current);
             self.layout();
             let added = self.queue.files.len() - start;
@@ -160,7 +161,8 @@ impl App {
             unsafe {
                 SetWindowTextW(self.ctrl(SEARCH), w!(""));
             }
-            self.queue.reset(files);
+            self.queue = Queue::default();
+            self.queue.add_scanned(scan);
             self.loaded = false;
             self.open_at(0, paused);
             if continue_pick && self.resume_preloaded.is_none() {
@@ -399,11 +401,9 @@ impl App {
     }
     pub(super) fn open_lab_primary(&mut self, path: PathBuf) {
         self.initial_b = None;
-        self.queue.add(vec![path.clone()]);
-        if let Some(i) = self.queue.files.iter().position(|file| file == &path) {
-            // Pairs always start together, not at a stale resume bookmark.
-            self.open_with_resume(i, true, false, None);
-        }
+        let i = self.queue.ensure_file(path);
+        // Pairs always start together, not at a stale resume bookmark.
+        self.open_with_resume(i, true, false, None);
     }
     fn open_with_resume(
         &mut self,
@@ -472,6 +472,7 @@ impl App {
         self.preview_cancel(true);
         self.hdr_cancel();
         self.source_generation = self.source_generation.wrapping_add(1);
+        self.autosub_forget();
         self.source_identity = None;
         self.set_captions_hidden(false);
         self.fail = None;

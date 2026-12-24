@@ -7,6 +7,9 @@ param(
     [switch]$Offline
 )
 $ErrorActionPreference = 'Stop'
+if (!(Get-Command nasm.exe -ErrorAction SilentlyContinue)) {
+    throw 'The Windows update verifier requires NASM. Install NASM for Windows, add its folder to PATH and check nasm -v before building.'
+}
 $runtime=(Resolve-Path -LiteralPath $RuntimeDll).Path
 if ((Split-Path -Leaf $runtime) -ne 'libmpv-2.dll' -or !(Test-Path -LiteralPath $runtime -PathType Leaf)) {
     throw 'Expected a trusted x64 libmpv-2.dll. See the Windows build guide.'

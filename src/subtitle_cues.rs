@@ -1,11 +1,13 @@
-//! Searchable text from local SRT, WebVTT and ASS/SSA files. Data only: cue text is
+//! Searchable text from local subtitle files and embedded tracks. Data only: cue text is
 //! never interpreted as markup, a command or a link, and nothing is uploaded.
 use crate::languages::Lang;
 use std::{
     io::Read,
-    path::Path,
+    path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
+mod embedded;
+pub use embedded::Embedded;
 
 pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_CUES: usize = 60_000;
@@ -508,50 +510,103 @@ pub struct TrackRef<'a> {
     pub selected: bool,
     pub text: bool,
     pub external: Option<&'a Path>,
+    pub embedded: Option<Embedded>,
 }
 
-/// Which local file to read for the current tracks, or why there is none.
-/// The label is the file name, marked when it isn't the track on screen.
-pub fn pick_source(subs: &[TrackRef<'_>]) -> Result<(std::path::PathBuf, String), &'static str> {
+/// File and track together identify a search, even when switching languages
+/// within one video while a previous request is still in flight.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Source {
+    path: PathBuf,
+    track: Option<Embedded>,
+    spare: Option<PathBuf>,
+    pub label: String,
+}
+
+fn file_label(path: &Path, fallback: bool) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    if fallback {
+        format!("{name}  (not the subtitles on screen)")
+    } else {
+        name.into_owned()
+    }
+}
+
+impl Source {
+    fn sidecar(path: PathBuf, fallback: bool) -> Self {
+        Self {
+            label: file_label(&path, fallback),
+            path,
+            track: None,
+            spare: None,
+        }
+    }
+
+    /// Called on the reader thread. If a container uses unsupported features
+    /// keep the previous, clearly labelled sidecar fallback.
+    pub fn load(
+        &self,
+        lang: Lang,
+        cancel: &AtomicBool,
+    ) -> Result<(Vec<Cue>, String), &'static str> {
+        let lines = if let Some(track) = self.track {
+            match (embedded::read(&self.path, track, cancel), &self.spare) {
+                (Err(_), Some(path)) if !cancel.load(Ordering::Acquire) => {
+                    return Ok((read(path, lang, cancel)?, file_label(path, true)));
+                }
+                (result, _) => result?,
+            }
+        } else {
+            read(&self.path, lang, cancel)?
+        };
+        Ok((lines, self.label.clone()))
+    }
+}
+
+/// Always prefer the selected subtitle. Only local videos may be reopened.
+pub fn pick_source(subs: &[TrackRef<'_>], video: Option<&Path>) -> Result<Source, &'static str> {
     let readable = |t: &TrackRef<'_>| {
         t.external
             .filter(|p| p.is_absolute() && Format::of(p).is_some())
             .map(Path::to_path_buf)
     };
-    let named = |path: &Path| {
-        path.file_name()
-            .map(|f| f.to_string_lossy().into_owned())
-            .unwrap_or_default()
-    };
-    let fallback = || {
-        subs.iter()
-            .find_map(readable)
-            .map(|p| (named(&p), p))
-            .map(|(label, p)| (p, label))
-    };
+    let fallback = || subs.iter().find_map(readable);
     if let Some(t) = subs.iter().find(|t| t.selected) {
         if let Some(path) = readable(t) {
-            let label = named(&path);
-            return Ok((path, label));
+            return Ok(Source::sidecar(path, false));
+        }
+        if t.external.is_none()
+            && t.text
+            && let Some(track) = t.embedded
+            && let Some(path) = video.filter(|p| crate::media::path_in_scope(p))
+        {
+            return Ok(Source {
+                path: path.to_owned(),
+                track: Some(track),
+                spare: fallback(),
+                label: format!("Embedded subtitles · track {}", track.id),
+            });
         }
         // Offer a loaded readable file, but never pass it off as the
         // subtitles currently shown.
-        if let Some((path, label)) = fallback() {
-            return Ok((path, format!("{label}  (not the subtitles on screen)")));
+        if let Some(path) = fallback() {
+            return Ok(Source::sidecar(path, true));
         }
         return Err(if t.external.is_some() {
             "Search can't read this subtitle format. It reads SRT, WebVTT and ASS files."
         } else if !t.text {
-            "These subtitles are images (PGS, VobSub or DVB), so they have no text. Load an SRT or WebVTT file."
+            "These subtitles are images without searchable text. Load an SRT, WebVTT or ASS file."
         } else {
-            "Embedded subtitle tracks can't be searched. Load the same subtitles as SRT or WebVTT."
+            "Embedded search needs a supported local track. Load an SRT, WebVTT or ASS file."
         });
     }
-    fallback().ok_or(if subs.is_empty() {
-        "This video has no subtitles. Load an SRT or WebVTT file to search its lines."
-    } else {
-        "Choose or load an SRT or WebVTT subtitle file to search its lines."
-    })
+    fallback()
+        .map(|p| Source::sidecar(p, false))
+        .ok_or(if subs.is_empty() {
+            "This video has no subtitles. Load an SRT, WebVTT or ASS file."
+        } else {
+            "Select a text track or load an SRT, WebVTT or ASS file."
+        })
 }
 
 /// Codecs mpv exposes as text subtitles.
@@ -806,10 +861,12 @@ mod tests {
 
     #[test]
     fn picks_selected_sidecar_or_explains_why_not() {
+        let pick_source = |tracks: &[TrackRef<'_>]| pick_source(tracks, None);
         let t = |selected, text, external: Option<&'static str>| TrackRef {
             selected,
             text,
             external: external.map(Path::new),
+            embedded: None,
         };
         let srt = if cfg!(windows) {
             r"C:\Films\a.en.srt"
@@ -817,7 +874,7 @@ mod tests {
             "/films/a.en.srt"
         };
         assert_eq!(
-            pick_source(&[t(true, true, Some(srt))]).unwrap().1,
+            pick_source(&[t(true, true, Some(srt))]).unwrap().label,
             "a.en.srt"
         );
         assert!(
@@ -840,12 +897,12 @@ mod tests {
         } else {
             "/films/a.vtt"
         };
-        let (path, label) =
+        let Source { path, label, .. } =
             pick_source(&[t(true, false, None), t(false, true, Some(spare))]).unwrap();
         assert_eq!(path, Path::new(spare));
         assert!(label.ends_with("(not the subtitles on screen)"), "{label}");
         assert_eq!(
-            pick_source(&[t(false, true, Some(spare))]).unwrap().1,
+            pick_source(&[t(false, true, Some(spare))]).unwrap().label,
             "a.vtt"
         );
         assert!(pick_source(&[]).unwrap_err().contains("no subtitles"));

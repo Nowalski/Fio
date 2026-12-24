@@ -117,6 +117,7 @@ const HWDEC: &str = "Uses the graphics card when it can";
 const ICONS: &[(&str, &str, i32)] = &[
     ("stream", glyphs::GLOBE, 18),
     ("queue", glyphs::QUEUE, 18),
+    ("header_lab", glyphs::LAB, 18),
     ("more", glyphs::MENU, 18),
     ("prev", glyphs::BEGINNING, 18),
     ("back", glyphs::REWIND, 18),

@@ -23,7 +23,41 @@ use windows::{
 enum Operation {
     Resize(u32, u32),
     Grab(PathBuf),
+    ArmStep,
     Stop,
+}
+
+/// During --proof a paused time-pos change may precede the next render
+/// callback. Retain a pending grab until that callback, in either order.
+#[derive(Default)]
+struct Probe {
+    waiting: bool,
+    grab: Option<PathBuf>,
+}
+impl Probe {
+    fn ready(&mut self, updated: bool) -> Option<PathBuf> {
+        if updated {
+            self.waiting = false;
+        }
+        if self.waiting { None } else { self.grab.take() }
+    }
+}
+
+#[test]
+fn step_capture_needs_a_new_render_update_in_either_order() {
+    for early in [true, false] {
+        let mut probe = Probe {
+            waiting: true,
+            ..Default::default()
+        };
+        assert!(probe.ready(early).is_none());
+        probe.grab = Some("step.bmp".into());
+        if !early {
+            assert!(probe.ready(false).is_none());
+        }
+        assert_eq!(probe.ready(!early).as_deref(), Some(Path::new("step.bmp")));
+        assert!(probe.ready(true).is_none());
+    }
 }
 pub struct Presenter {
     tx: mpsc::Sender<Operation>,
@@ -36,6 +70,7 @@ unsafe extern "C" fn signal(user: *mut c_void) {
 }
 pub enum Feedback {
     Ready(String),
+    StepArmed,
     Error(String),
     Grabbed(PathBuf),
 }
@@ -63,13 +98,15 @@ impl Presenter {
             } {
                 Ok(s) => {
                     feedback(Feedback::Ready(s.adapter.clone()));
-                    let mut capture = None;
+                    let mut probe = Probe::default();
                     loop {
                         let mut resize = None;
+                        let mut arm = false;
                         while let Ok(op) = rx.try_recv() {
                             match op {
                                 Operation::Resize(w, h) => resize = Some((w, h)),
-                                Operation::Grab(p) => capture = Some(p),
+                                Operation::Grab(p) => probe.grab = Some(p),
+                                Operation::ArmStep => arm = true,
                                 Operation::Stop => return,
                             }
                         }
@@ -78,12 +115,17 @@ impl Presenter {
                                 unsafe { s.resize(w, h) }?
                             }
                             let update = unsafe { (s.api.mpv_render_context_update)(s.renderer) };
-                            if update & 1 != 0 || resize.is_some() || capture.is_some() {
-                                let dest = capture.take();
+                            let dest = probe.ready(update & 1 != 0);
+                            if update & 1 != 0 || resize.is_some() || dest.is_some() {
                                 unsafe { s.draw(dest.as_deref()) }?;
                                 if let Some(p) = dest {
                                     feedback(Feedback::Grabbed(p));
                                 }
+                            }
+                            // Drain older updates before the engine issues frame-step.
+                            if arm {
+                                probe.waiting = true;
+                                feedback(Feedback::StepArmed);
                             }
                             Ok(())
                         })();
@@ -116,6 +158,9 @@ impl Presenter {
     }
     pub fn grab(&self, path: PathBuf) {
         self.send(Operation::Grab(path));
+    }
+    pub fn arm_proof_step(&self) {
+        self.send(Operation::ArmStep);
     }
 }
 impl Drop for Presenter {

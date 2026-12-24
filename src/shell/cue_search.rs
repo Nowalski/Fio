@@ -1,8 +1,7 @@
-//! Search the lines of a local SRT, WebVTT or ASS subtitle file and jump to one.
-//! Embedded, styled (ASS/SSA) and image subtitles are explained, not guessed.
+//! Search a local sidecar or selected embedded text track and jump to a line.
 //! Nothing is uploaded, stored or looked up online.
 use super::*;
-use crate::subtitle_cues::{self, Cue};
+use crate::subtitle_cues::{self, Cue, Source};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -11,9 +10,9 @@ use std::sync::{
 pub(super) const READY: u32 = WM_APP + 50;
 
 struct Loader {
-    path: PathBuf,
+    source: Source,
     cancel: Arc<AtomicBool>,
-    done: mpsc::Receiver<Result<Vec<Cue>, &'static str>>,
+    done: mpsc::Receiver<Result<(Vec<Cue>, String), &'static str>>,
 }
 
 impl Drop for Loader {
@@ -24,7 +23,7 @@ impl Drop for Loader {
 
 #[derive(Default)]
 pub(super) struct Cues {
-    path: Option<PathBuf>,
+    source: Option<Source>,
     label: String,
     lines: Vec<Cue>,
     matches: Vec<usize>,
@@ -64,7 +63,13 @@ impl App {
     /// The user is (re)loading a subtitle file, possibly an edited copy at
     /// the same path: read it again on the next sync.
     pub(super) fn cue_expect_reload(&mut self) {
-        self.cues.path = None;
+        self.cues.loader = None;
+        self.cues.source = None;
+    }
+    pub(super) fn cue_cancel_load(&mut self) {
+        if self.cues.loader.take().is_some() {
+            self.cues.source = None;
+        }
     }
 
     /// Follow the selected subtitle track. Reads a file only when it changed.
@@ -80,18 +85,22 @@ impl App {
                 selected: t.selected,
                 text: t.text_subtitle,
                 external: t.external.as_deref(),
+                embedded: t.embedded,
             })
             .collect();
-        match subtitle_cues::pick_source(&tracks) {
-            Ok((path, label)) => {
-                self.cues.label = label;
-                if self.cues.path.as_ref() != Some(&path) {
-                    self.cue_load(path);
+        let video = self
+            .queue
+            .playing()
+            .filter(|_| self.loaded && self.stream.is_none());
+        match subtitle_cues::pick_source(&tracks, video) {
+            Ok(source) => {
+                if self.cues.source.as_ref() != Some(&source) {
+                    self.cue_load(source);
                 }
             }
             Err(why) => {
                 self.cues.loader = None;
-                self.cues.path = None;
+                self.cues.source = None;
                 self.cues.lines.clear();
                 self.cues.matches.clear();
                 self.cues.active = None;
@@ -103,33 +112,39 @@ impl App {
         self.layout_tool();
     }
 
-    fn cue_load(&mut self, path: PathBuf) {
+    fn cue_load(&mut self, source: Source) {
         let (send, done) = mpsc::sync_channel(1);
         let cancel = Arc::new(AtomicBool::new(false));
         let stop = cancel.clone();
-        let file = path.clone();
+        let file = source.clone();
         let owner = self.hwnd as usize;
         let lang = self.settings.sub_lang;
         let started = std::thread::Builder::new()
             .name("fio-subtitle-text".into())
             .spawn(move || {
-                let result = subtitle_cues::read(&file, lang, &stop);
+                let result = file.load(lang, &stop);
                 if send.try_send(result).is_ok() {
                     unsafe {
                         PostMessageW(owner as HWND, READY, 0, 0);
                     }
                 }
             });
-        self.cues.path = Some(path.clone());
+        self.cues.label = source.label.clone();
+        self.cues.source = Some(source.clone());
         self.cues.lines.clear();
         self.cues.matches.clear();
         self.cues.active = None;
         if started.is_ok() {
-            self.cues.loader = Some(Loader { path, cancel, done });
+            self.cues.loader = Some(Loader {
+                source,
+                cancel,
+                done,
+            });
             self.cues.note = Some(("Reading subtitle lines…", false));
         } else {
             self.cues.loader = None;
-            self.cues.note = Some(("Couldn't read this subtitle file.", true));
+            self.cues.source = None;
+            self.cues.note = Some(("Couldn't start subtitle search. Try again.", true));
         }
         self.cue_refresh_list();
     }
@@ -143,13 +158,14 @@ impl App {
             Err(mpsc::TryRecvError::Empty) => return,
             Err(mpsc::TryRecvError::Disconnected) => Err("Couldn't read this subtitle file."),
         };
-        if self.cues.path.as_ref() != Some(&loader.path) {
+        if self.cues.source.as_ref() != Some(&loader.source) {
             self.cues.loader = None;
             return;
         }
         self.cues.loader = None;
         match result {
-            Ok(lines) => {
+            Ok((lines, label)) => {
+                self.cues.label = label;
                 self.cues.lines = lines;
                 self.cues.note = None;
             }
@@ -342,7 +358,7 @@ impl App {
             RIGHT,
         );
         let source = if self.cues.label.is_empty() {
-            "No searchable subtitle file".into()
+            "No searchable subtitle track".into()
         } else {
             format!("From  {}", self.cues.label)
         };
