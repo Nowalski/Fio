@@ -849,6 +849,7 @@ impl Desktop {
         }
         self.target = None;
         self.playback = None;
+        self.note_leave();
         self.source = None;
         self.current = index;
         self.tracks = Info::default();
@@ -942,6 +943,7 @@ impl Desktop {
                         }
                         self.lab_close();
                         self.target = None;
+                        self.note_leave();
                         self.source = None;
                         self.empty();
                         // The start screen needs the full window back.
@@ -951,12 +953,16 @@ impl Desktop {
                 }
                 8 if self.target.is_some() && self.target == self.playback => {
                     self.loaded = true;
+                    self.note_restore();
                     refresh = true;
                     self.ended = false;
                     self.mark_file = match &self.source {
                         Some(Source::File(p)) => model::marks_path(p, self.private),
                         _ => None,
                     };
+                    // Take the history generation before adding this file to
+                    // Recent, so a concurrent clear wins over later saves.
+                    self.resume_arm();
                     // Another window may have changed the preferences.
                     if !self.private {
                         self.prefs = model::prefs(false);
@@ -1010,7 +1016,6 @@ impl Desktop {
                     }
                     {
                         self.loop_forget();
-                        self.resume_arm();
                         self.preview_reset();
                     }
                     self.tick();
@@ -1311,6 +1316,7 @@ impl Desktop {
         self.ui.enable("prev", self.neighbor(false).is_some());
         self.ui.enable("next", self.neighbor(true).is_some());
         self.ui.enable("marks", self.can_seek());
+        self.ui.enable("header_lab", self.lab_ready());
         for key in ["chapters", "jump_chapter"] {
             self.ui
                 .enable(key, !self.tracks.chapters.is_empty() && self.can_seek());
@@ -1477,7 +1483,7 @@ impl Desktop {
         let mut skip_label = "Skip intro".to_string();
         if self.can_seek() {
             self.scenes_load();
-            if self.intro.is_none() {
+            if self.intro.is_none() && !self.scenes_previewing() {
                 self.intro = self.intro_skip_target();
             }
             if self.intro.is_none() {
@@ -1613,13 +1619,9 @@ impl Desktop {
         self.ui.show("recent_heading", !self.private);
         self.ui.show("recent_row", !self.private);
         // As on Windows: the newest file with a place to continue from.
-        match recent
-            .iter()
-            .find_map(|r| media::safe_resume(r.pos, r.length).map(|at| (at, r)))
-            .filter(|_| self.prefs.resume)
-        {
-            Some((at, r)) => {
-                let full = model::file_title(&r.path);
+        match self.prefs.continuation(&recent) {
+            Some((i, at)) => {
+                let full = model::file_title(&recent[i].path);
                 let mut title: String = full.chars().take(40).collect();
                 if full.chars().count() > 40 {
                     title.push('…');
@@ -1645,13 +1647,9 @@ impl Desktop {
         self.files("open", vec![p])
     }
     fn recent_continue(&mut self) -> Result<(), String> {
-        let at = self
-            .recent
-            .borrow()
-            .iter()
-            .position(|r| media::safe_resume(r.pos, r.length).is_some());
+        let at = self.prefs.continuation(&self.recent.borrow());
         match at {
-            Some(i) => self.recent_open(i),
+            Some((i, _)) => self.recent_open(i),
             None => Ok(()),
         }
     }
@@ -1958,6 +1956,10 @@ impl Desktop {
                 return Ok(true);
             }
             Action::Move => self.motion(),
+            Action::WideHeader(wide) => {
+                self.ui.show("queue_label", wide);
+                self.ui.show("header_lab", wide);
+            }
             Action::Picture(steps, x, y, w, h) => self.picture_zoom(steps, x, y, w, h),
             Action::PanStart => self.pan_from = self.pan,
             Action::Pan(dx, dy, w, h) => self.picture_pan(dx, dy, w, h),
@@ -2488,10 +2490,8 @@ impl Desktop {
                 }
                 "jump_note" => self.note_go()?,
                 "del_note" => self.note_remove(),
-                "lab_note" if self.loaded => {
-                    self.notes_ui();
-                    self.ui.pop_note();
-                }
+                "lab_note" if self.loaded => self.note_begin(),
+                "note_changed" if self.loaded => self.note_changed(),
                 // Key repeat sends more presses; only the first one counts.
                 "hold_start"
                     if self.hold.is_none() && self.loaded && !self.paused && self.lab.is_none() =>
@@ -2511,6 +2511,8 @@ impl Desktop {
                         self.toast(&format!("Speed {}", crate::hold::speed_label(previous)));
                     }
                 }
+                "scene_cancel" => self.scenes_cancel(),
+                "scene_replace" => self.scenes_accept()?,
                 "scene_go" => self.scenes_go()?,
                 "scene_remove" => self.scenes_remove()?,
                 "scene_start" => self.scenes_mark_start(),

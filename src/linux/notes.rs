@@ -10,11 +10,34 @@ use std::{
 #[derive(Default)]
 pub(super) struct Notes {
     by_file: HashMap<PathBuf, Vec<Note>>,
+    /// In-memory only. The timestamp belongs to the start of an edit.
+    drafts: HashMap<PathBuf, Draft>,
     /// Files whose notes are unchanged since their last export.
     exported: HashSet<PathBuf>,
 }
 
+struct Draft {
+    at: f64,
+    text: String,
+}
+
 impl Notes {
+    fn begin(&mut self, file: PathBuf, at: f64) {
+        self.drafts.entry(file).or_insert_with(|| Draft {
+            at,
+            text: String::new(),
+        });
+    }
+
+    fn submit(&mut self, file: PathBuf, fallback: f64, text: &str) -> Option<f64> {
+        let at = self.drafts.get(&file).map_or(fallback, |draft| draft.at);
+        if !self.add(file.clone(), at, text) {
+            return None;
+        }
+        self.drafts.remove(&file);
+        Some((at * 1000.).round() / 1000.)
+    }
+
     /// Insert in time order; refuse blanks and exact repeats.
     fn add(&mut self, file: PathBuf, at: f64, text: &str) -> bool {
         let text = text.trim();
@@ -40,6 +63,58 @@ impl Notes {
 }
 
 impl Desktop {
+    /// Save the last keystroke before switching away, even if the event
+    /// queue still has an entry-change notification pending.
+    pub(super) fn note_leave(&mut self) {
+        if !self.loaded {
+            return;
+        }
+        self.note_changed();
+        self.ui.clear_entry("note_text");
+    }
+
+    pub(super) fn note_restore(&self) {
+        if let Some(draft) = self.file_path().and_then(|p| self.notes.drafts.get(p)) {
+            self.ui.set_entry("note_text", &draft.text);
+        }
+    }
+
+    pub(super) fn note_begin(&mut self) {
+        if let Some(file) = self.file_path().map(PathBuf::from) {
+            if self.ui.entry("note_text").is_empty() {
+                self.notes.drafts.remove(&file);
+            }
+            self.notes.begin(file, self.position);
+        }
+        self.notes_ui();
+        self.ui.pop_note();
+    }
+
+    pub(super) fn note_changed(&mut self) {
+        let Some(file) = self.file_path().map(PathBuf::from) else {
+            return;
+        };
+        let text = self.ui.entry("note_text");
+        if text.is_empty() {
+            self.notes.drafts.remove(&file);
+        } else {
+            self.notes.begin(file.clone(), self.position);
+            if let Some(draft) = self.notes.drafts.get_mut(&file) {
+                draft.text = text;
+            }
+        }
+        self.note_heading();
+    }
+
+    fn note_heading(&self) {
+        let draft = self.file_path().and_then(|p| self.notes.drafts.get(p));
+        let heading = draft.map_or_else(
+            || "Notes at a time in this file".to_owned(),
+            |d| format!("Note at {}", stamp(d.at, true)),
+        );
+        self.ui.label("notes_heading", &heading);
+    }
+
     fn notes_here(&self) -> &[Note] {
         self.file_path()
             .and_then(|p| self.notes.by_file.get(p))
@@ -47,6 +122,7 @@ impl Desktop {
     }
 
     pub(super) fn notes_ui(&self) {
+        self.note_heading();
         let notes = self.notes_here();
         let rows: Vec<String> = if notes.is_empty() {
             vec!["No notes for this file".into()]
@@ -79,11 +155,10 @@ impl Desktop {
             return Err("Notes work on local files.".into());
         };
         let text = self.ui.entry("note_text");
-        if !self.notes.add(file, self.position, &text) {
+        let Some(at) = self.notes.submit(file, self.position, &text) else {
             return Err("Type a new note first.".into());
-        }
+        };
         self.ui.clear_entry("note_text");
-        let at = (self.position * 1000.).round() / 1000.;
         let i = self.notes_here().partition_point(|n| n.at <= at);
         self.notes_ui();
         self.ui.choose("notes", i.saturating_sub(1));
@@ -168,6 +243,20 @@ impl Desktop {
 mod tests {
     use super::*;
 
+    #[test]
+    fn drafts_keep_the_original_frame_and_file() {
+        let mut notes = Notes::default();
+        let a = PathBuf::from("/a.mkv");
+        let b = PathBuf::from("/b.mkv");
+        notes.begin(a.clone(), 10.);
+        notes.begin(b.clone(), 2.);
+        assert_eq!(notes.submit(b.clone(), 6., "second"), Some(2.));
+        notes.begin(a.clone(), 40.);
+        assert_eq!(notes.submit(a.clone(), 45., "first"), Some(10.));
+        assert_eq!(notes.by_file[&a][0].text, "first");
+        assert_eq!(notes.by_file[&b][0].text, "second");
+        assert!(notes.drafts.is_empty());
+    }
     #[test]
     fn keeps_time_order_and_refuses_blanks_and_repeats() {
         let mut notes = Notes::default();

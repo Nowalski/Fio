@@ -12,8 +12,8 @@ pub(super) struct Loop {
     end: Option<f64>,
     /// Set on load; the saved time is applied once the duration is known.
     pub(super) resume: bool,
-    /// History was cleared while this file played: don't write it back.
-    forget: bool,
+    /// Cleared locally on Forget, invalidated on disk by any other window.
+    history: Option<model::History>,
     /// When the resume time was last written while playing.
     saved_at: Option<std::time::Instant>,
     /// Track memory: waiting for the first track list, the file's own
@@ -98,7 +98,7 @@ impl Desktop {
     ) -> std::io::Result<()> {
         // An older save still being written must not land after this.
         self.saver.flush();
-        match model::edit_recent(self.private, &edit) {
+        match model::edit_recent(self.private, self.ab.history.as_ref(), &edit) {
             Ok(list) => {
                 self.recent.replace(list);
                 Ok(())
@@ -114,9 +114,10 @@ impl Desktop {
     /// its tracks and timing. Bookmarks and markers stay. False if the disk
     /// refused.
     pub(super) fn history_clear(&mut self) -> bool {
-        self.ab.forget = true;
-        let list = self.recent_edit(Vec::clear).is_ok();
-        list & model::clear_resume(self.private).is_ok()
+        self.ab.history = None;
+        self.recent.borrow_mut().clear();
+        self.saver.flush();
+        model::History::clear(self.private).is_ok()
     }
 
     // ----- Resume ------------------------------------------------------
@@ -130,10 +131,13 @@ impl Desktop {
 
     fn resume_write(&self, later: bool) {
         // Turning recent files off keeps nothing about a file, as on Windows.
-        if !self.loaded || self.live || !self.prefs.history || self.ab.forget {
+        if !self.loaded || self.live || !self.prefs.history {
             return;
         }
-        self.tracks_save(later);
+        let Some(history) = &self.ab.history else {
+            return;
+        };
+        self.tracks_save(later, history);
         // Before the saved place was applied there is no newer one to keep.
         if !self.prefs.resume || self.ab.resume {
             return;
@@ -163,8 +167,9 @@ impl Desktop {
                 if later {
                     edit(&mut self.recent.borrow_mut());
                     let private = self.private;
+                    let history = history.clone();
                     self.saver.later(Box::new(move || {
-                        let _ = model::edit_recent(private, &edit);
+                        let _ = model::edit_recent(private, Some(&history), &edit);
                     }));
                 } else {
                     let _ = self.recent_edit(edit);
@@ -177,14 +182,13 @@ impl Desktop {
                 duration: self.duration,
             })
             .map(|saved| serde_json::to_vec(&saved));
-        let write = move || match bytes {
-            Some(Ok(bytes)) => {
-                let _ = model::write_private(&path, &bytes);
-            }
-            Some(Err(_)) => {}
-            None => {
-                let _ = std::fs::remove_file(path);
-            }
+        let history = history.clone();
+        let write = move || {
+            let _ = history.update(|| match bytes {
+                Some(Ok(bytes)) => model::write_private(&path, &bytes),
+                Some(Err(e)) => Err(std::io::Error::other(e)),
+                None => std::fs::remove_file(path),
+            });
         };
         if later {
             self.saver.later(Box::new(write));
@@ -214,7 +218,9 @@ impl Desktop {
     /// Ask for a resume check once this file reports its duration.
     pub(super) fn resume_arm(&mut self) {
         self.ab.resume = true;
-        self.ab.forget = false;
+        self.ab.history = self
+            .local()
+            .and_then(|_| model::History::open(self.private));
         self.ab.tracks_pending = true;
         self.ab.tracks_auto = None;
         self.ab.tracks_saved.take();
@@ -244,7 +250,7 @@ impl Desktop {
 
     /// Keep what the viewer changed from the file's own choice; going back
     /// to it removes the entry.
-    fn tracks_save(&self, later: bool) {
+    fn tracks_save(&self, later: bool, history: &model::History) {
         let Some(auto) = &self.ab.tracks_auto else {
             return;
         };
@@ -269,10 +275,11 @@ impl Desktop {
             }
         };
         if later {
+            let history = history.clone();
             self.saver.later(Box::new(move || {
-                let _ = write();
+                let _ = history.update(write);
             }));
-        } else if write().is_err() {
+        } else if history.update(write).is_err() {
             return;
         }
         self.ab.tracks_saved.replace(keep);

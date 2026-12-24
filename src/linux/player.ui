@@ -100,15 +100,50 @@
                 <property name="visible">True</property>
                 <property name="tooltip-text">Queue  ·  Q</property>
                 <child>
-                  <object class="GtkImage" id="queue_icon">
+                  <object class="GtkBox">
                     <property name="visible">True</property>
-                    <property name="icon-name">view-list-symbolic</property>
-                    <property name="pixel-size">18</property>
+                    <property name="spacing">7</property>
+                    <child>
+                      <object class="GtkImage" id="queue_icon">
+                        <property name="visible">True</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="queue_label">
+                        <property name="visible">False</property>
+                        <property name="label">Queue</property>
+                      </object>
+                    </child>
                   </object>
                 </child>
                 <style>
                   <class name="ic"/>
                 </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="header_lab">
+                <property name="focus-on-click">False</property>
+                <property name="visible">False</property>
+                <property name="tooltip-text">Frame Lab  ·  L to compare with another video</property>
+                <child>
+                  <object class="GtkBox">
+                    <property name="visible">True</property>
+                    <property name="spacing">7</property>
+                    <child>
+                      <object class="GtkImage" id="header_lab_icon">
+                        <property name="visible">True</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="visible">True</property>
+                        <property name="label">Frame Lab</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <style><class name="ic"/></style>
               </object>
             </child>
             <child>
@@ -2208,7 +2243,7 @@
                           <object class="GtkButton" id="add_note">
                             <property name="visible">True</property>
                             <property name="label">Add note</property>
-                            <property name="tooltip-text">Add a timecoded note at the current frame (Enter)</property>
+                            <property name="tooltip-text">Save the note at the displayed time (Enter)</property>
                             <style>
                               <class name="primary"/>
                             </style>
@@ -2331,6 +2366,45 @@
                       </object>
                     </child>
                     <child>
+                      <object class="GtkBox" id="scene_preview">
+                        <property name="visible">False</property>
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">8</property>
+                        <child>
+                          <object class="GtkLabel" id="scene_summary">
+                            <property name="visible">True</property>
+                            <property name="wrap">True</property>
+                            <property name="max-width-chars">38</property>
+                            <property name="xalign">0</property>
+                            <style><class name="kicker"/></style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="visible">True</property>
+                            <property name="spacing">6</property>
+                            <property name="homogeneous">True</property>
+                            <child>
+                              <object class="GtkButton" id="scene_cancel">
+                                <property name="visible">True</property>
+                                <property name="label">Cancel</property>
+                                <property name="tooltip-text">Discard the preview and restore your markers</property>
+                                <style><class name="soft"/></style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton" id="scene_replace">
+                                <property name="visible">True</property>
+                                <property name="label">Replace</property>
+                                <property name="tooltip-text">Replace this video's markers with the preview</property>
+                                <style><class name="soft"/></style>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
                       <object class="GtkEntry" id="scene_name">
                         <property name="visible">True</property>
                         <property name="placeholder-text">Scene name (optional)</property>
@@ -2338,7 +2412,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkBox">
+                      <object class="GtkBox" id="scene_edit">
                         <property name="visible">True</property>
                         <property name="spacing">6</property>
                         <child>
@@ -2390,7 +2464,7 @@
                           <object class="GtkButton" id="scene_import">
                             <property name="visible">True</property>
                             <property name="label">Import…</property>
-                            <property name="tooltip-text">Apply a Fio scene marker file (JSON) to this video</property>
+                            <property name="tooltip-text">Preview a Fio scene marker file (JSON) with warnings off</property>
                             <style>
                               <class name="soft"/>
                             </style>
@@ -3149,7 +3223,7 @@
               </packing>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="GtkLabel" id="help_seek">
                 <property name="visible">True</property>
                 <property name="label">← →</property>
                 <property name="xalign">1</property>
