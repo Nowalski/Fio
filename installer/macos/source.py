@@ -8,15 +8,50 @@ build it. This is the corresponding source for the GPL and LGPL parts of the
 macOS download. Fio's own source is in the release's Corresponding-Source zip.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
+import tempfile
 import zipfile
 
 
 def run(*args):
     return subprocess.run([str(a) for a in args], check=True, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True).stdout
+
+
+# GitLab has served bzip2 bytes for the .tar.gz URL. This exact Homebrew
+# recipe has one source and no resources or patches. Keep its original pin.
+FONTCONFIG_RECIPE = "eeaa2c4247365c60b9a7d8f9e4334f5f718021f250f447117bb0e539f5f48d30"
+FONTCONFIG_SOURCE = "cecf4125622ed674d5630b6deaeff43e3695afe197bdcc560363a1820d858112"
+MIRROR = ("https://github.com/Nowalski/Fio/releases/download/v0.1.18/"
+          "Fio-0.1.18-macOS-arm64-Runtime-Source.zip")
+MIRROR_SHA256 = "7a71f5332a9e6399f9d06d4cb9a517e1bec138e44a7bdfac48a23e094428d99b"
+
+
+def recover_fontconfig(folder, recipe, output):
+    if folder != "fontconfig-2.18.4" or hashlib.sha256(recipe.read_bytes()).hexdigest() != FONTCONFIG_RECIPE:
+        return False
+    with tempfile.TemporaryDirectory() as temp:
+        archive = Path(temp) / "source.zip"
+        run("curl", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
+            "--retry", "2", "--max-time", "180", "--output", archive, MIRROR)
+        digest = hashlib.sha256()
+        with archive.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        if digest.hexdigest() != MIRROR_SHA256:
+            raise SystemExit("Unexpected macOS source bundle checksum")
+        with zipfile.ZipFile(archive) as prior:
+            member, = (n for n in prior.namelist()
+                       if n.startswith(folder + "/") and n.endswith("--fontconfig-2.18.4.tar.gz"))
+            data = prior.read(member)
+        if hashlib.sha256(data).hexdigest() != FONTCONFIG_SOURCE:
+            raise SystemExit("Unexpected fontconfig source checksum")
+        output.writestr(member, data)
+        print(f"Recovered {member} from {MIRROR} and verified the original Homebrew checksum")
+        return True
 
 
 def main():
@@ -39,11 +74,15 @@ def main():
             # Homebrew keeps the exact recipe it installed inside the keg.
             recipe = Path(run("brew", "--prefix").strip()) / "Cellar" / name / row["version"] / ".brew" / f"{name}.rb"
             z.write(recipe, f"{folder}/{name}.rb")
+            readme.append(f"{name} {row['version']}  license: {row['license']}  {row['homepage']}")
             cache = Path(run("brew", "--cache").strip())
             before = set((cache / "downloads").glob("*"))
             try:
                 run("brew", "fetch", "--build-from-source", "--retry", name)
             except subprocess.CalledProcessError as err:
+                if recover_fontconfig(folder, recipe, z):
+                    readme.append(f"  Verified source mirror {MIRROR} (archive SHA-256 {MIRROR_SHA256})")
+                    continue
                 raise SystemExit(f"Could not fetch the source of {name}:\n{err.output}")
             # The main source (an archive, or a checkout folder for git
             # sources) plus any resources and patches this fetch downloaded.
@@ -59,7 +98,6 @@ def main():
                             z.write(f, f"{folder}/{path.name}/{f.relative_to(path)}")
                 elif not path.name.endswith(".incomplete"):
                     z.write(path, f"{folder}/{path.name}")
-            readme.append(f"{name} {row['version']}  license: {row['license']}  {row['homepage']}")
         z.writestr("formulas.json", json.dumps(manifest["formulas"], indent=2) + "\n")
         z.writestr("README.txt", "\n".join(readme) + "\n")
     print(f"Wrote {args.output} ({args.output.stat().st_size // 1048576} MiB)")
