@@ -784,7 +784,7 @@ impl App {
                 'F' => FULL,
                 'Q' => QUEUE,
                 'N' => AUTOFOCUS,
-                'G' => CLOCK,
+                'G' => GO_TO_TIME,
                 'M' => VOL,
                 'S' => SUB,
                 'H' => TOGGLE_CAPTIONS,

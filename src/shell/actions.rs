@@ -1580,10 +1580,12 @@ impl App {
                     self.sync_labels();
                     self.hud_reveal(false);
                 }
-                CLOCK if self.full.is_none() && self.loaded && self.stream.is_none() => {
-                    if self.drawer != Drawer::Lab {
-                        self.toggle(Drawer::Lab);
-                    }
+                CLOCK | GO_TO_TIME
+                    if (id == GO_TO_TIME || self.full.is_none())
+                        && self.loaded
+                        && self.stream.is_none() =>
+                {
+                    self.open_tool(Drawer::Lab);
                     // Unsaved scene edits can keep their panel open.
                     if self.drawer == Drawer::Lab {
                         SetFocus(self.ctrl(TIME));

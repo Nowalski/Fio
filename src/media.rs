@@ -368,6 +368,13 @@ pub fn encode_playlist(paths: &[PathBuf]) -> io::Result<Vec<u8>> {
     validate_queue_count(paths.len())?;
     let mut text = String::from("#EXTM3U\n");
     for path in paths {
+        // Explicit open accepts recognized file signatures. Playlists only
+        // admit known extensions, so this entry would disappear on reopen.
+        if !file_name_is_media(path) {
+            return Err(io::Error::other(
+                "A file lacks a recognized media extension. Save as .fioqueue instead.",
+            ));
+        }
         let line = path
             .to_str()
             .filter(|p| !p.contains(['\n', '\r']))
@@ -764,6 +771,30 @@ mod tests {
         );
         assert!(decode_list(vec![0xff, 0xfe, 0x00, 0xd8]).is_err());
     }
+    #[test]
+    fn playlist_export_warns_before_losing_explicit_media() {
+        let dir = std::env::temp_dir().join(format!("fio-extension-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let files = [dir.join("a.mp4"), dir.join("b"), dir.join("c.unknown")];
+        for path in &files {
+            std::fs::write(path, b"\x00\x00\x00\x20ftypisom\x00\x00\x00\x00").unwrap();
+            assert!(explicit_file(path));
+        }
+        assert!(encode_playlist(&files[..1]).is_ok());
+        for path in &files[1..] {
+            let err = encode_playlist(&[files[0].clone(), path.clone()]).unwrap_err();
+            assert!(err.to_string().contains(".fioqueue"));
+        }
+        let saved = dir.join("saved.fioqueue");
+        std::fs::write(&saved, encode_queue(&files).unwrap()).unwrap();
+        assert_eq!(saved_queue(&saved, &|| false).unwrap(), (files.to_vec(), 0));
+        std::fs::remove_file(saved).unwrap();
+        for path in files {
+            std::fs::remove_file(path).unwrap();
+        }
+        std::fs::remove_dir(dir).unwrap();
+    }
+
     #[test]
     fn playlist_order_and_scope() {
         let root = std::env::temp_dir().join(format!("fio-playlist-{}", std::process::id()));

@@ -106,10 +106,18 @@ impl Queue {
         self.add(files);
     }
     pub fn add(&mut self, files: Vec<PathBuf>) {
+        self.add_scanned(crate::core::ScannedFiles {
+            files,
+            ..Default::default()
+        });
+    }
+    pub fn add_scanned(&mut self, scan: crate::core::ScannedFiles) {
         let old_len = self.files.len();
         let mut known: std::collections::HashSet<_> = self.files.iter().cloned().collect();
-        for f in files {
-            if known.insert(f.clone()) {
+        for (row, f) in scan.files.into_iter().enumerate() {
+            // Record list entries too so a folder added afterwards cannot
+            // append them again. Only another authored row may repeat them.
+            if known.insert(f.clone()) || scan.listed.contains(&row) {
                 self.keys.push(title(&f).to_lowercase());
                 self.files.push(f);
             }
@@ -216,6 +224,19 @@ impl Queue {
         self.current
             .and_then(|i| self.files.get(i))
             .map(PathBuf::as_path)
+    }
+    /// A comparison using the playing file should stay on its occurrence,
+    /// even if the same path also appears earlier in a playlist.
+    pub fn ensure_file(&mut self, path: PathBuf) -> usize {
+        if let Some(i) = self.current.filter(|&i| self.files.get(i) == Some(&path)) {
+            return i;
+        }
+        if let Some(i) = self.files.iter().position(|file| file == &path) {
+            return i;
+        }
+        let i = self.files.len();
+        self.add(vec![path]);
+        i
     }
     pub fn slide(&mut self, i: usize, delta: isize) -> Option<usize> {
         let j = i.checked_add_signed(delta)?;
@@ -589,6 +610,63 @@ pub fn doctor(i: &Info, s: &State, hardware: bool) -> Vec<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn playlist_repeats_survive_navigation_edits_append_and_export() {
+        let dir = std::env::temp_dir().join(format!("fio-repeat-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let a = dir.join("a.mp4");
+        let b = dir.join("b.mp4");
+        let list = dir.join("list.pls");
+        let saved = dir.join("saved.fioqueue");
+        let m3u = dir.join("repeat.m3u8");
+        fs::write(&a, b"fixture").unwrap();
+        fs::write(&b, b"fixture").unwrap();
+        fs::write(
+            &list,
+            b"[playlist]\nFile1=a.mp4\nFile2=b.mp4\nFile3=a.mp4\n",
+        )
+        .unwrap();
+        let scan = |inputs| {
+            let (rows, bad, _) = crate::core::scan(inputs, &Default::default());
+            assert_eq!(bad, 0);
+            rows
+        };
+        let mut q = Queue::default();
+        q.add_scanned(scan(vec![list.clone()]));
+        assert_eq!(q.files, [a.clone(), b.clone(), a.clone()]);
+        fs::write(&saved, crate::media::encode_queue(&q.files).unwrap()).unwrap();
+        fs::write(&m3u, crate::media::encode_playlist(&q.files).unwrap()).unwrap();
+        for path in [&saved, &m3u] {
+            let mut reopened = Queue::default();
+            reopened.add_scanned(scan(vec![path.clone()]));
+            assert_eq!(reopened.files, q.files);
+        }
+        q.select(1, None);
+        assert_eq!(q.adjacent(-1, false), Some(0));
+        assert_eq!(q.adjacent(1, false), Some(2));
+        q.filter("a.mp4".into());
+        let last = q.selected(1).unwrap();
+        assert_eq!(last, 2);
+        q.select(last, None);
+        assert_eq!(q.ensure_file(a.clone()), last);
+        q.filter(String::new());
+        q.toggle_shuffle(42);
+        assert_eq!(q.slide(last, -1), Some(1));
+        assert_eq!(q.current, Some(1));
+        let next = q.step(1, false).unwrap();
+        q.select(next.index, Some(next));
+        assert_eq!(q.adjacent(-1, false), Some(1));
+        assert_eq!(q.adjacent(1, false), Some(2 - next.index));
+        // Ordinary files and folders still deduplicate. List rows do not.
+        q.add_scanned(scan(vec![dir.clone(), list.clone(), a.clone()]));
+        assert_eq!(q.files.len(), 6);
+        assert_eq!(&q.files[3..], [a.clone(), b.clone(), a.clone()]);
+        for path in [list, saved, m3u, a, b] {
+            fs::remove_file(path).unwrap();
+        }
+        fs::remove_dir(dir).unwrap();
+    }
+
     #[test]
     fn doctor_separates_sdr_source_from_reported_pq_target() {
         let info = Info {
