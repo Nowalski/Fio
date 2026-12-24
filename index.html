@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark"><meta name="theme-color" content="#0e1219">
-<title>Fio — Windows + Linux Media Player</title>
-<meta name="description" content="Fio is a free, open-source media player for Windows and Linux. Clean when you just want to watch, frame-precise when you want to see what changed. No account, ads or analytics.">
-<meta property="og:title" content="Fio — Windows + Linux Media Player"><meta property="og:description" content="A free, open-source media player for Windows and Linux, with subtitle search, Frame Lab and video scopes.">
+<title>Fio — Media player for Windows and Linux · macOS preview</title>
+<meta name="description" content="Fio is a free, open-source media player for Windows and Linux with a preview for Apple Silicon Macs. Compare videos frame by frame, search subtitles and save review notes locally.">
+<meta property="og:title" content="Fio — Windows, Linux and macOS preview"><meta property="og:description" content="A free, open-source media player with subtitle search, Frame Lab and video scopes.">
 <meta property="og:image" content="https://nowalski.github.io/Fio/assets/og-card.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:url" content="https://nowalski.github.io/Fio/"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css">
@@ -59,7 +59,7 @@
 <div class="wrap">
 <div class="hero-copy">
 <h1 id="hero-title">Watch closely.</h1>
-<p class="lede">A free, open-source media player for Windows and Linux. Clean when you just want to watch, frame-precise when you want to see what changed.</p>
+<p class="lede">A free, open-source media player for Windows and Linux, with a <a href="#mac-preview">macOS preview</a>. Watch a movie or compare two cuts frame by frame.</p>
 <div class="actions">
 <a class="button primary" href="#download">Download Fio <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
 <a class="button ghost" href="https://github.com/Nowalski/Fio">View source <svg aria-hidden="true"><use href="#i-out"/></svg></a>
@@ -75,7 +75,7 @@
 <header class="section-head"><h2 id="tools-title">Small tools that respect your evening.</h2><p>Nothing is uploaded, and nothing changes until you choose.</p></header>
 <div class="bento">
 <article class="card card-search">
-<div class="card-copy"><h3><svg class="ic" aria-hidden="true"><use href="#g-search"/></svg>Search subtitle lines</h3><p>Press <kbd>Ctrl</kbd> <kbd>F</kbd> to find any line in a local SRT or WebVTT file, ignoring case and accents. Choose a line and Fio plays from there.</p></div>
+<div class="card-copy"><h3><svg class="ic" aria-hidden="true"><use href="#g-search"/></svg>Search subtitle lines</h3><p>Press <kbd>Ctrl</kbd> <kbd>F</kbd> to search a local SRT, WebVTT or ASS/SSA file. Case and accents don’t matter. Choose a line to play from there.</p></div>
 <figure class="duo"><div class="duo-stage"><img class="duo-back" src="./assets/search-player.webp" width="1166" height="768" loading="lazy" alt="Fio playing with a subtitle line on screen."><picture class="duo-front"><source media="(max-width: 980px)" srcset="./assets/search-lines.webp" width="540" height="372"><img src="./assets/search-panel.webp" width="540" height="600" loading="lazy" alt="Subtitle search listing five lines with timestamps; the current line, “One more pass across the lake.”, is highlighted."></picture></div></figure>
 </article>
 <article class="card">
@@ -188,20 +188,25 @@
 </section>
 
 <section id="download" class="download" aria-labelledby="download-title"><div class="wrap section">
-<header class="section-head center"><h2 id="download-title">Ready to play.</h2><p>Free. No sign-in or subscription.</p><p class="eyebrow">Version 0.1.18</p></header>
+<header class="section-head center"><h2 id="download-title">Ready to play.</h2><p>Free. No sign-in or subscription.</p><p class="eyebrow">Version 0.1.19</p></header>
 <div class="get">
 <article class="get-card">
 <h3><svg aria-hidden="true"><use href="#i-win"/></svg> Windows 11 x64</h3>
-<div class="actions"><a class="button primary" href="https://github.com/Nowalski/Fio/releases/download/v0.1.18/Fio-0.1.18-Setup-x64.msi">Windows installer <svg aria-hidden="true"><use href="#i-arrow"/></svg></a><a class="button ghost" href="https://github.com/Nowalski/Fio/releases/download/v0.1.18/Fio-0.1.18-win64-Portable.zip">Portable ZIP <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
-<p>Everything on this page. Playback runtime included, no codec packs needed.</p>
+<div class="actions"><a class="button primary" href="https://github.com/Nowalski/Fio/releases/download/v0.1.19/Fio-0.1.19-Setup-x64.msi">Windows installer <svg aria-hidden="true"><use href="#i-arrow"/></svg></a><a class="button ghost" href="https://github.com/Nowalski/Fio/releases/download/v0.1.19/Fio-0.1.19-win64-Portable.zip">Portable ZIP <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
+<p>Playback runtime included. Choose the installer for a Start menu shortcut or extract the portable ZIP and run Fio directly.</p>
 </article>
 <article class="get-card">
 <h3><svg aria-hidden="true"><use href="#i-linux"/></svg> Linux</h3>
-<div class="actions"><a class="button primary" href="https://github.com/Nowalski/Fio/releases/download/v0.1.18/fio-player_0.1.18_amd64.deb">Download .deb <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
-<p>The official <code>.deb</code> is tested on <strong>Debian 13 amd64</strong> and uses your system libmpv. Other Linux distributions aren't verified. It has the same viewing and review tools as Windows, from Frame Lab and scopes to the HDR inspector and mini player; install updates with apt. <a href="https://github.com/Nowalski/Fio/blob/main/docs/linux.md">Linux guide</a>.</p>
+<div class="actions"><a class="button primary" href="https://github.com/Nowalski/Fio/releases/download/v0.1.19/fio-player_0.1.19_amd64.deb">Download .deb <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
+<p>Tested on <strong>Debian 13 amd64</strong> with system libmpv. Install updates with apt. Other distributions are unverified. <a href="https://github.com/Nowalski/Fio/blob/main/docs/linux.md">Linux guide</a></p>
 </article>
 </div>
-<p class="release-links"><a href="https://github.com/Nowalski/Fio/releases/latest">macOS (early, Apple Silicon)</a><a href="https://github.com/Nowalski/Fio/releases/tag/v0.1.18">Release notes</a><a href="https://github.com/Nowalski/Fio/releases/download/v0.1.18/Fio-0.1.18-SHA256SUMS.txt">Checksums</a><a href="https://github.com/Nowalski/Fio/releases/download/v0.1.18/Fio-0.1.18-Corresponding-Source.zip">Corresponding source</a></p>
+<article id="mac-preview" aria-labelledby="mac-title">
+<div><h3 id="mac-title">macOS preview</h3><p>Apple Silicon · macOS 15 or later</p></div>
+<p>Testing on Mac hardware is limited. Apple hasn’t notarized this build. Read the <a href="https://github.com/Nowalski/Fio/blob/main/docs/macos-development.md">Mac notes</a> before opening it.</p>
+<a class="button ghost" href="https://github.com/Nowalski/Fio/releases/latest">Mac ZIP on GitHub <svg aria-hidden="true"><use href="#i-out"/></svg></a>
+</article>
+<p class="release-links"><a href="https://github.com/Nowalski/Fio/releases/tag/v0.1.19">Release notes</a><a href="https://github.com/Nowalski/Fio/releases/download/v0.1.19/Fio-0.1.19-SHA256SUMS.txt">Checksums</a><a href="https://github.com/Nowalski/Fio/releases/download/v0.1.19/Fio-0.1.19-Corresponding-Source.zip">Corresponding source</a></p>
 <div class="platform-shots">
 <figure><img src="./assets/player.webp" width="1166" height="768" loading="lazy" alt="Fio on Windows paused on the mountain lake demo with its main menu open."><figcaption>Windows 11</figcaption></figure>
 <figure><img src="./assets/debian-player.webp" width="1166" height="720" loading="lazy" alt="Fio on Linux, a GTK window paused on the lake demo with the subtitle “The light is going.”"><figcaption>Linux · GTK</figcaption></figure>
@@ -211,7 +216,7 @@
 
 <footer><div class="wrap foot">
 <a href="./" class="brand"><img src="./favicon.svg" width="24" height="24" alt="">Fio</a>
-<p>Windows + Linux Media Player. Local by default.</p>
+<p>Windows · Linux · macOS preview</p>
 <nav aria-label="Footer"><a href="https://github.com/Nowalski/Fio">GitHub</a><a href="https://github.com/Nowalski/Fio/releases">Releases</a><a href="https://github.com/Nowalski/Fio/issues">Report an issue</a><a href="https://github.com/Nowalski/Fio/blob/main/LICENSE">GPL-3.0-or-later</a></nav>
 </div></footer>
 </body>
