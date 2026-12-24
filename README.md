@@ -6,7 +6,7 @@
 
 **A local media player and frame review toolkit**
 
-A free, open-source media player for Windows and Linux.<br>
+A free, open-source media player for Windows and Linux, with a preview for Apple Silicon Macs.<br>
 Clean when you just want to watch. Frame-precise when you want to see what changed.
 
 <a href="https://github.com/Nowalski/Fio/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/Nowalski/Fio?label=stable&amp;color=168d78"></a>
@@ -17,7 +17,7 @@ Clean when you just want to watch. Frame-precise when you want to see what chang
 
 **[Download Fio](#download)** · [Website](https://nowalski.github.io/Fio/) · [Quick start](QUICKSTART.md) · [Benchmarks](bench/PEER_PLAYERS.md) · [Report a bug](https://github.com/Nowalski/Fio/issues)
 
-<sub>Windows · Linux · No account, ads or analytics</sub>
+<sub>Windows · Linux · macOS preview · No account, ads or analytics</sub>
 
 <br>
 
@@ -51,7 +51,7 @@ Choose a package below, or open the [latest stable release](https://github.com/N
 
 ## New since 0.1.9
 
-- **macOS preview:** a self-contained app for Apple Silicon. It is unsigned and untested on real Macs; see the [changelog](CHANGELOG.md).
+- **macOS preview** runs on Apple Silicon with macOS 15 or later. Automated checks cover decoding and rendering. Physical display and audio testing remain limited. See the [Mac notes](docs/macos-development.md).
 - **Linux:** HDR movies are tone mapped, portrait phone videos turn correctly, the screen stays on while a video plays, <kbd>Ctrl</kbd>+wheel zooms the picture and <kbd>G</kbd> jumps to a typed time.
 - **Windows and Linux:** subtitles in a `Subs` folder next to the video load on their own.
 
@@ -153,6 +153,7 @@ The test PC ran Windows 11 on a Ryzen 7 9800X3D with an RTX 5080, using syntheti
 
 - 64-bit Windows and PowerShell
 - [Rust 1.91+ with the MSVC toolchain](https://www.rust-lang.org/tools/install)
+- [NASM for Windows](https://www.nasm.us/) on PATH to build the update verifier. Run `nasm -v` to check the installation.
 - [Visual Studio C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the Windows SDK
 - an x64 `libmpv-2.dll` with client API 2.6 or later, from a trusted source, with its own notices and any companion libraries it requires
 

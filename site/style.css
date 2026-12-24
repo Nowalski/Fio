@@ -156,6 +156,13 @@ h2{font-size:clamp(1.9rem,3.8vw,3rem);line-height:1.1;letter-spacing:-.03em;font
 .get-card h3{display:flex;align-items:center;gap:.65rem;font-size:1.25rem;letter-spacing:-.02em;font-weight:650}
 .get-card h3 svg{width:1.35rem;height:1.35rem;color:var(--mint)}
 .get-card>p{color:var(--mute);font-size:.96rem}
+.lede a{text-decoration-color:var(--mint);text-decoration-thickness:1px}
+.lede a:hover{color:var(--mint)}
+#mac-preview{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:clamp(1.2rem,3vw,3rem);padding:1.6rem 1.5rem;border-bottom:1px solid var(--edge)}
+#mac-preview h3{font-size:1.2rem;letter-spacing:-.02em}
+#mac-preview p{font-size:.95rem;color:var(--soft)}
+#mac-preview div p{color:var(--mint);margin-top:.18rem}
+#mac-preview:target h3{color:var(--mint)}
 .release-links{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem 1.8rem;margin-top:1.4rem}
 .release-links a{color:var(--mint);text-decoration:none}
 .release-links a:hover{text-decoration:underline}
@@ -181,6 +188,7 @@ h2{font-size:clamp(1.9rem,3.8vw,3rem);line-height:1.1;letter-spacing:-.03em;font
 }
 
 @media (max-width:900px){
+  #mac-preview{grid-template-columns:minmax(0,1fr);gap:.9rem;justify-items:start}
   :root{scroll-padding-top:6.5rem}
   .nav{flex-wrap:wrap;row-gap:.35rem;padding-top:.6rem}
   .nav-links{order:5;width:100%;overflow-x:auto;gap:1.3rem;padding:.1rem 0 .6rem}

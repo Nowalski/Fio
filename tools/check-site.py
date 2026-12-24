@@ -41,6 +41,10 @@ def verify(browser, url, width, height, reduced, js=True):
     assert page.get_by_text(f"Version {version}",exact=True).count()==1,version
     assert page.get_by_role("link",name="Windows installer").is_visible()
     assert page.get_by_role("link",name="Download .deb").count()==1
+    preview=page.locator("#mac-preview")
+    assert preview.is_visible() and "Apple Silicon" in preview.inner_text()
+    assert "macOS 15" in preview.inner_text() and "notarized" in preview.inner_text()
+    assert preview.get_by_role("link",name="Mac ZIP on GitHub").get_attribute("href")=="https://github.com/Nowalski/Fio/releases/latest"
     for a in page.locator('a[href^="#"]').all():
         dst=a.get_attribute("href")
         if dst!="#":
@@ -63,6 +67,8 @@ def verify(browser, url, width, height, reduced, js=True):
         page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
         page.wait_for_timeout(300 if reduced else 730)
         page.screenshot(path=str(OUT/f"fio-pages-{width}.png"))
+        page.locator("#download .get").scroll_into_view_if_needed()
+        preview.screenshot(path=str(OUT/f"fio-mac-preview-{width}.png"))
     context.close()
     print(f"PASS /Fio/ viewport={width}×{height} reduced={reduced} js={js}",flush=True)
 
