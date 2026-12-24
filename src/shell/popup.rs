@@ -141,7 +141,7 @@ fn icon(id: usize, label: &str) -> Option<&'static str> {
         INTRO_FIND => art::SEARCH,
         REPLAY_GAIN | STEREO_MIX => art::SLIDERS,
         COPY_TIME => art::CLOCK,
-        SAVE_PLAYLIST => art::DOWNLOAD,
+        SAVE_PLAYLIST | EXPORT_SRT => art::DOWNLOAD,
         SUB_SPEED_MENU => art::SPEED,
         COPY_SUB_LINE | COPY_FRAME_SUBS => art::COPY,
         SCREENSHOT_SUBS => art::CAMERA,

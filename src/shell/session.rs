@@ -472,6 +472,7 @@ impl App {
         self.preview_cancel(true);
         self.hdr_cancel();
         self.source_generation = self.source_generation.wrapping_add(1);
+        self.autosub_forget();
         self.source_identity = None;
         self.set_captions_hidden(false);
         self.fail = None;

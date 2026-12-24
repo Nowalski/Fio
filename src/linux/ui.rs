@@ -199,6 +199,7 @@ const CLICKS: &[&str] = &[
     "update",
     "look_reset",
     "autosub",
+    "export_srt",
     "add_note",
     "jump_note",
     "del_note",
@@ -289,6 +290,7 @@ const FILES: &[&str] = &[
     "scene_export",
     "whisper_cli",
     "whisper_model",
+    "export_srt",
     "export_notes",
     "add_audio",
 ];
@@ -1656,6 +1658,7 @@ impl Ui {
             "whisper_cli" => (c"Choose the whisper-cli program", 0, None),
             "whisper_model" => (c"Choose a whisper.cpp model (ggml-*.bin)", 0, None),
             "export_notes" => (c"Export review notes", 1, Some(c"Fio review notes.md")),
+            "export_srt" => (c"Save generated subtitles", 1, Some(c"Subtitles.srt")),
             "add_audio" => (c"Add a separate audio file", 0, None),
             _ => (c"Open media", 0, None),
         };

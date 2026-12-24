@@ -24,6 +24,22 @@ const CLI: &str = "whisper-cli";
 /// The track title shown in subtitle menus.
 pub const TRACK: &str = "Whisper (local)";
 
+/// Called only after a native Save As dialog, including overwrite confirmation.
+/// Read before opening the destination so a failed read cannot empty a file.
+pub fn save_srt(source: &Path, dest: &Path) -> Result<(), &'static str> {
+    if !dest.is_absolute() || !crate::media::extension(dest, &["srt"]) {
+        return Err("Choose a file with the .srt extension.");
+    }
+    if dest.parent() == source.parent() {
+        return Err("Choose a location outside the temporary transcription folder.");
+    }
+    let contents = fs::read(source).map_err(|_| "Generated subtitles are no longer available.")?;
+    if contents.is_empty() {
+        return Err("The generated subtitles are empty.");
+    }
+    fs::write(dest, contents).map_err(|_| "Could not save subtitles. Choose another location.")
+}
+
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Tools {
@@ -387,6 +403,24 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_srt_export_survives_job_cleanup_and_preserves_existing_files_on_error() {
+        let dir = private_dir().unwrap();
+        let job = dir.join("job");
+        fs::create_dir(&job).unwrap();
+        let source = job.join("subtitles.srt");
+        let output = dir.join("Saved.SRT");
+        let srt = "1\n00:00:01,000 --> 00:00:02,000\nCafé\n";
+        fs::write(&source, srt).unwrap();
+        assert!(save_srt(&source, &source).is_err());
+        assert!(save_srt(&source, &dir.join("movie.mp4")).is_err());
+        save_srt(&source, &output).unwrap();
+        fs::remove_dir_all(job).unwrap();
+        assert!(save_srt(&source, &output).is_err());
+        assert_eq!(fs::read_to_string(output).unwrap(), srt);
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn reads_whisper_progress_lines() {

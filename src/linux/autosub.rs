@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 /// while the file plays; dropping it deletes the private folder.
 #[derive(Default)]
 pub(super) struct Autosub {
-    job: Option<(PathBuf, Job, bool)>,
+    job: Option<(PathBuf, Job, Option<PathBuf>)>,
 }
 
 const IDLE: &str = "Generate subtitles with whisper.cpp…";
@@ -19,7 +19,7 @@ fn wake() {
 
 impl Desktop {
     pub(super) fn autosub_click(&mut self) -> Result<(), String> {
-        if let Some((_, _, false)) = &self.autosub.job {
+        if let Some((_, _, None)) = &self.autosub.job {
             self.autosub.job = None;
             self.autosub_label();
             self.toast("Transcription stopped.");
@@ -47,7 +47,7 @@ impl Desktop {
             tracks.map(|t| (t.id, t.selected, t.external.as_deref())),
         );
         let job = Job::start(api, voice, cli, model, true, Box::new(wake))?;
-        self.autosub.job = Some((path, job, false));
+        self.autosub.job = Some((path, job, None));
         self.autosub_label();
         self.toast("Transcribing on this computer. Playback continues.");
         Ok(())
@@ -84,7 +84,7 @@ impl Desktop {
         let Some((media, job, finished)) = &self.autosub.job else {
             return;
         };
-        if *finished {
+        if finished.is_some() {
             return;
         }
         let Some(result) = job.poll() else {
@@ -93,11 +93,11 @@ impl Desktop {
             return;
         };
         let same = self.file_path() == Some(media.as_path());
-        if let Some((_, _, finished)) = &mut self.autosub.job {
-            *finished = true;
-        }
         match result {
             Ok(srt) if same => {
+                if let Some((_, _, output)) = &mut self.autosub.job {
+                    *output = Some(srt.clone());
+                }
                 let added = srt
                     .to_str()
                     .map(|srt| self.player.command(&["sub-add", srt, "select", TRACK]));
@@ -109,7 +109,7 @@ impl Desktop {
                     _ => self.toast("whisper.cpp finished, but the subtitles could not be loaded."),
                 }
             }
-            Ok(_) => {}
+            Ok(_) => self.autosub.job = None,
             Err(why) => {
                 self.autosub.job = None;
                 self.toast(&why);
@@ -120,5 +120,22 @@ impl Desktop {
 
     fn autosub_label(&self) {
         self.ui.button_label("autosub", IDLE);
+        self.ui.show("export_srt", self.generated_srt().is_some());
+    }
+
+    fn generated_srt(&self) -> Option<&Path> {
+        let (path, _, output) = self.autosub.job.as_ref()?;
+        if self.file_path() != Some(path.as_path()) {
+            return None;
+        }
+        output.as_deref()
+    }
+
+    pub(super) fn autosub_export(&mut self, dest: &Path) -> Result<(), String> {
+        let source = self.generated_srt().ok_or("Generate subtitles first.")?;
+        let path = model::save_name(dest, "srt")?;
+        crate::autosub::save_srt(source, &path)?;
+        self.toast("Subtitles saved.");
+        Ok(())
     }
 }

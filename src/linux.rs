@@ -1874,6 +1874,7 @@ impl Desktop {
                     | "scene_import"
                     | "scene_export"
                     | "export_notes"
+                    | "export_srt"
             )
         {
             return Err("A different file started while the dialog was open. Try again.".into());
@@ -1893,6 +1894,7 @@ impl Desktop {
             "scene_import" => self.scenes_import(path)?,
             "whisper_cli" | "whisper_model" => self.autosub_chose(op, path)?,
             "export_notes" => self.notes_export(path)?,
+            "export_srt" => self.autosub_export(path)?,
             "add_audio" => self.audio_add(path)?,
             "scene_export" => self.scenes_export(path)?,
             "add_sub" => {
@@ -2128,7 +2130,7 @@ impl Desktop {
                     self.toast("Open a video first, then compare it with another.");
                 }
                 "open" | "folder" | "append" | "save" | "screenshot" | "add_sub" | "compare"
-                | "scene_import" | "scene_export" | "export_notes" | "add_audio" => {
+                | "scene_import" | "scene_export" | "export_notes" | "export_srt" | "add_audio" => {
                     self.dialog_for = self.opened;
                     self.ui.file_dialog(op)
                 }

@@ -2626,6 +2626,16 @@
                         </style>
                       </object>
                     </child>
+                    <child>
+                      <object class="GtkButton" id="export_srt">
+                        <property name="no-show-all">True</property>
+                        <property name="label">Save generated subtitles as SRT…</property>
+                        <property name="tooltip-text">Keep a copy of the transcript after this file closes</property>
+                        <style>
+                          <class name="soft"/>
+                        </style>
+                      </object>
+                    </child>
                     <style>
                       <class name="group"/>
                       <class name="card"/>

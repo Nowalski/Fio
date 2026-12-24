@@ -240,6 +240,12 @@ impl App {
                         false,
                     ),
                     (
+                        EXPORT_SRT,
+                        "Save generated subtitles as SRT…".into(),
+                        self.generated_srt().is_some(),
+                        false,
+                    ),
+                    (
                         TOGGLE_CAPTIONS,
                         "Temporarily hide subtitles\tH".into(),
                         self.info
@@ -1439,6 +1445,9 @@ impl App {
                 }
                 CUE_GO => self.cue_play_selected(),
                 AUTOSUB => self.autosub_click(),
+                EXPORT_SRT if self.generated_srt().is_some() => {
+                    PostMessageW(self.hwnd, PICK, EXPORT_SRT, 0);
+                }
                 CUE_LOAD if self.loaded => {
                     self.cue_expect_reload();
                     PostMessageW(self.hwnd, PICK, ADD_CAPTION, 0);

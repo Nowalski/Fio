@@ -18,9 +18,38 @@ pub enum Pick {
     SceneMarkers,
     WhisperProgram,
     WhisperModel,
+    ExportSrt,
 }
 pub fn pick(parent: usize, mode: Pick) -> windows::core::Result<Vec<PathBuf>> {
     unsafe {
+        if matches!(mode, Pick::ExportSrt) {
+            let dialog: IFileSaveDialog =
+                CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+            dialog.SetOptions(
+                dialog.GetOptions()?
+                    | FOS_FORCEFILESYSTEM
+                    | FOS_OVERWRITEPROMPT
+                    | FOS_DONTADDTORECENT
+                    | FOS_NOCHANGEDIR,
+            )?;
+            dialog.SetTitle(w!("Save generated subtitles"))?;
+            dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+                pszName: w!("SubRip subtitles"),
+                pszSpec: w!("*.srt"),
+            }])?;
+            dialog.SetDefaultExtension(w!("srt"))?;
+            dialog.SetFileName(w!("Subtitles.srt"))?;
+            if let Err(err) = dialog.Show(Some(HWND(parent as _))) {
+                if err.code().0 as u32 == 0x800704C7 {
+                    return Ok(vec![]);
+                }
+                return Err(err);
+            }
+            let name = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let path = name.to_string();
+            CoTaskMemFree(Some(name.as_ptr().cast()));
+            return Ok(vec![PathBuf::from(path?)]);
+        }
         let dialog: IFileOpenDialog =
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
         let mut options = dialog.GetOptions()?
@@ -44,6 +73,7 @@ pub fn pick(parent: usize, mode: Pick) -> windows::core::Result<Vec<PathBuf>> {
             crate::media::LISTS,
         ]);
         let (title, name, pattern) = match mode {
+            Pick::ExportSrt => unreachable!(),
             Pick::Media => {
                 options |= FOS_ALLOWMULTISELECT;
                 media.pop();

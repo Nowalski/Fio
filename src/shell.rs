@@ -283,6 +283,7 @@ const STEREO_MIX: usize = 457;
 const SAVE_PLAYLIST: usize = 458;
 /// Subtitle speed submenu and its rows.
 const SUB_SPEED_MENU: usize = 459;
+const EXPORT_SRT: usize = 460;
 const SUB_SPEED: usize = 2200;
 
 const ETIP: usize = 1;
