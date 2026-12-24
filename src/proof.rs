@@ -124,12 +124,21 @@ impl Harness {
                     shots.push(self.shot(&format!("{prefix}-back{j}"))?);
                 }
                 let before = self.state.position;
-                self.engine.run(&["frame-step"]);
+                self.engine.send(Command::ProofStep);
                 for _ in 0..32 {
                     self.wait("state")?;
-                    if self.state.paused && self.state.position > before + 0.0001 {
+                    if self.state.paused
+                        && !self.state.seeking
+                        && self.state.position > before + 0.0001
+                    {
                         break;
                     }
+                }
+                if !self.state.paused
+                    || self.state.seeking
+                    || self.state.position <= before + 0.0001
+                {
+                    return Err("Forward step did not settle on a later paused frame".into());
                 }
                 shots.push(self.shot(&format!("{prefix}-forward"))?);
                 for ms in [400, 1400, 2200, 5500, 640, 320, 120] {

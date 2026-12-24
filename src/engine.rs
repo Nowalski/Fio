@@ -399,6 +399,8 @@ pub enum Command {
     Letterbox(u64),
     /// Destination, grab from the presenter, include subtitles.
     Shot(PathBuf, bool, bool),
+    /// Only --proof needs a presentation barrier before its D3D11 readback.
+    ProofStep,
     /// With subtitles or without.
     CopyFrame(bool),
     CopySubtitle,
@@ -630,6 +632,25 @@ fn update_backoff(p: &Player, current: &mut f64, seconds: f64) -> Result<(), Str
 fn command_seek(p: &Player, to: f64) -> Result<(), String> {
     p.command(&["seek", &format!("{to:.7}"), "absolute+exact"])
 }
+
+#[derive(Default)]
+struct FrameExports {
+    tag: u64,
+    encoding: Vec<(u64, PathBuf)>,
+    after_seek: Vec<(PathBuf, bool)>,
+}
+
+impl FrameExports {
+    // mpv encodes the PNG asynchronously. Keep the destination until its reply.
+    fn submit(&mut self, p: &Player, dest: PathBuf, subtitles: bool) -> Result<(), String> {
+        let path = dest.to_str().ok_or("Invalid capture path")?;
+        self.tag = SHOT_REPLY | (self.tag.wrapping_add(1) & !SHOT_REPLY);
+        p.command_async(self.tag, &["screenshot-to-file", path, capture(subtitles)])?;
+        self.encoding.push((self.tag, dest));
+        Ok(())
+    }
+}
+
 fn drive(
     p: &Player,
     commands: &Receiver<Command>,
@@ -663,9 +684,7 @@ fn drive(
     let indexed_enabled = std::env::var_os("FIO_REFERENCE_SEEKS").is_none();
     let mut todo = Vec::with_capacity(8);
     let mut inspected = None::<Info>;
-    // Frame saves encode PNGs off this thread; replies carry these tags.
-    let mut shots: Vec<(u64, PathBuf)> = Vec::new();
-    let mut shot_tag = SHOT_REPLY;
+    let mut shots = FrameExports::default();
     loop {
         let timeout = if let Some(at) = primed_at {
             Duration::from_millis(180).saturating_sub(at.elapsed())
@@ -700,6 +719,17 @@ fn drive(
         let mut restarted = false;
         let mut static_state_changed = false;
         for op in todo.drain(..) {
+            if !shots.after_seek.is_empty()
+                && matches!(
+                    op,
+                    Command::Open(..) | Command::Stop | Command::Seek(_) | Command::Nudge(_)
+                )
+            {
+                shots.after_seek.clear();
+                ui(Notice::Problem(
+                    "Frame save cancelled because the target changed.".into(),
+                ));
+            }
             let nudge = matches!(op, Command::Nudge(_));
             let status = match op {
                 Command::Quit => return Ok(()),
@@ -967,25 +997,27 @@ fn drive(
                     }
                     Ok(())
                 }
+                Command::ProofStep => {
+                    if let Some(r) = presenter {
+                        r.arm_proof_step();
+                        Ok(())
+                    } else {
+                        p.command(&["frame-step"])
+                    }
+                }
+                Command::Render(Feedback::StepArmed) => p.command(&["frame-step"]),
                 Command::Shot(dest, gpu, subtitles) => {
                     if let Some(r) = presenter.filter(|_| gpu) {
                         r.grab(dest);
                         Ok(())
+                    } else if review_target.is_some() {
+                        // The clock can already show the target while the old
+                        // picture is still visible. Wait for the final restart,
+                        // including any index retry or backward correction.
+                        shots.after_seek.push((dest, subtitles));
+                        Ok(())
                     } else {
-                        // Encoding a 4K PNG takes hundreds of milliseconds.
-                        // Don't hold state updates and input behind it.
-                        shot_tag = SHOT_REPLY | (shot_tag.wrapping_add(1) & !SHOT_REPLY);
-                        let s = match dest.to_str() {
-                            Some(path) => p.command_async(
-                                shot_tag,
-                                &["screenshot-to-file", path, capture(subtitles)],
-                            ),
-                            None => Err("Invalid capture path".into()),
-                        };
-                        if s.is_ok() {
-                            shots.push((shot_tag, dest));
-                        }
-                        s
+                        shots.submit(p, dest, subtitles)
                     }
                 }
                 Command::CopyFrame(subtitles) => {
@@ -1044,8 +1076,12 @@ fn drive(
                 0 => break,
                 1 => return Ok(()),
                 5 => {
-                    if let Some(i) = shots.iter().position(|(tag, _)| *tag == ev.userdata) {
-                        let (_, dest) = shots.swap_remove(i);
+                    if let Some(i) = shots
+                        .encoding
+                        .iter()
+                        .position(|(tag, _)| *tag == ev.userdata)
+                    {
+                        let (_, dest) = shots.encoding.swap_remove(i);
                         ui(if ev.error >= 0 {
                             Notice::Shot(dest)
                         } else {
@@ -1269,6 +1305,13 @@ fn drive(
                             continue;
                         }
                         _ => {}
+                    }
+                }
+                if !state.seeking && !shots.after_seek.is_empty() {
+                    for (dest, subtitles) in std::mem::take(&mut shots.after_seek) {
+                        if let Err(e) = shots.submit(p, dest, subtitles) {
+                            ui(Notice::Problem(e));
+                        }
                     }
                 }
                 ui(Notice::Restart(state));
