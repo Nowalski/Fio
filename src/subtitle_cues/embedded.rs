@@ -1,6 +1,6 @@
 //! Read the selected local text stream on demand. No demuxer subprocess,
 //! temporary subtitles, external references or changes to playback.
-use super::{Cue, MAX_BYTES, MAX_CUES, clean, drawing, in_order, without_comments};
+use super::{Cue, MAX_BYTES, MAX_CUES, ass_text, clean, in_order};
 use crate::mpv::{Node, Player};
 use std::{
     fs::File,
@@ -134,10 +134,7 @@ impl Reader<'_> {
             Codec::Ass => {
                 // Matroska replaces the start/end fields with packet timing.
                 let raw = std::str::from_utf8(&data).ok()?.splitn(9, ',').nth(8)?;
-                if drawing(raw) {
-                    return Some(());
-                }
-                clean(&without_comments(raw))
+                ass_text(raw)
             }
         };
         let start = time - self.track.origin_us as f64 / 1e6;
