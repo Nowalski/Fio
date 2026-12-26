@@ -29,13 +29,13 @@ Clean when you just want to watch. Frame-precise when you want to see what chang
 
 Choose a package below, or open the [latest stable release](https://github.com/Nowalski/Fio/releases/latest) for all assets. The download badge counts release asset requests, not unique users or installs.
 
-| Platform | Get Fio 0.1.19 | Notes |
+| Platform | Get Fio 0.1.20 | Notes |
 | --- | --- | --- |
-| **Windows 11 x64** | [Installer (MSI)](https://github.com/Nowalski/Fio/releases/download/v0.1.19/Fio-0.1.19-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.19/Fio-0.1.19-win64-Portable.zip) | Full Windows feature set. Playback runtime included; no codec pack needed. |
-| **Linux** | [Debian 13 amd64 (.deb)](https://github.com/Nowalski/Fio/releases/download/v0.1.19/fio-player_0.1.19_amd64.deb) | The GTK player uses system libmpv. The official package is tested on Debian 13 amd64. Install updates with apt. [Linux guide](docs/linux.md) |
+| **Windows 11 x64** | [Installer (MSI)](https://github.com/Nowalski/Fio/releases/download/v0.1.20/Fio-0.1.20-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.20/Fio-0.1.20-win64-Portable.zip) | Full Windows feature set. Playback runtime included; no codec pack needed. |
+| **Linux** | [Debian 13 amd64 (.deb)](https://github.com/Nowalski/Fio/releases/download/v0.1.20/fio-player_0.1.20_amd64.deb) | The GTK player uses system libmpv. The official package is tested on Debian 13 amd64. Install updates with apt. [Linux guide](docs/linux.md) |
 | **macOS preview** | [Apple Silicon ZIP on GitHub](https://github.com/Nowalski/Fio/releases/latest) | Requires macOS 15 or later. The standalone app is ad-hoc signed and lacks Apple notarization. Read the [Mac notes](docs/macos-development.md) and the bundled *Read me first.txt* before opening it. |
 
-[Release notes](https://github.com/Nowalski/Fio/releases/tag/v0.1.19) · [Checksums](https://github.com/Nowalski/Fio/releases/download/v0.1.19/Fio-0.1.19-SHA256SUMS.txt) · [Corresponding source](https://github.com/Nowalski/Fio/releases/download/v0.1.19/Fio-0.1.19-Corresponding-Source.zip)
+[Release notes](https://github.com/Nowalski/Fio/releases/tag/v0.1.20) · [Checksums](https://github.com/Nowalski/Fio/releases/download/v0.1.20/Fio-0.1.20-SHA256SUMS.txt) · [Corresponding source](https://github.com/Nowalski/Fio/releases/download/v0.1.20/Fio-0.1.20-Corresponding-Source.zip)
 
 <details>
 <summary><b>Installing and updating</b></summary>
@@ -43,7 +43,7 @@ Choose a package below, or open the [latest stable release](https://github.com/N
 
 - **Windows installer:** a per-user MSI. It adds a Start Menu entry and offers an optional Desktop shortcut you can deselect during setup.
 - **Windows portable:** extract the whole ZIP into a new folder and run `FioPlayer.exe`.
-- **Linux (.deb for Debian 13 amd64):** compare `sha256sum fio-player_0.1.19_amd64.deb` with the checksums file, then run `sudo apt install ./fio-player_0.1.19_amd64.deb`. See the [Linux guide](docs/linux.md).
+- **Linux (.deb for Debian 13 amd64):** compare `sha256sum fio-player_0.1.20_amd64.deb` with the checksums file, then run `sudo apt install ./fio-player_0.1.20_amd64.deb`. See the [Linux guide](docs/linux.md).
 - **Windows warnings** may appear because the installer lacks an Authenticode signature. Fio checks a separate GitHub release approval for updates.
 - **Updates:** in an installed Windows copy, **More → Check for updates** looks for a release only when you ask. It downloads a release only when its signed approval matches the file, and **Install and close Fio** then opens the normal Windows Installer. Nothing runs automatically. From 0.1.3 or earlier, install 0.1.4 or later manually first. [How update verification works](docs/windows-updates.md)
 
