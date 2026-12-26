@@ -3,9 +3,60 @@ from contextlib import redirect_stdout
 import hashlib
 import io
 import json
+import subprocess
 import unittest
+from unittest.mock import Mock
 
 import performance_gate as pg
+from player_shutdown import close_player
+
+
+class PlayerShutdownTests(unittest.TestCase):
+    def setUp(self):
+        self.player = Mock()
+        self.player.poll.return_value = None
+        self.request_close = Mock(return_value=True)
+
+    def test_allows_normal_close_through_fios_watchdog_window(self):
+        self.player.wait.return_value = 0
+        close_player(self.player, self.request_close)
+        self.request_close.assert_called_once_with()
+        self.assertGreater(self.player.wait.call_args.kwargs["timeout"], 7)
+        self.player.kill.assert_not_called()
+
+    def test_watchdog_and_other_nonzero_exits_fail_the_trial(self):
+        for status in (2, 1):
+            self.player.wait.return_value = status
+            with self.assertRaisesRegex(RuntimeError, f"status {status}"):
+                close_player(self.player, self.request_close)
+        self.player.kill.assert_not_called()
+
+    def test_killing_a_hung_player_cannot_produce_a_valid_measurement(self):
+        self.player.wait.side_effect = [subprocess.TimeoutExpired("Fio", 12), 1]
+        with self.assertRaisesRegex(RuntimeError, "forced termination"):
+            close_player(self.player, self.request_close)
+        self.player.kill.assert_called_once_with()
+        self.assertEqual(self.player.wait.call_count, 2)
+
+    def test_unconfirmed_termination_stops_the_run(self):
+        self.player.wait.side_effect = subprocess.TimeoutExpired("Fio", 15)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            close_player(self.player, self.request_close)
+        self.player.kill.assert_called_once_with()
+
+    def test_early_exit_never_sends_to_a_stale_window(self):
+        self.player.poll.return_value = 1
+        with self.assertRaisesRegex(RuntimeError, "before the close"):
+            close_player(self.player, self.request_close)
+        self.request_close.assert_not_called()
+        self.player.kill.assert_not_called()
+
+    def test_missing_window_still_reaps_the_trial_and_fails(self):
+        self.request_close.return_value = False
+        with self.assertRaisesRegex(RuntimeError, "Could not deliver"):
+            close_player(self.player, self.request_close)
+        self.player.kill.assert_called_once_with()
+        self.player.wait.assert_called_once()
 
 
 PLAN_SHA, BASE, CANDIDATE, CONTEXT, FIXTURE = (char * 64 for char in "abcde")

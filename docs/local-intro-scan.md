@@ -1,12 +1,15 @@
-# Local intro suggestions (experimental on Windows)
+# Local intro suggestions
 
-Open a regular local video with a filename such as **Show Name S01E09.mkv**. Open **Chapters (Ctrl+J) → Find intro using episodes in this folder**. This is an explicit, one-time scan; it does not happen on open. Fio accepts ordinary case and separators, including `Show.Name.S01_E09.1080p.mkv` and `Show Name S01 E09 - 10 Days.mp4`, and the older `Show Name 1x09.mkv` style. It checks only the containing folder on a local fixed drive: at most 2,048 directory entries and four nearby eligible siblings of the same show and season. At least three distinct episodes are required. It skips offline/recall placeholders, hard-linked duplicates, ambiguous versions and multi-episode names, and never searches subfolders, mapped drives, network shares, or symlink/junction paths.
+Open an episode such as **Show Name S01E09.mkv** in a folder containing at least three episodes from the same season. Fio recognizes common separators and names such as `Show.Name.S01_E09.1080p.mkv` and `Show Name 1x09.mkv`. It considers up to 2,048 entries in this folder and compares the current episode with up to four nearby episodes. It skips ambiguous versions and multi-episode names.
 
-Video playback, the queue, history, and other windows are left alone. Only a bounded opening section of each available episode's default audio track is decoded in the background. No network, audio playback, temporary PCM files, or saved audio fingerprints are involved. Work has a 30-second cooperative budget across discovery, decoding and matching (an operation waiting in the OS may take longer to unwind). Switching the playing clip cancels and invalidates the scan, even if you immediately go back; Chapters can also cancel it. Only one scan can run at a time. Private playback does not offer scanning.
+| Player | Start a scan | Keep a suggestion |
+| --- | --- | --- |
+| Windows | **Preferences → Playback → Find intros automatically** is on by default for eligible local episodes. For a one-time scan use **Ctrl+J → Find intro using episodes in this folder**. | Open **Review suggested intro** in Chapters. Check the times, adjust them if needed and choose **Add marker**. |
+| Linux and macOS preview | Open **Chapters → Find intro using episodes in this folder**. Scanning starts only when requested. | Review the range, then choose **Use as intro** to save an Intro marker for this file. |
 
-If Fio finds one convincing repeated sequence, open **Review suggested intro** in Chapters. The edit form contains an unsaved, approximate range. Preview or correct it, then choose **Add marker** if it is really an intro. Nothing is automatically saved or skipped. A single different opening can be excluded if at least three episodes, including the one playing, support one convincing range. Conflicting ranges are not offered. A recurring recap, song, or logo could still match; differing audio tracks or altered intros can produce no result. The scanner does not infer a range from end credits. **Mark intro manually** remains available when no match is found. An authored Intro overrides any automatically offered embedded Intro.
+Automatic discovery on Windows is limited to fixed local drives. A manual scan can read eligible files from a mapped drive, which may generate network traffic. Fio decodes part of the default audio track of each episode in the background. It does not add the other episodes to your queue, upload the audio or save fingerprints. Private playback disables scanning. Switching files cancels the scan.
 
-The scan has not been implemented in the Linux or macOS controls. Existing embedded chapters and manual markers are separate features.
+Check the suggestion before accepting it. A repeated recap, song or logo can match, while dubbed or altered openings can give no result. At least three distinct episodes including the one playing must support a single range. An unaccepted suggestion never triggers a skip. Automatic skipping is a separate preference.
 
 ## Embedded chapters and Plex are separate
 
@@ -18,7 +21,7 @@ For timestamps you already have permission to use, choose **Chapters → Mark in
 
     {"version":2,"ranges":[{"kind":"intro","start":14.2,"end":39.7,"label":"Intro"}]}
 
-Times are seconds within the currently open file. Import is session-only unless you save a marker through the editor. An imported or authored intro takes precedence over the embedded suggestion, but never makes Fio skip without a click. No URL or external command is allowed in an intro range.
+Times are seconds within the currently open file. An imported or authored intro takes precedence over an embedded suggestion. See [Viewing markers](viewing-markers.md) for the import, preview and save controls on each platform. An intro range cannot contain a URL or external command.
 
 ## Reproduce with original synthetic episodes
 

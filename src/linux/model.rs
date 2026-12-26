@@ -304,17 +304,21 @@ pub fn recent(private: bool) -> Vec<RecentItem> {
     list.truncate(RECENT);
     list
 }
-fn history_lock(dir: &Path) -> io::Result<File> {
+fn state_writer(dir: &Path, name: &str) -> io::Result<File> {
     fs::DirBuilder::new()
         .mode(0o700)
         .recursive(true)
         .create(dir)?;
-    let lock = OpenOptions::new()
+    OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(false)
         .mode(0o600)
-        .open(dir.join(".recent-writer"))?;
+        .open(dir.join(name))
+}
+
+fn history_lock(dir: &Path) -> io::Result<File> {
+    let lock = state_writer(dir, ".recent-writer")?;
     // Another window holds this only for one small write.
     let mut tries = 0;
     while let Err(e) = lock.try_lock() {
@@ -501,10 +505,14 @@ fn save_state(private: bool, name: &str, data: &[u8]) -> io::Result<()> {
     let Some(dir) = state_root(private) else {
         return Ok(());
     };
+    save_state_in(&dir, name, data)
+}
+
+fn save_state_in(dir: &Path, name: &str, data: &[u8]) -> io::Result<()> {
     fs::DirBuilder::new()
         .mode(0o700)
         .recursive(true)
-        .create(&dir)?;
+        .create(dir)?;
     let temp = dir.join(format!("{name}-{}.part", std::process::id()));
     // A crash can leave one behind, and process ids come back.
     let _ = fs::remove_file(&temp);
@@ -526,16 +534,30 @@ fn save_state(private: bool, name: &str, data: &[u8]) -> io::Result<()> {
 /// Review notes still in memory at quit, as Markdown (Windows writes a
 /// recovery file too).
 pub fn save_notes_recovery(private: bool, text: &str) -> io::Result<()> {
-    // Another window may have quit with notes since the last start.
-    let earlier = state_root(private)
-        .and_then(|dir| fs::read_to_string(dir.join("notes-recovery.md")).ok())
-        .map(|t| t + "\n")
-        .unwrap_or_default();
-    save_state(
-        private,
-        "notes-recovery.md",
-        format!("{earlier}{text}").as_bytes(),
-    )
+    let Some(dir) = state_root(private) else {
+        return Ok(());
+    };
+    append_recovery(&dir, text)
+}
+
+fn recovery_lock(dir: &Path) -> io::Result<File> {
+    // A concurrent quit can spend longer than the preference timeout in
+    // sync_all. Wait for it rather than dropping the second window's notes.
+    let lock = state_writer(dir, ".notes-writer")?;
+    lock.lock()?;
+    Ok(lock)
+}
+
+fn append_recovery(dir: &Path, text: &str) -> io::Result<()> {
+    // Atomic replacement alone cannot protect two windows appending at quit.
+    let _lock = recovery_lock(dir)?;
+    let mut body = match fs::read_to_string(dir.join("notes-recovery.md")) {
+        Ok(s) => s + "\n",
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    body.push_str(text);
+    save_state_in(dir, "notes-recovery.md", body.as_bytes())
 }
 /// Moves last session's recovered notes aside so they are mentioned once,
 /// and returns where they are now.
@@ -545,6 +567,7 @@ pub fn take_notes_recovery(private: bool) -> Option<PathBuf> {
     if !from.is_file() {
         return None;
     }
+    let _lock = recovery_lock(&dir).ok()?;
     // Never replace notes recovered earlier that are still there.
     let kept = (0..100)
         .map(|n| match n {
@@ -879,6 +902,30 @@ pub fn shuffle_after<T>(items: &mut [T], keep: Option<usize>, mut seed: u64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn concurrent_windows_keep_both_recoveries_and_preserve_unreadable_data() {
+        use std::{fs, sync::Barrier, thread};
+        let dir = std::env::temp_dir().join(format!("fio-recovery-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("notes-recovery.md");
+        let start = Barrier::new(2);
+        thread::scope(|scope| {
+            for note in ["from A", "from B"] {
+                let (dir, start) = (&dir, &start);
+                scope.spawn(move || {
+                    start.wait();
+                    super::append_recovery(dir, note).unwrap();
+                });
+            }
+        });
+        let body = fs::read_to_string(&path).unwrap();
+        assert!(matches!(body.as_str(), "from A\nfrom B" | "from B\nfrom A"));
+        fs::write(&path, [0xff]).unwrap();
+        assert!(super::append_recovery(&dir, "new").is_err());
+        assert_eq!(fs::read(&path).unwrap(), [0xff]);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn long_toasts_stay_longer_up_to_six_seconds() {
         use std::time::Duration;

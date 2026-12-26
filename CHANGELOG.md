@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Search results show the time a subtitle appears after speed and delay adjustments. **Copy line** copies the selected dialogue. ASS and SSA searches keep dialogue mixed with drawings and group repeated layers.
+- Saving a generated SRT preserves the previous file if writing fails. Cleanup skips active transcriptions and folders without Fio’s job marker.
+- Windows Frame Lab shows when you started a note and keeps the draft at that frame while you seek or change files. A filtered queue can play the first match when the current item is hidden.
+- On Linux and the macOS preview, edit or retime notes before exporting. Fio keeps recovery notes from different windows when they close together.
+
 ## 0.1.19
 
 - Search the selected text track in local MKV and standard MP4/MOV videos with **Ctrl+F**. Use **Save generated subtitles as SRT…** to keep a Whisper transcript.

@@ -1444,6 +1444,7 @@ impl App {
                     self.toggle(Drawer::Transcript)
                 }
                 CUE_GO => self.cue_play_selected(),
+                CUE_COPY => self.cue_copy_selected(),
                 AUTOSUB => self.autosub_click(),
                 EXPORT_SRT if self.generated_srt().is_some() => {
                     PostMessageW(self.hwnd, PICK, EXPORT_SRT, 0);
@@ -1605,11 +1606,9 @@ impl App {
                 DETAILS if self.loaded => self.toggle(Drawer::Doctor),
                 CLOSE => self.close_tool(true),
                 LIST | QUEUE_PLAY_SELECTED => {
-                    if let Some(i) = self.queue.selected(self.selected(LIST)) {
-                        self.open_at(i, false);
-                        if self.drawer == Drawer::Queue {
-                            SetFocus(self.ctrl(LIST));
-                        }
+                    self.queue_enter();
+                    if self.drawer == Drawer::Queue && !self.queue.filtered.is_empty() {
+                        SetFocus(self.ctrl(LIST));
                     }
                 }
                 UP | DOWN | REMOVE => {
@@ -1664,19 +1663,24 @@ impl App {
                         SetFocus(self.ctrl(ENTRY));
                     }
                 }
-                NOTE => {
+                NOTE if self.loaded && !self.loading && self.stream.is_none() => {
                     let Some(file) = self.queue.playing().map(Path::to_owned) else {
                         return;
                     };
-                    let s = text(self.ctrl(ENTRY));
-                    if self.journal.add(file.clone(), self.state.position, &s) {
+                    self.edit_note();
+                    if self.journal.submit_draft(&file) {
                         self.unsaved.insert(file);
                         SetWindowTextW(self.ctrl(ENTRY), w!(""));
                         self.refresh_notes();
+                        self.layout_tool();
                         self.notify("Note added   ·   Export to keep it");
                         SetFocus(self.hwnd);
                     } else {
-                        self.notify("Enter a new note.");
+                        self.notify(if self.journal.draft(Some(&file)).is_some() {
+                            "This note already exists at that time."
+                        } else {
+                            "Enter a new note."
+                        });
                         SetFocus(self.ctrl(ENTRY));
                     }
                 }
@@ -1694,6 +1698,7 @@ impl App {
                                 self.unsaved.insert(file);
                             }
                             self.refresh_notes();
+                            self.layout_tool();
                         } else {
                             let t = notes[i].at;
                             self.pause_for_review();

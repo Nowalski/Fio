@@ -367,12 +367,7 @@ fn parse_ass(text: &str, cancel: &AtomicBool) -> Vec<Cue> {
         else {
             continue;
         };
-        let raw = fields[columns - 1];
-        // Vector drawings (signs, karaoke shapes) are numbers, not words.
-        if drawing(raw) {
-            continue;
-        }
-        let text = clean(&without_comments(raw));
+        let text = ass_text(fields[columns - 1]);
         if !text.is_empty() {
             cues.push(Cue::new(start, end.max(start), text));
         }
@@ -380,39 +375,56 @@ fn parse_ass(text: &str, cancel: &AtomicBool) -> Vec<Cue> {
     cues
 }
 
-/// ASS shows nothing between braces, so a translator's `{note}` is no text.
-fn without_comments(raw: &str) -> String {
+/// An ASS line can mix dialogue and vector drawings. Ignore comments and
+/// drawing coordinates, keeping words on both sides of an inline shape.
+fn ass_text(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
+    let mut drawing = false;
     let mut rest = raw;
     while let Some((shown, tail)) = rest.split_once('{') {
-        out.push_str(shown);
-        let Some((_, after)) = tail.split_once('}') else {
+        let Some((tags, after)) = tail.split_once('}') else {
             // An unclosed brace is text.
-            out.push('{');
-            rest = tail;
             break;
         };
+        if !drawing {
+            out.push_str(shown);
+        }
+        for tag in tags.split('\\').skip(1) {
+            // Only a numeric \p tag changes mode; \pos and \pbo do not.
+            if let Some(scale) = tag
+                .strip_prefix('p')
+                .and_then(|n| n.trim().parse::<u32>().ok())
+            {
+                if scale > 0 && !drawing {
+                    out.push(' ');
+                }
+                drawing = scale > 0;
+            }
+        }
         rest = after;
     }
-    out.push_str(rest);
-    out
-}
-
-/// Whether an ASS override tag turns on drawing mode (`\p1`, not `\pos`).
-fn drawing(raw: &str) -> bool {
-    raw.split('{').skip(1).any(|tag| {
-        let tag = tag.split('}').next().unwrap_or_default();
-        tag.split('\\').any(|t| {
-            t.strip_prefix('p')
-                .is_some_and(|n| n.trim().parse::<u32>().is_ok_and(|n| n > 0))
-        })
-    })
+    if !drawing {
+        out.push_str(rest);
+    }
+    clean(&out)
 }
 
 fn in_order(mut cues: Vec<Cue>) -> Vec<Cue> {
     cues.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.end.total_cmp(&b.end)));
-    // Layered ASS lines repeat the same words at the same time.
-    cues.dedup_by(|b, a| a.start == b.start && a.text == b.text);
+    // A sign can have several layers, interleaved with other dialogue.
+    // Keep its longest duration without reordering the other lines.
+    for group in cues
+        .chunk_by_mut(|a, b| a.start == b.start)
+        .filter(|g| g.len() > 1)
+    {
+        let mut seen = std::collections::HashSet::new();
+        for cue in group.iter_mut().rev() {
+            if !seen.insert(cue.text.clone()) {
+                cue.text.clear();
+            }
+        }
+    }
+    cues.retain(|cue| !cue.text.is_empty());
     cues
 }
 
@@ -715,6 +727,23 @@ mod tests {
     }
 
     #[test]
+    fn ass_keeps_dialogue_around_inline_drawings_and_longest_layer() {
+        let cues = run(
+            "[Events]\n\
+             Dialogue: 0,0:00:01.00,0:00:02.00,D,,0,0,0,,{\\pos(2,8)}Go{\\p1}m 0 0 l 5 5{\\p0}now\n\
+             Dialogue: 1,0:00:01.00,0:00:03.00,D,,0,0,0,,Hello\n\
+             Dialogue: 2,0:00:01.00,0:00:04.00,D,,0,0,0,,Go{note} now\n",
+            Format::Ass,
+        );
+        assert_eq!(cues.len(), 2);
+        assert_eq!(search(&cues, "go now"), [1]);
+        assert_eq!(cues[1].text, "Go now");
+        assert_eq!(active(&cues, 3.5), Some(1));
+        assert_eq!(ass_text(r"{\p1}m 0 0{\i1}l 10 0"), "");
+        assert_eq!(ass_text(r"Hi{\pbo2}de {unfinished"), "Hide {unfinished");
+    }
+
+    #[test]
     fn srt_without_blank_separator_does_not_glue_the_next_number() {
         let cues = run(
             "1\n00:00:01,000 --> 00:00:02,000\nOne\n2\n00:00:03,000 --> 00:00:04,000\nTwo\n",
@@ -940,7 +969,7 @@ mod tests {
         assert_eq!(clean("{\\an8 Hello world"), "{\\an8 Hello world");
         assert_eq!(clean("{\\an8}Hello"), "Hello");
         // Braces hide a comment in ASS, but are plain text in SRT.
-        assert_eq!(without_comments("{TL: keep}Hello{ fx } {x"), "Hello {x");
+        assert_eq!(ass_text("{TL: keep}Hello{ fx } {x"), "Hello {x");
         assert_eq!(clean("{sic} Hello"), "{sic} Hello");
     }
 }

@@ -9,6 +9,7 @@ real command router through WM_COMMAND, as menus and shortcuts do.
         --capture capture_fio.exe --ffmpeg ffmpeg.exe --out <scratch dir>
 """
 import argparse
+import ctypes
 import json
 import os
 import struct
@@ -24,12 +25,17 @@ import win32process as proc
 # Control and command IDs from src/chrome.rs and src/shell.rs.
 CLOCK, PLAY, SCREENSHOT = 113, 109, 312
 CUE_QUERY, CUE_ROWS, CUE_GO = 226, 227, 228
+CUE_COPY, DELAY_UP = 253, 318
+GO_TO_TIME, TIME, JUMP, ENTRY, NOTE, NOTES, NOTES_DEL = 461, 203, 123, 204, 125, 205, 328
+CLOSE_TOOL = 118
+QUEUE, SEARCH, LIST, PLAY_SELECTED, REMOVE = 102, 201, 202, 182, 122
 CAP = 800  # first subtitle track
 CROP_DETECT, CROP_APPLY, CROP_RESET = 235, 236, 237
 SLEEP_BADGE = 252
 SLEEP_END, SLEEP_FIRST_PRESET = 432, 434
 SUB_SEARCH, CROP_WINDOW, SCOPES_WINDOW = 441, 442, 399
 LB_GETCOUNT = 0x018B
+LB_GETTEXT, LB_GETTEXTLEN, LB_SETCURSEL = 0x0189, 0x018A, 0x0186
 
 SRT = """1
 00:00:01,000 --> 00:00:02,000
@@ -167,6 +173,20 @@ def lit_span(image):
     return (span((x, h // 2) for x in range(w)), span((w // 2, y) for y in range(h)))
 
 
+def row_text(rows, index):
+    # These native lists use LBS_HASSTRINGS. SendMessageW marshals the
+    # Unicode row across processes. Never pass a buffer to a posted message.
+    length = gui.SendMessage(rows, LB_GETTEXTLEN, index, 0)
+    if length < 0:
+        return ""
+    buf = ctypes.create_unicode_buffer(length + 1)
+    send = ctypes.windll.user32.SendMessageW
+    send.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_void_p]
+    send.restype = ctypes.c_ssize_t
+    count = send(rows, LB_GETTEXT, index, buf)
+    return buf.value if count >= 0 else ""
+
+
 def subtitle_search(exe, capture_exe, profile, clip, out, report):
     fio = Fio(exe, profile, [clip])
     try:
@@ -179,15 +199,96 @@ def subtitle_search(exe, capture_exe, profile, clip, out, report):
         save_png(capture(capture_exe, tool, fio.p.pid, "tool"), out / "subtitle-search-all.png")
         gui.SendMessage(gui.GetDlgItem(tool, CUE_QUERY), c.WM_SETTEXT, 0, "CAFE")
         wait(lambda: gui.SendMessage(rows, LB_GETCOUNT, 0, 0) == 1, "accent-folded match")
+        copy = gui.GetDlgItem(tool, CUE_COPY)
+        assert gui.IsWindowVisible(copy) and gui.IsWindowEnabled(copy)
+        assert row_text(rows, 0).startswith("00:04.000")
+        fio.command(DELAY_UP)
+        delayed = wait(lambda: (t := row_text(rows, 0)).startswith("00:04.100") and t,
+                       "accessible cue timestamp follows subtitle delay")
+        assert "café" in delayed and gui.IsWindowEnabled(copy)
         fio.command(CUE_GO)
         clock = wait(lambda: (t := fio.text(CLOCK)).startswith("00:04") and t, "jumped to cue")
         time.sleep(0.4)
         save_png(capture(capture_exe, tool, fio.p.pid, "tool"), out / "subtitle-search-match.png")
         gui.SendMessage(gui.GetDlgItem(tool, CUE_QUERY), c.WM_SETTEXT, 0, "missing words")
         wait(lambda: gui.SendMessage(rows, LB_GETCOUNT, 0, 0) == 0, "no match")
+        assert not gui.IsWindowEnabled(copy)
         report["subtitle_search"] = {"listed": 3, "query": "CAFE", "matches": 1,
-                                     "clock_after_jump": clock, "no_match_rows": 0}
+                                     "clock_after_jump": clock, "no_match_rows": 0,
+                                     "delayed_row": delayed}
     finally:
+        fio.close()
+
+
+def filtered_queue(exe, profile, clip, second, report):
+    fio = Fio(exe, profile, [clip, second])
+    try:
+        wait(lambda: "00:08" in fio.text(CLOCK), "first queue clip loaded")
+        fio.command(QUEUE)
+        tool = fio.tool("Play queue")
+        field = gui.GetDlgItem(tool, SEARCH)
+        rows = gui.GetDlgItem(tool, LIST)
+        play = gui.GetDlgItem(tool, PLAY_SELECTED)
+        remove = gui.GetDlgItem(tool, REMOVE)
+        gui.SendMessage(field, c.WM_SETTEXT, 0, "missing")
+        wait(lambda: not gui.IsWindowEnabled(play), "nothing to play")
+        gui.SendMessage(field, c.WM_SETTEXT, 0, "second")
+        wait(lambda: gui.IsWindowEnabled(play), "first match can play")
+        assert gui.SendMessage(rows, LB_GETCOUNT, 0, 0) == 1
+        assert gui.SendMessage(rows, c.LB_GETCURSEL, 0, 0) == -1
+        assert not gui.IsWindowEnabled(remove)
+        assert "00:08" in fio.text(CLOCK)
+        fio.command(PLAY_SELECTED)
+        wait(lambda: "00:03" in fio.text(CLOCK), "played the first match")
+        gui.SendMessage(field, c.WM_SETTEXT, 0, "")
+        wait(lambda: gui.SendMessage(rows, LB_GETCOUNT, 0, 0) == 2, "filter retained both files")
+        report["queue_first_match"] = {"files": 2, "result": second.name}
+        fio.command(CLOSE_TOOL)
+    finally:
+        fio.close()
+
+
+def timed_notes(exe, capture_exe, profile, clip, out, report):
+    fio = Fio(exe, profile, [clip])
+    tool = None
+    try:
+        wait(lambda: "00:08" in fio.text(CLOCK), "note clip loaded")
+        fio.command(GO_TO_TIME)
+        tool = fio.tool("Frame Lab")
+        rows = gui.GetDlgItem(tool, NOTES)
+        entry = gui.GetDlgItem(tool, ENTRY)
+
+        def move(second):
+            gui.SendMessage(gui.GetDlgItem(tool, TIME), c.WM_SETTEXT, 0, str(second))
+            fio.command(JUMP)
+            wait(lambda: fio.text(CLOCK).startswith(f"00:{second:02d}"), "seek for note")
+
+        move(2)
+        gui.SendMessage(entry, c.WM_SETTEXT, 0, "First draft")
+        move(4)
+        gui.SendMessage(entry, c.WM_SETTEXT, 0, "Edited draft")
+        save_png(capture(capture_exe, tool, fio.p.pid, "tool"), out / "note-draft.png")
+        fio.command(NOTE)
+        wait(lambda: gui.IsWindowVisible(rows) and gui.SendMessage(rows, LB_GETCOUNT, 0, 0) == 1,
+             "first note visible without reopening Frame Lab")
+        first = row_text(rows, 0)
+        assert first.startswith("00:02.000") and "Edited draft" in first, first
+        gui.SendMessage(entry, c.WM_SETTEXT, 0, "Abandoned")
+        move(6)
+        gui.SendMessage(entry, c.WM_SETTEXT, 0, "")
+        gui.SendMessage(entry, c.WM_SETTEXT, 0, "Retimed")
+        fio.command(NOTE)
+        wait(lambda: gui.SendMessage(rows, LB_GETCOUNT, 0, 0) == 2, "second note saved")
+        second = row_text(rows, 1)
+        assert second.startswith("00:06.000") and "Retimed" in second, second
+        report["timed_notes"] = [first, second]
+    finally:
+        if tool:
+            gui.SendMessage(entry, c.WM_SETTEXT, 0, "")
+            for _ in range(gui.SendMessage(rows, LB_GETCOUNT, 0, 0)):
+                gui.SendMessage(rows, LB_SETCURSEL, 0, 0)
+                gui.SendMessage(fio.h, c.WM_COMMAND, NOTES_DEL, 0)
+            fio.command(CLOSE_TOOL)
         fio.close()
 
 
@@ -449,6 +550,8 @@ def main():
     embedded_search(args.exe, args.capture, args.ffmpeg, args.out, report)
     with tempfile.TemporaryDirectory(prefix="fio-qa-profile-") as profile:
         subtitle_search(args.exe, args.capture, profile, clip, args.out, report)
+        timed_notes(args.exe, args.capture, profile, clip, args.out, report)
+        filtered_queue(args.exe, profile, clip, second, report)
         crop(args.exe, args.capture, profile, clip, args.out, report)
         scopes(args.exe, args.capture, profile, clip, args.out, report)
         jump_to_time(args.exe, profile, clip, report)

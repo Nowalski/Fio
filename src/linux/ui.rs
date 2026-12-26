@@ -201,6 +201,9 @@ const CLICKS: &[&str] = &[
     "autosub",
     "export_srt",
     "add_note",
+    "note_now",
+    "note_cancel",
+    "edit_note",
     "jump_note",
     "del_note",
     "export_notes",
@@ -250,6 +253,7 @@ const CLICKS: &[&str] = &[
     "sub_earlier",
     "sub_later",
     "cue_play",
+    "cue_copy",
     "scene_go",
     "scene_replace",
     "scene_cancel",
@@ -1427,6 +1431,12 @@ impl Ui {
         NOTE_FOCUS.set(true);
         self.page("marks", "notes");
         self.pop("marks");
+    }
+    pub fn showing_marks(&self) -> bool {
+        POP.get() == self.w("marks_popup")
+    }
+    pub fn focus_note(&self) {
+        unsafe { gtk_widget_grab_focus(self.w("note_text")) }
     }
     /// How often the main loop wakes on its own: fast while a picture or
     /// sound moves, slow while the window only waits.

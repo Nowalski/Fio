@@ -25,19 +25,56 @@ const CLI: &str = "whisper-cli";
 pub const TRACK: &str = "Whisper (local)";
 
 /// Called only after a native Save As dialog, including overwrite confirmation.
-/// Read before opening the destination so a failed read cannot empty a file.
+/// Stage next to the destination. A failed copy or flush must preserve an
+/// existing transcript, even if the disk filled up midway through the copy.
 pub fn save_srt(source: &Path, dest: &Path) -> Result<(), &'static str> {
+    const SAVE_FAILED: &str = "Could not save subtitles. Choose another location.";
+    const MISSING: &str = "Generated subtitles are no longer available.";
+    static SEQ: AtomicUsize = AtomicUsize::new(0);
     if !dest.is_absolute() || !crate::media::extension(dest, &["srt"]) {
         return Err("Choose a file with the .srt extension.");
     }
-    if dest.parent() == source.parent() {
+    let job = source
+        .parent()
+        .ok_or(MISSING)?
+        .canonicalize()
+        .map_err(|_| MISSING)?;
+    let folder = dest
+        .parent()
+        .ok_or(SAVE_FAILED)?
+        .canonicalize()
+        .map_err(|_| SAVE_FAILED)?;
+    if folder.starts_with(job) {
         return Err("Choose a location outside the temporary transcription folder.");
     }
-    let contents = fs::read(source).map_err(|_| "Generated subtitles are no longer available.")?;
-    if contents.is_empty() {
-        return Err("The generated subtitles are empty.");
+    if fs::symlink_metadata(dest).is_ok_and(|m| !m.is_file() || m.permissions().readonly()) {
+        return Err(SAVE_FAILED);
     }
-    fs::write(dest, contents).map_err(|_| "Could not save subtitles. Choose another location.")
+    let mut input = fs::File::open(source).map_err(|_| MISSING)?;
+    let temp = dest.with_file_name(format!(
+        ".fio-srt-{}-{}.part",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut output = options.open(&temp).map_err(|_| SAVE_FAILED)?;
+    let copied =
+        std::io::copy(&mut input, &mut output).and_then(|size| output.sync_all().map(|()| size));
+    drop(output);
+    match copied {
+        Ok(0) => {
+            let _ = fs::remove_file(&temp);
+            Err("The generated subtitles are empty.")
+        }
+        Ok(_) if fs::rename(&temp, dest).is_ok() => Ok(()),
+        _ => {
+            let _ = fs::remove_file(&temp);
+            Err(SAVE_FAILED)
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -167,6 +204,8 @@ pub struct Job {
     percent: Arc<AtomicU8>,
     done: Receiver<Result<PathBuf, String>>,
     dir: PathBuf,
+    // A completed SRT is still in use until its media file is closed.
+    lease: Option<fs::File>,
 }
 
 impl Job {
@@ -180,7 +219,12 @@ impl Job {
         allow_mapped: bool,
         wake: Box<dyn Fn() + Send + Sync>,
     ) -> Result<Self, String> {
+        sweep_stale(&std::env::temp_dir());
         let dir = private_dir().map_err(|_| "Could not create a private temporary folder.")?;
+        let lease = claim_job(&dir).map_err(|_| {
+            let _ = fs::remove_dir(&dir);
+            "Could not reserve the transcription folder."
+        })?;
         let cancel = Arc::new(AtomicBool::new(false));
         let percent = Arc::new(AtomicU8::new(0));
         let (tx, done) = channel();
@@ -206,13 +250,18 @@ impl Job {
                     wake();
                 }
             })
-            .map_err(|_| "Could not start transcription.")?;
+            .map_err(|_| {
+                let _ = fs::remove_file(dir.join(LEASE));
+                let _ = fs::remove_dir(&dir);
+                "Could not start transcription."
+            })?;
         Ok(Self {
             cancel,
             process,
             percent,
             done,
             dir,
+            lease: Some(lease),
         })
     }
     /// 0..=100 across decoding (first 10%) and transcription.
@@ -235,12 +284,13 @@ impl Drop for Job {
         // Here rather than on the worker, which ends with the app: whisper
         // must not keep running after Fio quits.
         stop(&self.process);
+        drop(self.lease.take());
         let dir = self.dir.clone();
         CLEANING.fetch_add(1, Ordering::AcqRel);
         // The worker may still hold the WAV for a moment after cancelling.
         thread::spawn(move || {
             for _ in 0..200 {
-                if fs::remove_dir_all(&dir).is_ok() || !dir.exists() {
+                if clear_job(&dir) {
                     break;
                 }
                 thread::sleep(Duration::from_millis(50));
@@ -251,7 +301,6 @@ impl Drop for Job {
 }
 
 fn private_dir() -> std::io::Result<PathBuf> {
-    sweep_stale();
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -265,26 +314,69 @@ fn private_dir() -> std::io::Result<PathBuf> {
     Ok(dir)
 }
 
-/// A crash or forced quit can leave a job folder behind. Remove ones a
-/// day old; a running Fio never keeps one that long without touching it.
-fn sweep_stale() {
-    let Ok(entries) = fs::read_dir(std::env::temp_dir()) else {
+const LEASE: &str = ".fio-transcription-v1";
+
+fn claim_job(dir: &Path) -> std::io::Result<fs::File> {
+    let path = dir.join(LEASE);
+    let lease = fs::File::create_new(&path)?;
+    if let Err(e) = lease.try_lock() {
+        drop(lease);
+        let _ = fs::remove_file(path);
+        return Err(e.into());
+    }
+    Ok(lease)
+}
+
+// Keep the marker until both private files are gone. If Windows still
+// has one open at shutdown, a future sweep can retry the failed removal.
+fn clear_job(dir: &Path) -> bool {
+    let remove = |name| match fs::remove_file(dir.join(name)) {
+        Ok(()) => true,
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    };
+    let audio_deleted = remove("audio.wav");
+    let srt_deleted = remove("subtitles.srt");
+    if audio_deleted && srt_deleted && remove(LEASE) {
+        let _ = fs::remove_dir(dir);
+        return true;
+    }
+    false
+}
+
+/// Reclaim known files from crashed jobs. A prefix alone is not evidence
+/// of ownership, and a user can leave a finished transcript open for days.
+fn sweep_stale(root: &Path) {
+    let Ok(entries) = fs::read_dir(root) else {
         return;
     };
     for entry in entries.flatten() {
-        let old = entry
+        if !entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with("fio-whisper-")
+            || !entry.file_type().is_ok_and(|t| t.is_dir())
+        {
+            continue;
+        }
+        let dir = entry.path();
+        let marker = dir.join(LEASE);
+        if !fs::symlink_metadata(&marker).is_ok_and(|m| m.is_file() && m.len() == 0) {
+            continue;
+        }
+        let Ok(lease) = fs::OpenOptions::new().read(true).write(true).open(&marker) else {
+            continue;
+        };
+        let old = lease
             .metadata()
             .and_then(|m| m.modified())
             .ok()
             .and_then(|t| t.elapsed().ok())
             .is_some_and(|age| age > Duration::from_secs(24 * 60 * 60));
-        let ours = entry
-            .file_name()
-            .to_string_lossy()
-            .starts_with("fio-whisper-");
-        if ours && old && entry.file_type().is_ok_and(|t| t.is_dir()) {
-            let _ = fs::remove_dir_all(entry.path());
+        if !old || lease.try_lock().is_err() {
+            continue;
         }
+        drop(lease);
+        clear_job(&dir);
     }
 }
 
@@ -405,6 +497,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn partial_cleanup_keeps_the_marker_for_retry() {
+        let dir = private_dir().unwrap();
+        drop(claim_job(&dir).unwrap());
+        // A directory gives a deterministic remove_file error on all platforms.
+        fs::create_dir(dir.join("audio.wav")).unwrap();
+        fs::write(dir.join("subtitles.srt"), "private").unwrap();
+        assert!(!clear_job(&dir));
+        assert!(!dir.join("subtitles.srt").exists());
+        assert!(dir.join(LEASE).exists());
+        fs::remove_dir(dir.join("audio.wav")).unwrap();
+        assert!(clear_job(&dir));
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn stale_cleanup_skips_active_jobs_and_unowned_files() {
+        let root = private_dir().unwrap();
+        let old = std::time::SystemTime::now() - Duration::from_secs(90_000);
+        let session = root.join("fio-whisper-1-abc");
+        let other = root.join("fio-whisper-notes");
+        for dir in [&session, &other] {
+            fs::create_dir(dir).unwrap();
+            fs::write(dir.join("subtitles.srt"), "keep").unwrap();
+        }
+        let lease = claim_job(&session).unwrap();
+        sweep_stale(&root);
+        drop(lease);
+        sweep_stale(&root);
+        assert!(session.join("subtitles.srt").exists());
+        let lease = fs::File::options()
+            .write(true)
+            .open(session.join(LEASE))
+            .unwrap();
+        lease.set_modified(old).unwrap();
+        lease.try_lock().unwrap();
+        sweep_stale(&root);
+        assert!(session.join("subtitles.srt").exists());
+        drop(lease);
+        fs::write(session.join("other.txt"), "keep").unwrap();
+        sweep_stale(&root);
+        assert!(!session.join("subtitles.srt").exists());
+        assert!(session.join("other.txt").exists());
+        assert!(other.join("subtitles.srt").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn explicit_srt_export_survives_job_cleanup_and_preserves_existing_files_on_error() {
         let dir = private_dir().unwrap();
         let job = dir.join("job");
@@ -419,6 +558,28 @@ mod tests {
         fs::remove_dir_all(job).unwrap();
         assert!(save_srt(&source, &output).is_err());
         assert_eq!(fs::read_to_string(output).unwrap(), srt);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn srt_export_rejects_temporary_descendants_and_stages_overwrites() {
+        let dir = private_dir().unwrap();
+        let job = dir.join("job");
+        let nested = job.join("exports");
+        fs::create_dir_all(&nested).unwrap();
+        let source = job.join("transcript.srt");
+        let output = dir.join("existing.srt");
+        fs::write(&output, b"old transcript").unwrap();
+        fs::write(&source, b"").unwrap();
+        assert!(save_srt(&source, &output).is_err());
+        assert_eq!(fs::read(&output).unwrap(), b"old transcript");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+        fs::write(&source, b"new transcript").unwrap();
+        assert!(save_srt(&source, &nested.join("lost.srt")).is_err());
+        assert!(fs::read_dir(&nested).unwrap().next().is_none());
+        save_srt(&source, &output).unwrap();
+        assert_eq!(fs::read(&output).unwrap(), b"new transcript");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -459,6 +620,7 @@ mod tests {
         let process: Process = Arc::new(Mutex::new(Some(child)));
         let (_tx, done) = channel();
         drop(Job {
+            lease: Some(claim_job(&dir).unwrap()),
             cancel: Default::default(),
             process: process.clone(),
             percent: Default::default(),

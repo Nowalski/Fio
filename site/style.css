@@ -11,6 +11,7 @@
   background:var(--bg);color:var(--ink);scroll-behavior:smooth;scroll-padding-top:4.5rem;
 }
 *,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;overflow-x:hidden;line-height:1.6;-webkit-font-smoothing:antialiased}
 h1,h2,h3,h4,p,figure,ul{margin:0}
 h1,h2,h3{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,Roboto,Ubuntu,Cantarell,sans-serif;text-wrap:balance}
@@ -30,7 +31,7 @@ code{font:.9em var(--mono);color:var(--mint)}
 
 /* Header */
 .bar{position:sticky;top:0;z-index:10;background:rgba(14,18,25,.82);backdrop-filter:saturate(150%) blur(14px);-webkit-backdrop-filter:saturate(150%) blur(14px);border-bottom:1px solid rgba(255,255,255,.07)}
-.nav{min-height:3.75rem;display:flex;align-items:center;gap:1.6rem;font-size:.94rem}
+.nav{width:min(100% - 2 * var(--gutter),82rem);min-height:3.75rem;display:flex;align-items:center;gap:1.6rem;font-size:.94rem}
 .nav a{text-decoration:none}
 .brand{display:inline-flex;align-items:center;gap:.55rem;font-weight:700;font-size:1.2rem;letter-spacing:-.02em;text-decoration:none}
 .nav .brand{margin-right:auto}
@@ -50,17 +51,23 @@ code{font:.9em var(--mono);color:var(--mint)}
 .ghost:hover{border-color:var(--mint)}
 
 /* Hero */
-.hero{position:relative;isolation:isolate;overflow:hidden;padding-block:clamp(3.2rem,7vw,5.5rem) clamp(2.5rem,6vw,4.5rem)}
+.hero{position:relative;isolation:isolate;overflow:hidden;padding-block:clamp(3.5rem,7vw,7rem) clamp(1rem,3vw,3rem)}
 .glow{position:absolute;inset:0;z-index:-1;background:
-  radial-gradient(60% 46% at 50% 56%,rgba(255,158,128,.42),transparent 72%),
-  linear-gradient(#1a1c3a,#3a2850 24%,#6b3a5c 46%,#3b2740 66%,var(--bg) 92%)}
-.hero-copy{display:grid;justify-items:center;text-align:center;gap:1.35rem}
-h1{font-size:clamp(3.2rem,8vw,6rem);line-height:1;letter-spacing:-.045em;font-weight:700}
-.lede{font-size:clamp(1.08rem,1.6vw,1.28rem);line-height:1.55;color:#dfe6ee;max-width:38em;text-wrap:balance}
-.hero .actions{justify-content:center;margin-top:.35rem}
+  radial-gradient(ellipse 40% 54% at 55% 40%,#653749,transparent),
+  radial-gradient(ellipse 72% 96% at 85% 5%,#282c58,transparent)}
+.hero-layout{width:min(100% - 2 * var(--gutter),82rem);display:grid;grid-template-columns: minmax(20rem, .86fr) minmax(0,1.84fr);align-items:center;gap:clamp(2rem,5vw,5rem)}
+.hero-copy{display:grid;justify-items:start;gap:1.2rem}
+h1{font-size:clamp(4rem,8.4vw,7.4rem);line-height:.96;letter-spacing:-.055em;font-weight:750}
+.lede{font-size:clamp(1.12rem,1.6vw,1.38rem);line-height:1.46;color:#dfe6ee;max-width:30em;text-wrap:pretty}
+.platforms{color:var(--soft);font-weight:500}
+.platforms a{color:var(--mint)}
+.hero .actions{margin-top:.55rem}
 .trust{color:var(--soft);font-size:.95rem}
-.hero-window{width:min(100%,58rem);margin:clamp(2.2rem,5vw,3.6rem) auto 0;border-radius:10px;border:1px solid rgba(255,255,255,.16);box-shadow:0 40px 80px -24px rgba(0,0,0,.75)}
-.hero-note{margin-top:1.2rem;text-align:center;color:var(--soft);font-size:.92rem}
+.hero-window{width:100%;border-radius:10px;border:1px solid rgba(255,255,255,.16);box-shadow:0 28px 54px -18px rgba(0,0,0,.65)}
+@media (prefers-reduced-motion:no-preference){
+  .hero-window{animation:enter .45s ease-out}
+  @keyframes enter{from{opacity:.55;transform:translateY(.7rem)}}
+}
 
 /* Sections */
 .section{padding-block:clamp(3.2rem,7vw,5.8rem)}
@@ -98,7 +105,12 @@ h2{font-size:clamp(1.9rem,3.8vw,3rem);line-height:1.1;letter-spacing:-.03em;font
 
 /* Frame Lab: the same lake after dark */
 .lab{background:linear-gradient(#10142a,#141a33 45%,#0e1219);border-top:1px solid #252b4a}
-.wipe{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid rgba(255,255,255,.14);touch-action:pan-y;user-select:none;cursor:ew-resize}
+.wipe{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid rgba(255,255,255,.14)}
+.wipe:has(.wipe-range:not([hidden])){touch-action:pan-y;user-select:none;cursor:ew-resize}
+.wipe:not(:has(.wipe-range:not([hidden]))) .wipe-line::after{display:none}
+.wipe-controls{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-top:1rem;flex-wrap:wrap}
+.wipe-controls .note{margin:0;flex:1 1 20rem}
+.wipe-controls button{color:var(--ink);font-family:inherit;font-size:.95rem;cursor:pointer}
 .wipe img{width:100%}
 .wipe-top{position:absolute;inset:0;clip-path:inset(0 0 0 var(--pos))}
 .wipe-line{position:absolute;top:0;bottom:0;left:var(--pos);width:2px;translate:-1px 0;background:#fff}
@@ -188,6 +200,13 @@ h2{font-size:clamp(1.9rem,3.8vw,3rem);line-height:1.1;letter-spacing:-.03em;font
 }
 
 @media (max-width:900px){
+  .hero{padding-block:2.4rem}
+  .hero-layout{grid-template-columns:minmax(0,1fr);gap:2rem;max-width:39rem}
+  .hero-copy{justify-items:center;text-align:center;gap:1rem}
+  .hero .actions{justify-content:center;margin-top:.1rem}
+  .hero .button{padding-inline:clamp(.7rem,3.6vw,1.2rem)}
+  .lede{text-wrap:balance}
+  .glow{background:radial-gradient(ellipse 80% 50% at 50% 60%,#56314b,transparent),linear-gradient(#1a1c3a,transparent)}
   #mac-preview{grid-template-columns:minmax(0,1fr);gap:.9rem;justify-items:start}
   :root{scroll-padding-top:6.5rem}
   .nav{flex-wrap:wrap;row-gap:.35rem;padding-top:.6rem}

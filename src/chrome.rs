@@ -168,11 +168,12 @@ pub const PREF_PAUSE_MIN: usize = 248;
 pub const PREF_SEEK_STEP: usize = 249;
 pub const PREF_ALANG: usize = 250;
 pub const PREF_SLANG: usize = 251;
-pub const LAST_TOOL_CONTROL: usize = PREF_SLANG;
-/// A player-window control outside the tool range. Shown only while a sleep
+/// A player-window control between tool IDs. Shown only while a sleep
 /// timer is armed; activating it cancels the timer.
 pub const SLEEP_BADGE: usize = 252;
-pub const LAST_CONTROL: usize = SLEEP_BADGE;
+pub const CUE_COPY: usize = 253;
+pub const LAST_TOOL_CONTROL: usize = CUE_COPY;
+pub const LAST_CONTROL: usize = LAST_TOOL_CONTROL;
 pub const BUTTONS: &[(usize, &str)] = &[
     (OPEN, "Open media  (Ctrl+O)"),
     (QUEUE, "Play queue  (Q)"),
@@ -297,8 +298,9 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (DECODE_CPU, "Use CPU"),
     (DECODE_OVERLAY, "Show video overlay"),
     (HDR_MEASURE, "Measure source nits"),
-    (CUE_GO, "Play from this line"),
-    (CUE_LOAD, "Load subtitle file…"),
+    (CUE_GO, "Jump to line"),
+    (CUE_LOAD, "Load subtitles…"),
+    (CUE_COPY, "Copy line"),
     (CROP_DETECT, "Detect bars in this frame"),
     (CROP_APPLY, "Apply crop"),
     (CROP_RESET, "Reset crop"),

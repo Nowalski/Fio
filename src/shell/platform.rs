@@ -4,11 +4,12 @@ use super::{
     *,
 };
 use std::os::windows::fs::MetadataExt;
+use std::process::ExitCode;
 use windows_sys::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_REPARSE_POINT, GetDriveTypeW};
 use windows_sys::Win32::System::SystemServices::{MK_CONTROL, MK_SHIFT};
 use windows_sys::Win32::System::WindowsProgramming::DRIVE_FIXED;
 const CLASS: windows_sys::core::PCWSTR = w!("Fio.Cinema.1");
-pub fn run(args: Launch) -> Result<(), String> {
+pub fn run(args: Launch) -> Result<ExitCode, String> {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let com = CoInitializeEx(
@@ -49,7 +50,7 @@ fn first_local_file(inputs: &[PathBuf]) -> Option<PathBuf> {
     (meta.is_file() && meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0).then_some(path)
 }
 
-unsafe fn launch(args: Launch) -> Result<(), String> {
+unsafe fn launch(args: Launch) -> Result<ExitCode, String> {
     crate::startup::mark("shell_start");
     InitCommonControlsEx(&INITCOMMONCONTROLSEX {
         dwSize: size_of::<INITCOMMONCONTROLSEX>() as _,
@@ -426,8 +427,29 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
     }
     UpdateWindow(hwnd);
     crate::startup::mark("shell_visible");
+    let status = message_loop();
+    let app = APP.with(|cell| cell.borrow_mut().take());
+    // A download cancelled by quitting deletes its partial file when its
+    // thread ends. The window is already hidden; give it a moment.
+    if let Some(job) = app.as_ref().and_then(|a| a.update_task.as_ref()) {
+        let _ = job.recv_timeout(Duration::from_secs(6));
+    }
+    DestroyWindow(hwnd);
+    if let Some(a) = app {
+        DeleteObject(a.tool.font);
+    }
+    Ok(status)
+}
+
+unsafe fn message_loop() -> ExitCode {
     let mut m = MSG::default();
-    while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
+    loop {
+        match GetMessageW(&mut m, null_mut(), 0, 0) {
+            -1 => return ExitCode::FAILURE,
+            // Preserve TIMER_CLOSE's nonzero result through normal cleanup.
+            0 => return ExitCode::from(m.wParam as u8),
+            _ => {}
+        }
         if (m.message == WM_KEYDOWN || m.message == WM_SYSKEYDOWN)
             && mutate(|a| {
                 a.key(
@@ -444,17 +466,16 @@ unsafe fn launch(args: Launch) -> Result<(), String> {
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }
-    let app = APP.with(|cell| cell.borrow_mut().take());
-    // A download cancelled by quitting deletes its partial file when its
-    // thread ends. The window is already hidden; give it a moment.
-    if let Some(job) = app.as_ref().and_then(|a| a.update_task.as_ref()) {
-        let _ = job.recv_timeout(Duration::from_secs(6));
+}
+
+#[test]
+fn normal_quit_and_shutdown_timeout_have_distinct_exit_codes() {
+    unsafe {
+        PostQuitMessage(0);
+        assert_eq!(message_loop(), ExitCode::SUCCESS);
+        PostQuitMessage(2);
+        assert_eq!(message_loop(), ExitCode::from(2));
     }
-    DestroyWindow(hwnd);
-    if let Some(a) = app {
-        DeleteObject(a.tool.font);
-    }
-    Ok(())
 }
 unsafe fn down(k: u16) -> bool {
     GetKeyState(k as i32) < 0
@@ -1485,6 +1506,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                     }
                 } else if id == ENTRY && notice == EN_SETFOCUS && a.loaded {
                     a.pause_for_review();
+                } else if id == ENTRY && notice == EN_CHANGE && a.loaded {
+                    a.edit_note();
                 } else if id == CUE_QUERY {
                     if notice == EN_CHANGE {
                         a.cue_filter();

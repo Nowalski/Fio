@@ -217,6 +217,15 @@ impl Queue {
     pub fn selected(&self, row: isize) -> Option<usize> {
         self.filtered.get(usize::try_from(row).ok()?).copied()
     }
+    /// Filtering can hide the current item. Only playback may fall back
+    /// to the first match. Removing and moving always need a selection.
+    pub fn play_target(&self, row: isize) -> Option<usize> {
+        if row == -1 {
+            self.filtered.first().copied()
+        } else {
+            self.selected(row)
+        }
+    }
     pub fn row(&self, index: usize) -> Option<usize> {
         self.filtered.iter().position(|v| *v == index)
     }
@@ -389,21 +398,51 @@ fn exit_export_disambiguates_namesakes_and_keeps_drafts_separate() {
     let a = PathBuf::from("A/final.mov");
     let b = PathBuf::from("B/final.mov");
     assert!(journal.add(a.clone(), 12., "first note"));
-    journal.drafts.insert(a, "first draft".into());
+    journal.edit_draft(&a, 8., "first draft".into());
+    journal.edit_draft(&b, 3., "second draft".into());
     let out = journal.recovery_packet(Some(&b), "second draft");
     assert_eq!(out["items"][0]["item"], 1);
     assert_eq!(out["drafts"][0]["item"], 1);
     assert_eq!(out["drafts"][1]["item"], 2);
     assert_eq!(out["drafts"][1]["text"], "second draft");
+    assert_eq!(out["drafts"][0]["at_ms"], 8000);
+    assert_eq!(out["drafts"][1]["time"], "00:03.000");
     assert!(!out.to_string().contains("A/final.mov"));
 }
 
 #[derive(Default)]
 pub struct Journal {
     pub notes: HashMap<PathBuf, Vec<Note>>,
-    pub drafts: HashMap<PathBuf, String>,
+    drafts: HashMap<PathBuf, Note>,
 }
 impl Journal {
+    pub fn draft(&self, path: Option<&Path>) -> Option<&Note> {
+        self.drafts.get(path?)
+    }
+
+    /// Pin a draft to the frame where typing began, even across seeks and
+    /// queue switches. Clearing the field allows a new timestamp.
+    pub fn edit_draft(&mut self, path: &Path, at: f64, text: String) {
+        if text.trim().is_empty() {
+            self.drafts.remove(path);
+        } else if let Some(draft) = self.drafts.get_mut(path) {
+            draft.text = text;
+        } else if at.is_finite() && at >= 0. {
+            self.drafts.insert(path.to_owned(), Note { at, text });
+        }
+    }
+
+    pub fn submit_draft(&mut self, path: &Path) -> bool {
+        let Some(draft) = self.drafts.get(path).cloned() else {
+            return false;
+        };
+        if !self.add(path.to_owned(), draft.at, &draft.text) {
+            return false;
+        }
+        self.drafts.remove(path);
+        true
+    }
+
     pub fn pending_counts(
         &self,
         unsaved: &std::collections::HashSet<PathBuf>,
@@ -422,8 +461,8 @@ impl Journal {
         let mut drafts: Vec<_> = self
             .drafts
             .iter()
-            .filter(|(path, text)| Some(path.as_path()) != active && !text.trim().is_empty())
-            .map(|(path, text)| (path.as_path(), text.as_str()))
+            .filter(|(path, _)| Some(path.as_path()) != active)
+            .map(|(path, draft)| (path.as_path(), draft.text.as_str()))
             .collect();
         if let Some(path) = active
             && !draft.trim().is_empty()
@@ -454,9 +493,20 @@ impl Journal {
                 item["item"] = json!(id(path));
             }
         }
-        packet["drafts"] = Value::Array(drafts.into_iter().map(|(path, text)| {
-            json!({"item":id(path),"file":title(path),"text":text,"submitted":false})
-        }).collect());
+        packet["drafts"] = Value::Array(
+            drafts
+                .into_iter()
+                .map(|(path, text)| {
+                    let mut row =
+                        json!({"item":id(path),"file":title(path),"text":text,"submitted":false});
+                    if let Some(draft) = self.draft(Some(path)) {
+                        row["at_ms"] = json!((draft.at * 1000.).round() as u64);
+                        row["time"] = json!(stamp(draft.at, true));
+                    }
+                    row
+                })
+                .collect(),
+        );
         packet
     }
 
@@ -706,7 +756,7 @@ mod tests {
         let mut j = Journal::default();
         for folder in ["hidden-a", "hidden-b"] {
             let f = PathBuf::from(folder).join("shot.mov");
-            j.drafts.insert(f.clone(), "secret".into());
+            j.edit_draft(&f, 1., "secret".into());
             assert!(j.add(f, 0.085, "Keep this shot"));
         }
         let p = j.packet();
@@ -740,6 +790,20 @@ mod tests {
         assert!(!q.remove(1));
     }
     #[test]
+    fn playing_the_first_match_does_not_select_it_for_removal() {
+        let mut q = queue();
+        assert_eq!(q.playing(), Some(Path::new("b.mov")));
+        assert_eq!(q.play_target(2), Some(2));
+        q.filter("C.MO".into());
+        assert_eq!(q.play_target(-1), Some(2));
+        assert_eq!(q.play_target(1), None);
+        assert_eq!(q.selected(-1), None);
+        assert_eq!(q.playing(), Some(Path::new("b.mov")));
+        q.filter("missing".into());
+        assert_eq!(q.play_target(-1), None);
+        assert_eq!(q.playing(), Some(Path::new("b.mov")));
+    }
+    #[test]
     fn filtered_removal() {
         let mut q = queue();
         q.filter("C.MO".into());
@@ -760,6 +824,27 @@ mod tests {
                 .to_string()
                 .contains("secret")
         );
+    }
+    #[test]
+    fn note_drafts_keep_the_first_frame_until_cleared_or_submitted() {
+        let mut j = Journal::default();
+        let a = Path::new("first.mov");
+        let b = Path::new("second.mov");
+        j.edit_draft(a, 1.234, "one".into());
+        j.edit_draft(b, 3., "two".into());
+        j.edit_draft(a, 4., "one edited".into());
+        assert!(j.submit_draft(a));
+        assert_eq!(j.get(Some(a))[0].at, 1.234);
+        assert_eq!(j.get(Some(a))[0].text, "one edited");
+        assert!(j.draft(Some(a)).is_none());
+        assert_eq!(j.draft(Some(b)).unwrap().at, 3.);
+        j.edit_draft(a, 1.234, " one edited ".into());
+        assert!(!j.submit_draft(a));
+        assert!(j.draft(Some(a)).is_some());
+        j.edit_draft(a, 5., " ".into());
+        j.edit_draft(a, 6., "one edited".into());
+        assert!(j.submit_draft(a));
+        assert_eq!(j.get(Some(a))[1].at, 6.);
     }
     #[test]
     fn notes_per_file() {

@@ -44,7 +44,7 @@ fn matroska_track_number_signed_time_and_ass_escapes() {
         &[
             element(
                 &[0xa1],
-                b"\x87\xff\x9c\x000,0,Default,,0,0,0,,{\\i1}Hola,\\Nmundo",
+                b"\x87\xff\x9c\x000,0,Default,,0,0,0,,{\\i1}Hola,{\\p1}m 0 0{\\p0}\\Nmundo",
             ),
             element(&[0x9b], &[0x03, 0xe8]),
         ],

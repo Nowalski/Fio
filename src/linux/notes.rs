@@ -19,6 +19,8 @@ pub(super) struct Notes {
 struct Draft {
     at: f64,
     text: String,
+    // Only one draft per file. Removing any row is disabled during an edit.
+    editing: Option<usize>,
 }
 
 impl Notes {
@@ -26,29 +28,50 @@ impl Notes {
         self.drafts.entry(file).or_insert_with(|| Draft {
             at,
             text: String::new(),
+            editing: None,
         });
     }
 
-    fn submit(&mut self, file: PathBuf, fallback: f64, text: &str) -> Option<f64> {
-        let at = self.drafts.get(&file).map_or(fallback, |draft| draft.at);
-        if !self.add(file.clone(), at, text) {
+    fn edit(&mut self, file: PathBuf, i: usize) -> Option<String> {
+        if self
+            .drafts
+            .get(&file)
+            .is_some_and(|d| d.editing.is_some() || !d.text.is_empty())
+        {
             return None;
         }
-        self.drafts.remove(&file);
-        Some((at * 1000.).round() / 1000.)
+        let note = self.by_file.get(&file)?.get(i)?;
+        self.drafts.insert(
+            file,
+            Draft {
+                at: note.at,
+                text: note.text.clone(),
+                editing: Some(i),
+            },
+        );
+        Some(note.text.clone())
     }
 
-    /// Insert in time order; refuse blanks and exact repeats.
-    fn add(&mut self, file: PathBuf, at: f64, text: &str) -> bool {
+    /// Validate before modifying the original or its export status.
+    fn submit(&mut self, file: PathBuf, fallback: f64, text: &str) -> Result<usize, &'static str> {
+        let draft = self.drafts.get(&file);
+        let at = draft.map_or(fallback, |draft| draft.at);
+        let editing = draft.and_then(|draft| draft.editing);
         let text = text.trim();
         if text.is_empty() || !at.is_finite() || at < 0. {
-            return false;
+            return Err("Type a note first.");
         }
         let at = (at * 1000.).round() / 1000.;
-        self.exported.remove(&file);
-        let notes = self.by_file.entry(file).or_default();
-        if notes.iter().any(|n| n.at == at && n.text == text) {
-            return false;
+        let notes = self.by_file.entry(file.clone()).or_default();
+        if let Some(i) = notes.iter().position(|n| n.at == at && n.text == text) {
+            if Some(i) != editing {
+                return Err("That note already exists at this time.");
+            }
+            self.drafts.remove(&file);
+            return Ok(i);
+        }
+        if let Some(i) = editing {
+            notes.remove(i);
         }
         let i = notes.partition_point(|n| n.at <= at);
         notes.insert(
@@ -58,7 +81,9 @@ impl Notes {
                 text: text.to_owned(),
             },
         );
-        true
+        self.drafts.remove(&file);
+        self.exported.remove(&file);
+        Ok(i)
     }
 }
 
@@ -77,11 +102,14 @@ impl Desktop {
         if let Some(draft) = self.file_path().and_then(|p| self.notes.drafts.get(p)) {
             self.ui.set_entry("note_text", &draft.text);
         }
+        if self.ui.showing_marks() {
+            self.notes_ui();
+        }
     }
 
     pub(super) fn note_begin(&mut self) {
         if let Some(file) = self.file_path().map(PathBuf::from) {
-            if self.ui.entry("note_text").is_empty() {
+            if self.ui.entry("note_text").is_empty() && self.editing_note().is_none() {
                 self.notes.drafts.remove(&file);
             }
             self.notes.begin(file, self.position);
@@ -95,7 +123,7 @@ impl Desktop {
             return;
         };
         let text = self.ui.entry("note_text");
-        if text.is_empty() {
+        if text.is_empty() && self.editing_note().is_none() {
             self.notes.drafts.remove(&file);
         } else {
             self.notes.begin(file.clone(), self.position);
@@ -103,16 +131,80 @@ impl Desktop {
                 draft.text = text;
             }
         }
-        self.note_heading();
+        self.note_controls();
     }
 
-    fn note_heading(&self) {
+    fn editing_note(&self) -> Option<usize> {
+        self.notes.drafts.get(self.file_path()?)?.editing
+    }
+
+    fn note_controls(&self) {
         let draft = self.file_path().and_then(|p| self.notes.drafts.get(p));
+        let editing = self.editing_note().is_some();
+        let occupied = editing || draft.is_some_and(|d| !d.text.is_empty());
+        let submitted = !self.notes_here().is_empty();
+        let file = self.loaded && self.file_path().is_some();
         let heading = draft.map_or_else(
-            || "Notes at a time in this file".to_owned(),
-            |d| format!("Note at {}", stamp(d.at, true)),
+            || "New note".to_owned(),
+            |d| {
+                let state = if editing { "Editing" } else { "Note at" };
+                format!("{state} {}", stamp(d.at, true))
+            },
         );
         self.ui.label("notes_heading", &heading);
+        self.ui
+            .button_label("add_note", if editing { "Update" } else { "Add note" });
+        self.ui.enable(
+            "add_note",
+            file && draft.is_some_and(|d| !d.text.trim().is_empty()),
+        );
+        self.ui.enable("note_now", file);
+        self.ui.enable("note_cancel", draft.is_some());
+        self.ui.enable("edit_note", submitted && !occupied);
+        self.ui.enable("del_note", submitted && !editing);
+        self.ui.enable("export_notes", submitted && !occupied);
+        self.ui.label(
+            "notes_scope",
+            if occupied {
+                "Finish or discard this draft before exporting. Drafts disappear when Fio closes."
+            } else if self
+                .file_path()
+                .is_some_and(|p| self.notes.exported.contains(p))
+            {
+                "All notes for this file exported."
+            } else {
+                "Export this file’s notes as Markdown to keep a copy."
+            },
+        );
+    }
+
+    pub(super) fn note_edit(&mut self) {
+        if let Some(file) = self.file_path().map(PathBuf::from)
+            && let Some(i) = self.ui.selection("notes")
+            && let Some(text) = self.notes.edit(file, i)
+        {
+            self.ui.set_entry("note_text", &text);
+            self.note_controls();
+            self.ui.focus_note();
+        }
+    }
+
+    pub(super) fn note_now(&mut self) {
+        if let Some(file) = self.file_path().map(PathBuf::from) {
+            self.notes.begin(file.clone(), self.position);
+            if let Some(draft) = self.notes.drafts.get_mut(&file) {
+                draft.at = self.position;
+            }
+            self.note_controls();
+        }
+    }
+
+    pub(super) fn note_cancel(&mut self) {
+        if let Some(file) = self.file_path().map(PathBuf::from) {
+            self.notes.drafts.remove(&file);
+            self.ui.clear_entry("note_text");
+            self.note_controls();
+        }
     }
 
     fn notes_here(&self) -> &[Note] {
@@ -122,15 +214,25 @@ impl Desktop {
     }
 
     pub(super) fn notes_ui(&self) {
-        self.note_heading();
+        self.note_controls();
         let notes = self.notes_here();
+        self.ui.label(
+            "notes_count",
+            &match notes.len() {
+                1 => "1 note".to_owned(),
+                n => format!("{n} notes"),
+            },
+        );
         let rows: Vec<String> = if notes.is_empty() {
             vec!["No notes for this file".into()]
         } else {
             notes
                 .iter()
                 .map(|n| {
-                    let text: String = n.text.chars().take(60).collect();
+                    let mut text: String = n.text.chars().take(40).collect();
+                    if text.len() < n.text.len() {
+                        text.push('…');
+                    }
                     format!("{}  {text}", stamp(n.at, true))
                 })
                 .collect()
@@ -143,9 +245,8 @@ impl Desktop {
         self.ui.choices("notes", &rows, Some(keep));
         let file = self.loaded && self.file_path().is_some();
         self.ui.enable("note_text", file);
-        self.ui.enable("add_note", file);
         self.ui.enable("lab_note", file);
-        for id in ["notes", "jump_note", "del_note", "export_notes"] {
+        for id in ["notes", "jump_note"] {
             self.ui.enable(id, !notes.is_empty());
         }
     }
@@ -155,14 +256,26 @@ impl Desktop {
             return Err("Notes work on local files.".into());
         };
         let text = self.ui.entry("note_text");
-        let Some(at) = self.notes.submit(file, self.position, &text) else {
-            return Err("Type a new note first.".into());
+        let editing = self.editing_note().is_some();
+        let i = match self.notes.submit(file, self.position, &text) {
+            Ok(i) => i,
+            Err(reason) => {
+                self.ui.label("notes_scope", reason);
+                return Ok(());
+            }
         };
         self.ui.clear_entry("note_text");
-        let i = self.notes_here().partition_point(|n| n.at <= at);
         self.notes_ui();
-        self.ui.choose("notes", i.saturating_sub(1));
-        self.toast("Note added. Export to keep it.");
+        self.ui.choose("notes", i);
+        // A toast would be obscured by the open notes panel.
+        self.ui.label(
+            "notes_scope",
+            if editing {
+                "Note updated. Export to keep a copy."
+            } else {
+                "Note added. Export to keep a copy."
+            },
+        );
         Ok(())
     }
 
@@ -180,6 +293,9 @@ impl Desktop {
     }
 
     pub(super) fn note_remove(&mut self) {
+        if self.editing_note().is_some() {
+            return;
+        }
         let Some(i) = self.ui.selection("notes") else {
             return;
         };
@@ -234,6 +350,7 @@ impl Desktop {
         if let Some(file) = self.file_path().map(PathBuf::from) {
             self.notes.exported.insert(file);
         }
+        self.note_controls();
         self.toast("Notes exported.");
         Ok(())
     }
@@ -250,9 +367,11 @@ mod tests {
         let b = PathBuf::from("/b.mkv");
         notes.begin(a.clone(), 10.);
         notes.begin(b.clone(), 2.);
-        assert_eq!(notes.submit(b.clone(), 6., "second"), Some(2.));
+        assert_eq!(notes.submit(b.clone(), 6., "second"), Ok(0));
         notes.begin(a.clone(), 40.);
-        assert_eq!(notes.submit(a.clone(), 45., "first"), Some(10.));
+        assert_eq!(notes.submit(a.clone(), 45., "first"), Ok(0));
+        assert_eq!(notes.by_file[&a][0].at, 10.);
+        assert_eq!(notes.by_file[&b][0].at, 2.);
         assert_eq!(notes.by_file[&a][0].text, "first");
         assert_eq!(notes.by_file[&b][0].text, "second");
         assert!(notes.drafts.is_empty());
@@ -261,15 +380,40 @@ mod tests {
     fn keeps_time_order_and_refuses_blanks_and_repeats() {
         let mut notes = Notes::default();
         let f = PathBuf::from("/a.mkv");
-        assert!(notes.add(f.clone(), 10.0004, "late"));
-        assert!(notes.add(f.clone(), 2., " early "));
-        assert!(!notes.add(f.clone(), 2., "early"));
-        assert!(!notes.add(f.clone(), 3., "   "));
-        assert!(!notes.add(f.clone(), f64::NAN, "x"));
+        assert_eq!(notes.submit(f.clone(), 10.0004, "late"), Ok(0));
+        assert_eq!(notes.submit(f.clone(), 2., " early "), Ok(0));
+        notes.exported.insert(f.clone());
+        assert!(notes.submit(f.clone(), 2., "early").is_err());
+        assert!(notes.submit(f.clone(), 3., "   ").is_err());
+        assert!(notes.submit(f.clone(), f64::NAN, "x").is_err());
+        assert!(notes.exported.contains(&f));
         let got: Vec<_> = notes.by_file[&f]
             .iter()
             .map(|n| (n.at, n.text.as_str()))
             .collect();
         assert_eq!(got, [(2., "early"), (10., "late")]);
+    }
+
+    #[test]
+    fn edits_hold_the_original_time_until_explicitly_retimed() {
+        let mut notes = Notes::default();
+        let f = PathBuf::from("/film.mkv");
+        notes.submit(f.clone(), 2., "one").unwrap();
+        notes.submit(f.clone(), 5., "two").unwrap();
+        assert_eq!(notes.edit(f.clone(), 0).as_deref(), Some("one"));
+        assert!(notes.edit(f.clone(), 1).is_none());
+        notes.submit(f.clone(), 12., "new").unwrap();
+        assert_eq!(notes.by_file[&f][0].at, 2.);
+        notes.exported.insert(f.clone());
+        notes.edit(f.clone(), 0).unwrap();
+        notes.drafts.get_mut(&f).unwrap().at = 5.;
+        assert!(notes.submit(f.clone(), 16., "two").is_err());
+        assert_eq!(notes.by_file[&f][0].text, "new");
+        assert!(notes.exported.contains(&f));
+        notes.drafts.get_mut(&f).unwrap().at = 8.;
+        assert_eq!(notes.submit(f.clone(), 17., "moved"), Ok(1));
+        assert_eq!(notes.by_file[&f].len(), 2);
+        assert_eq!(notes.by_file[&f][1].at, 8.);
+        assert!(!notes.exported.contains(&f));
     }
 }

@@ -183,11 +183,7 @@ impl App {
             && self.queue.current == Some(i)
     }
     pub(super) fn queue_enter(&mut self) {
-        if let Some(i) = self
-            .queue
-            .selected(self.selected(LIST))
-            .or_else(|| self.queue.filtered.first().copied())
-        {
+        if let Some(i) = self.queue.play_target(self.selected(LIST)) {
             self.open_at(i, false);
         }
     }
@@ -215,6 +211,16 @@ impl App {
             }
             InvalidateRect(list, null(), 0);
             self.repaint_tool();
+        }
+    }
+    pub(super) fn edit_note(&mut self) {
+        if let Some(file) = self.queue.playing() {
+            let old = self.journal.draft(Some(file)).is_some();
+            self.journal
+                .edit_draft(file, self.state.position, text(self.ctrl(ENTRY)));
+            if old != self.journal.draft(Some(file)).is_some() {
+                self.repaint_tool();
+            }
         }
     }
     pub(super) fn refresh_notes(&self) {
@@ -379,12 +385,8 @@ impl App {
             }
             let edit = self.ctrl(ENTRY);
             if !edit.is_null() {
-                let draft = text(edit);
-                if draft.trim().is_empty() {
-                    self.journal.drafts.remove(path);
-                } else {
-                    self.journal.drafts.insert(path.to_owned(), draft);
-                }
+                self.journal
+                    .edit_draft(path, self.state.position, text(edit));
             }
         }
     }
@@ -452,9 +454,8 @@ impl App {
             SetWindowTextW(self.ctrl(TIME), w!(""));
             let draft = self
                 .journal
-                .drafts
-                .get(&file)
-                .map(String::as_str)
+                .draft(Some(&file))
+                .map(|draft| draft.text.as_str())
                 .unwrap_or_default();
             SetWindowTextW(self.ctrl(ENTRY), wide(draft).as_ptr());
             // An automatic advance must not pull focus out of a field the

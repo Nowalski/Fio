@@ -56,26 +56,26 @@
 <main id="content" tabindex="-1">
 <section class="hero" aria-labelledby="hero-title">
 <div class="glow" aria-hidden="true"></div>
-<div class="wrap">
+<div class="wrap hero-layout">
 <div class="hero-copy">
-<h1 id="hero-title">Watch closely.</h1>
-<p class="lede">A free, open-source media player for Windows and Linux, with a <a href="#mac-preview">macOS preview</a>. Watch a movie or compare two cuts frame by frame.</p>
+<h1 id="hero-title">Fio</h1>
+<p class="lede">A free, open-source media player for watching movies and comparing cuts frame by frame.</p>
+<p class="platforms">Windows · Linux · <a href="#mac-preview">macOS preview</a></p>
 <div class="actions">
 <a class="button primary" href="#download">Download Fio <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
-<a class="button ghost" href="https://github.com/Nowalski/Fio">View source <svg aria-hidden="true"><use href="#i-out"/></svg></a>
+<a class="button ghost" href="#frame-lab">Frame Lab</a>
 </div>
 <p class="trust">No account, no ads, no analytics.</p>
 </div>
-<img class="hero-window" src="./assets/wipe.webp" width="1166" height="768" fetchpriority="high" alt="Fio comparing two versions of the same lake shot, a warm sunset on the left and a cool moonlit one on the right of a vertical wipe.">
-<p class="hero-note">One shot, two grades, compared in Fio's Frame Lab</p>
+<img class="hero-window" src="./assets/wipe.webp" width="1166" height="768" fetchpriority="high" alt="Fio’s Frame Lab comparing two grades of the same lake shot, a warm sunset on the left and cool moonlight on the right.">
 </div>
 </section>
 
 <section id="tools" class="wrap section" aria-labelledby="tools-title">
-<header class="section-head"><h2 id="tools-title">Small tools that respect your evening.</h2><p>Nothing is uploaded, and nothing changes until you choose.</p></header>
+<header class="section-head"><h2 id="tools-title">Find the moment you remember.</h2></header>
 <div class="bento">
 <article class="card card-search">
-<div class="card-copy"><h3><svg class="ic" aria-hidden="true"><use href="#g-search"/></svg>Search subtitle lines</h3><p>Press <kbd>Ctrl</kbd> <kbd>F</kbd> to search a local SRT, WebVTT or ASS/SSA file. Case and accents don’t matter. Choose a line to play from there.</p></div>
+<div class="card-copy"><h3><svg class="ic" aria-hidden="true"><use href="#g-search"/></svg>Search subtitle lines</h3><p>Press <kbd>Ctrl</kbd> + <kbd>F</kbd> and type a few words to jump to the scene. Search external SRT, WebVTT, ASS and SSA files or supported text tracks inside local MKV, MP4 and MOV videos.</p></div>
 <figure class="duo"><div class="duo-stage"><img class="duo-back" src="./assets/search-player.webp" width="1166" height="768" loading="lazy" alt="Fio playing with a subtitle line on screen."><picture class="duo-front"><source media="(max-width: 980px)" srcset="./assets/search-lines.webp" width="540" height="372"><img src="./assets/search-panel.webp" width="540" height="600" loading="lazy" alt="Subtitle search listing five lines with timestamps; the current line, “One more pass across the lake.”, is highlighted."></picture></div></figure>
 </article>
 <article class="card">
@@ -105,9 +105,12 @@
 <img class="wipe-top" src="./assets/still-lunar.webp" width="1280" height="720" loading="lazy" alt="The same frame from the Lunar demo clip: a cool moonlit grade.">
 <span class="wipe-label wipe-a" aria-hidden="true">A · Amber</span><span class="wipe-label wipe-b" aria-hidden="true">B · Lunar</span>
 <span class="wipe-line" aria-hidden="true"></span>
-<label class="wipe-range" hidden><span class="sr">Wipe position between the Amber and Lunar grades</span><input type="range" min="0" max="100" value="50"></label>
+<label class="wipe-range" hidden><span class="sr">Wipe position between the Amber and Lunar grades</span><input type="range" min="0" max="100" value="50" aria-describedby="wipe-help"></label>
 </div>
-<p class="note">Try it: drag across the frame. The same frame number from Fio's two procedural demo grades. Inside Fio, the wipe runs on the playing video.</p>
+<div class="wipe-controls">
+<p class="note" id="wipe-help"><span data-instructions hidden>Drag the divider or use the arrow keys. </span>Both sides show frame 100. In Fio, you can compare while playing.</p>
+<button type="button" class="button ghost" data-center hidden>Center wipe</button>
+</div>
 <div class="shots" role="region" aria-label="Frame Lab captures" tabindex="0">
 <figure class="shot"><img src="./assets/split.webp" width="1166" height="768" loading="lazy" alt="Fio Frame Lab showing the warm and cool versions of the same lake side by side."><figcaption><strong>Side by side</strong> Both cuts, one clock.</figcaption></figure>
 <figure class="shot"><img src="./assets/wipe.webp" width="1166" height="768" loading="lazy" alt="Fio with a vertical wipe between the two versions of the picture."><figcaption><strong>Wipe</strong> Drag the seam, nudge with arrows.</figcaption></figure>
@@ -136,7 +139,7 @@
 <li><svg class="ic" aria-hidden="true"><use href="#g-audio"/></svg><div><h4>Audio offset</h4><p>Shift the sound until it lines up with the picture, or add a separate audio file.</p></div></li>
 <li><svg class="ic" aria-hidden="true"><use href="#g-speaker"/></svg><div><h4>Dialogue boost</h4><p>Lifts voices and evens out loud and quiet scenes. Off until you turn it on.</p></div></li>
 <li><svg class="ic" aria-hidden="true"><use href="#g-speed"/></svg><div><h4>Hold for 2×</h4><p>Hold <kbd>D</kbd> to play at double speed. Let go and your own speed comes back.</p></div></li>
-<li><svg class="ic" aria-hidden="true"><use href="#g-speech"/></svg><div><h4>Subtitles from speech</h4><p>Uses your own whisper.cpp program and model, on your computer. Fio ships no model.</p></div></li>
+<li><svg class="ic" aria-hidden="true"><use href="#g-speech"/></svg><div><h4>Subtitles from speech</h4><p>Transcribe locally with your own whisper.cpp program and model. Save the transcript as an SRT before changing files.</p></div></li>
 <li><svg class="ic" aria-hidden="true"><use href="#g-skip"/></svg><div><h4>Skip intros, your way</h4><p>Skip marked intros, or review one Fio suggests by comparing local episodes. Named end credits offer Next episode.</p></div></li>
 <li><svg class="ic" aria-hidden="true"><use href="#g-mini"/></svg><div><h4>Keep on top and mini player</h4><p>Float Fio over your work, on Windows and X11 desktops. A compact mini player suits listening.</p></div></li>
 <li><svg class="ic" aria-hidden="true"><use href="#g-picture"/></svg><div><h4>Cinema look and JPEG XL</h4><p>Optional grading and brightness for SDR viewing, and JPEG XL stills.</p></div></li>
