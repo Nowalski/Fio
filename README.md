@@ -32,8 +32,8 @@ Choose a package below, or open the [latest stable release](https://github.com/N
 | Platform | Get Fio 0.1.19 | Notes |
 | --- | --- | --- |
 | **Windows 11 x64** | [Installer (MSI)](https://github.com/Nowalski/Fio/releases/download/v0.1.19/Fio-0.1.19-Setup-x64.msi) · [Portable ZIP](https://github.com/Nowalski/Fio/releases/download/v0.1.19/Fio-0.1.19-win64-Portable.zip) | Full Windows feature set. Playback runtime included; no codec pack needed. |
-| **Linux** | [Debian 13 amd64 (.deb)](https://github.com/Nowalski/Fio/releases/download/v0.1.19/fio-player_0.1.19_amd64.deb) | A native GTK app using your system libmpv, with Frame Lab, scopes, review notes and intro detection. The official package is tested on Debian 13 amd64; other distributions are not verified. It has the same viewing and review tools as Windows; updates are installed with apt. [Linux guide](docs/linux.md) |
-| macOS (early) | Apple Silicon zip on the [latest release](https://github.com/Nowalski/Fio/releases/latest) | Self-contained and lightly tested. Needs macOS 15 or later. It is not notarized by Apple, so the first time open it once, then choose **Open Anyway** in System Settings › Privacy & Security (see *Read me first.txt*). [Mac notes](docs/macos-development.md) |
+| **Linux** | [Debian 13 amd64 (.deb)](https://github.com/Nowalski/Fio/releases/download/v0.1.19/fio-player_0.1.19_amd64.deb) | The GTK player uses system libmpv. The official package is tested on Debian 13 amd64. Install updates with apt. [Linux guide](docs/linux.md) |
+| **macOS preview** | [Apple Silicon ZIP on GitHub](https://github.com/Nowalski/Fio/releases/latest) | Requires macOS 15 or later. The standalone app is ad-hoc signed and lacks Apple notarization. Read the [Mac notes](docs/macos-development.md) and the bundled *Read me first.txt* before opening it. |
 
 [Release notes](https://github.com/Nowalski/Fio/releases/tag/v0.1.19) · [Checksums](https://github.com/Nowalski/Fio/releases/download/v0.1.19/Fio-0.1.19-SHA256SUMS.txt) · [Corresponding source](https://github.com/Nowalski/Fio/releases/download/v0.1.19/Fio-0.1.19-Corresponding-Source.zip)
 
@@ -44,34 +44,24 @@ Choose a package below, or open the [latest stable release](https://github.com/N
 - **Windows installer:** a per-user MSI. It adds a Start Menu entry and offers an optional Desktop shortcut you can deselect during setup.
 - **Windows portable:** extract the whole ZIP into a new folder and run `FioPlayer.exe`.
 - **Linux (.deb for Debian 13 amd64):** compare `sha256sum fio-player_0.1.19_amd64.deb` with the checksums file, then run `sudo apt install ./fio-player_0.1.19_amd64.deb`. See the [Linux guide](docs/linux.md).
-- **Warnings:** the Windows downloads are unsigned, so Windows may show a reputation warning.
+- **Windows warnings** may appear because the installer lacks an Authenticode signature. Fio checks a separate GitHub release approval for updates.
 - **Updates:** in an installed Windows copy, **More → Check for updates** looks for a release only when you ask. It downloads a release only when its signed approval matches the file, and **Install and close Fio** then opens the normal Windows Installer. Nothing runs automatically. From 0.1.3 or earlier, install 0.1.4 or later manually first. [How update verification works](docs/windows-updates.md)
 
 </details>
 
-## New since 0.1.9
+## Find a scene and keep your notes
 
-- **macOS preview** runs on Apple Silicon with macOS 15 or later. Automated checks cover decoding and rendering. Physical display and audio testing remain limited. See the [Mac notes](docs/macos-development.md).
-- **Linux:** HDR movies are tone mapped, portrait phone videos turn correctly, the screen stays on while a video plays, <kbd>Ctrl</kbd>+wheel zooms the picture and <kbd>G</kbd> jumps to a typed time.
-- **Windows and Linux:** subtitles in a `Subs` folder next to the video load on their own.
+1. Press <kbd>Ctrl</kbd>+<kbd>F</kbd> and type a few words from the dialogue. Fio searches the selected text track in supported local MKV, MP4 and MOV videos, or a separate subtitle file. Accents and capitalization are optional.
+2. Choose a result to jump to its time. Press <kbd>N</kbd> to start a note. Export the notes you want to keep as Markdown.
+3. For a video without subtitles, use your own [whisper.cpp](https://github.com/ggml-org/whisper.cpp) program and model. Transcription runs locally. Choose **Save generated subtitles as SRT** before changing files or starting another transcription.
 
-## New in 0.1.9
+See the [changelog](CHANGELOG.md) for release history and changes in development.
 
-Linux catches up with Windows, and both platforms get new viewing tools. See the [changelog](CHANGELOG.md) for everything.
-
-- **Linux:** Frame Lab, video scopes, intro detection, scene markers, review notes, timeline previews, resume, A-B loop, a second subtitle and queue search, reorder and shuffle.
-- **Hold <kbd>D</kbd>** to play at 2× until you let go.
-- **Dialogue boost** lifts voices and evens out loud and quiet scenes. **ReplayGain** plays tagged music at an even level.
-- **Credits skip** offers Next episode when a file's chapters name the end credits.
-- **Subtitles from speech** with your own [whisper.cpp](https://github.com/ggml-org/whisper.cpp), made on your computer. Nothing is uploaded.
-
-## Added in 0.1.8
-
-Three viewing tools for Windows and Linux. Nothing is uploaded, and nothing changes until you choose.
+## Viewing tools
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="site/assets/search-lines.webp" alt="Subtitle search listing five lines with timestamps; the current line is highlighted."><br><b>Search subtitle lines</b><br><kbd>Ctrl</kbd>+<kbd>F</kbd> finds any line in a local SRT, WebVTT or ASS file, ignoring case and accents. Choose a line and Fio plays from there.</td>
+<td width="33%" valign="top"><img src="site/assets/search-lines.webp" alt="Subtitle search listing five lines with timestamps and the current line highlighted."><br><b>Search subtitle lines</b><br>Use an external SRT, WebVTT, ASS or SSA file for picture captions or unsupported embedded tracks.</td>
 <td width="33%" valign="top"><img src="site/assets/crop-after.webp" alt="A 2.39:1 picture cropped to fill the full width of the Fio window."><br><b>Crop black bars, after you check</b><br>Fio measures the frame and shows the picture area first. Apply fills more of the screen without stretching; Reset restores the full frame.</td>
 <td width="33%" valign="top"><img src="site/assets/sleep-player.webp" alt="Fio with a Sleep 15 min badge in its header."><br><b>Sleep timer</b><br><kbd>Z</kbd> pauses after 15 minutes to 2 hours, or when this file ends instead of playing the next one. A badge shows the time left; click it to cancel.</td>
 </tr>
@@ -127,7 +117,7 @@ See the [Windows quick start](QUICKSTART.md) or the [Linux guide](docs/linux.md)
 </tr>
 </table>
 
-## Speed
+## Startup benchmark from 0.1.8
 
 Median time from launching each player to the first correct frame in its own window. Each player ran 22 times with its default settings, on one test PC. Lower is better.
 
@@ -183,6 +173,7 @@ Cargo downloads the locked Rust dependencies on the first build. The script does
 | Sleep timer | <kbd>Z</kbd> |
 | Crop black bars | <kbd>C</kbd> |
 | Frame Lab | <kbd>L</kbd> |
+| Go to time, including in fullscreen | <kbd>G</kbd> |
 | Compare a second file | <kbd>B</kbd> |
 | Step backward / forward | <kbd>,</kbd> / <kbd>.</kbd> |
 | Previous / next subtitle line | <kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>→</kbd> |

@@ -92,7 +92,8 @@ versions or CPUs is implied.
   WAV, runs the program on your computer, loads the result as **Whisper
   (local)** and removes the temporary files when the job closes. To keep
   a copy, choose **S → Save generated subtitles as SRT…** before switching
-  files. Fio ships no speech model and uploads nothing.
+  files or starting another transcription. Fio ships no speech model and
+  uploads nothing.
 - **C** (or **Ctrl+J**) shows chapters and bookmarks. **R** repeats the playing file. **Ctrl+B** stores a bookmark for the exact
   local cut. **Skip intro** appears for explicitly named opening chapters with
   a bounded end. When a chapter late in the file is named as end credits,
@@ -100,18 +101,20 @@ versions or CPUs is implied.
 - **C → Find intro using episodes in this folder…** compares the start of up
   to five episodes of the same season (names like `S01E09` or `1x09`) and proposes a
   repeated section. **Use current chapter as intro…** drafts the playing
-  chapter instead. Nothing is skipped until you choose **Use as intro**; the
-  range applies to this file only and is not saved. Scans run only when you
-  ask, also on network or FUSE mounts, read audio through a private pipe, and
-  are off in private playback.
+  chapter instead. Review the range before choosing **Use as intro**. This
+  saves an Intro marker for this file outside private playback. Scans run
+  only when you ask, including on network or FUSE mounts, and are unavailable
+  in private playback. **Skip intros automatically** is a separate setting,
+  off by default. See [Local intro suggestions](local-intro-scan.md).
 - The menu (≡) has six tabs: Playback, Picture, Sound, Tools, Settings and Help.
   **[** and **]** step the speed; **Page Up** and **Page Down** change file.
   **G** jumps to a typed time and a click on the clock shows the time left; **Ctrl+Shift+O** opens a folder, **Ctrl+L**
   adds files to the queue and **Ctrl+S** saves the current frame (**Ctrl+C** copies it).
   **F1** or **/** shows shortcut help; **Alt+M** or **Shift+F10** opens the menu and **Ctrl+,** its **Settings** tab; **I** shows the live decode readout; **Ctrl+Q** closes Fio.
 - **Ctrl+F** (or **Search lines…** under **S**) searches the lines of a
-  local SRT, WebVTT or ASS/SSA file, ignoring case and accents. Choose a line to play
-  from it. You can also search the selected text track in a local MKV
+  local SRT, WebVTT or ASS/SSA file, ignoring case and accents. Choose a line
+  to jump to its time or **Copy line** to copy just the words. The times
+  account for subtitle delay and speed. You can also search the selected text track in a local MKV
   (SubRip, ASS or SSA) or a standard MP4/MOV (timed text). Fragmented MP4,
   complex edit lists, compressed or laced MKV subtitles and picture captions
   are unsupported. When Fio falls back to an external file, it labels the
@@ -198,8 +201,14 @@ versions or CPUs is implied.
   holding a stale frame. **N** (or **Note** in the Frame Lab bar) captures
   the time when you start a note. Each file keeps its own draft in memory.
 
-- **Review notes** live under Chapters (the bookmarks button): add a note,
-  jump to one, remove it, or export this file's notes as Markdown.
+- **Review notes** are under Chapters (the bookmarks button). Select a note
+  and choose **Edit** to change the words while keeping the original time.
+  To move it, seek to the new frame and choose **Use current time**, then
+  **Update**. **Discard draft** leaves the submitted note unchanged.
+  Finish or discard the draft before exporting this file’s notes as Markdown.
+  Drafts disappear when you quit. Outside private playback, Fio keeps a
+  recovery copy of submitted notes that were never exported. Export your
+  notes yourself to choose where the finished copy lives.
 
 - **Scene markers** live under Chapters (the bookmarks button). Choose **Mark
   start**, then **Mark end and add** to save a warning marker for this exact

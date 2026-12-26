@@ -1,8 +1,8 @@
 # Releasing Fio
 
-Releases are built on GitHub only when the maintainer starts them. Nothing
-runs on a schedule or on a push, so no runner time is used in between. Both
-workflows run only for the owner account, on Main.
+The owner starts the release workflows manually from `main`. Pull requests
+also run validation and, for relevant changes, a standalone Mac build.
+Those checks do not publish releases.
 
 Fio has two Windows tracks that install side by side: **Fio Player**
 (Stable) and **Fio Player Nightly**. In the app, More → Updates picks which
@@ -16,23 +16,28 @@ From the latest Main commit, for the version in `Cargo.toml`:
 | --- | --- |
 | Nightly `Fio-<v>-nightly.<N>-Setup-x64.msi` and portable ZIP | Signed by **Approve Windows release** (called by this workflow) and published as the rolling pre-release `nightly`, replacing the previous one. The Nightly update track offers it at once. N counts up per version. |
 | Stable `Fio-<v>-Setup-x64.msi`, portable ZIP, `fio-player_<v>_amd64.deb`, corresponding source | A private **draft** release `v<version>` with checksums, replacing an older draft of the same version. |
+| Apple Silicon preview and matching runtime source | When the **macos** job succeeds, both Nightly and Stable include `Fio-<version>-macOS-arm64.zip` and `Fio-<version>-macOS-arm64-Runtime-Source.zip` for their respective versions. |
 
 The Windows runtime is built from the pinned recipe in `runtime/win64` (see
 [runtime-build.md](runtime-build.md)) and cached by its source lock, so only
 the first run after a lock change is slow. Untick **linux** to skip the
-Debian 13 package.
+Debian 13 package. Both **linux** and **macos** default to enabled. A failed
+optional Mac job can leave a release without its preview. Check the actual
+asset lists before approval, including both Mac archives when offered.
 
-The version must not be released yet. After a stable release, raise the
-version in `Cargo.toml` (and `Cargo.lock`) before the next nightly.
+The version in `Cargo.toml` must be unpublished. The homepage workflow in
+step 4 normally advances it after a stable release.
 
 ## 2. Try the nightly
 
-Install it, or update an installed Nightly from inside the app. Test the
-stable draft's files too if you want; they come from the same commit.
+Try the Nightly on a disposable installation. Verify the exact Stable draft
+against the [platform checks](platform-release-gates.md). Compare package
+hashes, inspect the source bundles and check decoded frames. Keep `main` at
+the build commit until approval. The signing job checks that it has not moved.
 
 ## 3. Approve Windows release (Actions → Approve Windows release)
 
-Enter only the **version** (for example `0.1.9`) and leave **publish**
+Enter only the **version** from the draft, without the `v`, and leave **publish**
 ticked. The workflow:
 
 1. reads the MSI from the stable draft, and refuses if Main has moved since
@@ -63,7 +68,7 @@ Publishing also runs **Update downloads and homepage**
 It checks that every link downloads without signing in, then pushes `site/`
 to the `gh-pages` branch that GitHub Pages serves. The README badges need no
 change: they read the latest stable and the latest nightly from GitHub. The
-"New in" sections are prose, so update them by hand when you like.
+feature descriptions and screenshots need a separate review when controls change.
 
 Check the public downloads against the checksums and try **Check for updates**
 from the previous version.

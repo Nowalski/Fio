@@ -1,4 +1,20 @@
-# Fio on macOS: development build
+# Fio on macOS
+
+## Apple Silicon preview
+
+The [latest release](https://github.com/Nowalski/Fio/releases/latest) offers a standalone ZIP for Apple Silicon Macs running macOS 15 or later. The app is ad-hoc signed and lacks Apple notarization. Read the bundled *Read me first.txt* and compare the ZIP with the release checksums. The [Linux guide](linux.md#everyday-playback) covers the shared GTK player controls. Linux package and system integration instructions apply only to Linux.
+
+The [0.1.19 build](https://github.com/Nowalski/Fio/actions/runs/51675758340) exercised both Stable and Nightly with synthetic clips and Homebrew hidden. CI checked changing pixels, selected audio and subtitle tracks, chapter counts and known decoded frame IDs. The tests used muted playback. Physical speaker output and display quality still require hardware checks.
+
+## How the app is bundled
+
+The source collector normally asks Homebrew for each formula’s matching
+sources. For the exact Fontconfig 2.18.4 recipe whose upstream archive
+changed compression, the collector can recover the original gzip from
+[Fio 0.1.18](https://github.com/Nowalski/Fio/releases/tag/v0.1.18). It checks
+the installed recipe, the entire previous source ZIP and the original
+Homebrew archive digest before copying that single source file. See
+[source.py](../installer/macos/source.py) for the pinned values.
 
 Releases attach a **standalone** Apple Silicon app
 (`Fio-VERSION-macOS-arm64.zip`) built by `installer/macos/standalone.py`:
