@@ -2215,7 +2215,7 @@
                 <child>
                   <object class="GtkLabel" id="notes_heading">
                     <property name="visible">True</property>
-                    <property name="label">Notes at a time in this file</property>
+                    <property name="label">New note</property>
                     <property name="xalign">0</property>
                     <style>
                       <class name="section"/>
@@ -2243,7 +2243,7 @@
                           <object class="GtkButton" id="add_note">
                             <property name="visible">True</property>
                             <property name="label">Add note</property>
-                            <property name="tooltip-text">Save the note at the displayed time (Enter)</property>
+                            <property name="tooltip-text">Keep this note at the displayed time (Enter)</property>
                             <style>
                               <class name="primary"/>
                             </style>
@@ -2251,6 +2251,49 @@
                         </child>
                       </object>
                     </child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="visible">True</property>
+                        <property name="spacing">6</property>
+                        <child>
+                          <object class="GtkButton" id="note_now">
+                            <property name="visible">True</property>
+                            <property name="hexpand">True</property>
+                            <property name="label">Use current time</property>
+                            <property name="tooltip-text">Set the draft’s timestamp to the current playback position</property>
+                            <style><class name="soft"/></style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="note_cancel">
+                            <property name="visible">True</property>
+                            <property name="hexpand">True</property>
+                            <property name="label">Discard draft</property>
+                            <property name="tooltip-text">Clear the draft and leave submitted notes unchanged</property>
+                            <style><class name="soft"/></style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="group"/>
+                      <class name="card"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="notes_count">
+                    <property name="visible">True</property>
+                    <property name="label">0 notes</property>
+                    <property name="xalign">0</property>
+                    <style><class name="section"/></style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox">
+                    <property name="visible">True</property>
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">8</property>
                     <child>
                       <object class="GtkBox">
                         <property name="visible">True</property>
@@ -2277,9 +2320,17 @@
                         <property name="spacing">6</property>
                         <property name="homogeneous">1</property>
                         <child>
+                          <object class="GtkButton" id="edit_note">
+                            <property name="visible">True</property>
+                            <property name="label">Edit</property>
+                            <property name="tooltip-text">Edit the selected note and keep its time</property>
+                            <style><class name="soft"/></style>
+                          </object>
+                        </child>
+                        <child>
                           <object class="GtkButton" id="del_note">
                             <property name="visible">True</property>
-                            <property name="label">Remove note</property>
+                            <property name="label">Remove</property>
                             <style>
                               <class name="soft"/>
                             </style>
@@ -2288,7 +2339,7 @@
                         <child>
                           <object class="GtkButton" id="export_notes">
                             <property name="visible">True</property>
-                            <property name="label">Export notes…</property>
+                            <property name="label">Export…</property>
                             <property name="tooltip-text">Save this file's notes as Markdown</property>
                             <style>
                               <class name="soft"/>
@@ -2300,7 +2351,9 @@
                     <child>
                       <object class="GtkLabel" id="notes_scope">
                         <property name="visible">True</property>
-                        <property name="label">Kept until Fio closes. Export to keep them.</property>
+                        <property name="label">Export this file’s notes as Markdown to keep a copy.</property>
+                        <property name="wrap">True</property>
+                        <property name="max-width-chars">42</property>
                         <property name="xalign">0</property>
                         <style>
                           <class name="small"/>
@@ -4618,13 +4671,27 @@
           </object>
         </child>
         <child>
-          <object class="GtkButton" id="cue_play">
+          <object class="GtkBox">
             <property name="visible">True</property>
-            <property name="sensitive">False</property>
-            <property name="label">Play from this line</property>
-            <style>
-              <class name="soft"/>
-            </style>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkButton" id="cue_copy">
+                <property name="visible">True</property>
+                <property name="sensitive">False</property>
+                <property name="label">Copy line</property>
+                <property name="tooltip-text">Copy the selected subtitle text without its timestamp</property>
+                <style><class name="soft"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="cue_play">
+                <property name="visible">True</property>
+                <property name="sensitive">False</property>
+                <property name="hexpand">True</property>
+                <property name="label">Play from this line</property>
+                <style><class name="primary"/></style>
+              </object>
+            </child>
           </object>
         </child>
         <style>

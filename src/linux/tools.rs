@@ -19,6 +19,20 @@ use std::{
 /// GTK combo menus stay responsive with a bounded number of rows.
 const SHOWN_RESULTS: usize = 300;
 
+/// Use the same playback clock for search labels and the actual seek.
+fn cue_position(start: f64, (delay, speed): (f64, f64), duration: f64) -> f64 {
+    let at = (start * speed + delay).max(0.);
+    if duration > 0. { at.min(duration) } else { at }
+}
+
+#[test]
+fn search_times_include_speed_delay_and_media_bounds() {
+    assert_eq!(cue_position(4., (0.3, 1.25), 9.), 5.3);
+    assert_eq!(cue_position(0.2, (-0.5, 1.), 9.), 0.);
+    assert_eq!(cue_position(8., (2., 1.), 9.), 9.);
+    assert_eq!(cue_position(8., (2., 1.), 0.), 10.);
+}
+
 type Loaded = Result<(Vec<Cue>, String), &'static str>;
 
 #[derive(Default)]
@@ -277,6 +291,9 @@ impl Desktop {
         self.ui.label("sub_delay_text", &format!("{sub:+.2} s"));
         self.ui
             .label("audio_delay_text", &format!("{:+.0} ms", audio * 1000.));
+        if self.ui.searching() && !self.tools.matches.is_empty() {
+            self.refresh_cue_rows(&self.ui.entry("cue_query"));
+        }
     }
 
     pub(super) fn nudge(&mut self, property: &str, step: f64) -> Result<(), String> {
@@ -376,9 +393,12 @@ impl Desktop {
             .collect();
         match subtitle_cues::pick_source(&tracks, self.file_path()) {
             Ok(source) => {
-                if self.tools.cue_source.as_ref() != Some(&source) {
-                    self.cue_load(source);
+                if self.tools.cue_source.as_ref() == Some(&source) {
+                    // Metadata changes must not move the user's selection.
+                    self.refresh_cue_rows(&self.ui.entry("cue_query"));
+                    return;
                 }
+                self.cue_load(source);
             }
             Err(why) => {
                 self.cues_clear();
@@ -452,7 +472,7 @@ impl Desktop {
         match result {
             Ok((lines, label)) => {
                 self.tools.cues = lines;
-                self.tools.cue_note = format!("From {label}");
+                self.tools.cue_note = label;
             }
             Err(why) => self.tools.cue_note = why.to_owned(),
         }
@@ -461,7 +481,22 @@ impl Desktop {
 
     pub(super) fn cue_results(&mut self) {
         let query = self.ui.entry("cue_query");
+        self.tools.cue_active = None;
         self.tools.matches = subtitle_cues::search(&self.tools.cues, &query);
+        self.cue_rows(&query, 0);
+    }
+
+    fn refresh_cue_rows(&self, query: &str) {
+        self.cue_rows(query, self.ui.selection("cue_results").unwrap_or(0));
+    }
+
+    fn cue_rows(&self, query: &str, selected: usize) {
+        // Leave the player alone on file changes when no search is active.
+        let shift = if self.tools.matches.is_empty() {
+            (0., 1.)
+        } else {
+            self.cue_shift()
+        };
         let rows: Vec<String> = self
             .tools
             .matches
@@ -469,7 +504,12 @@ impl Desktop {
             .take(SHOWN_RESULTS)
             .map(|&i| {
                 let cue = &self.tools.cues[i];
-                format!("{}   {}", super::model::clock(cue.start), cue.text)
+                let position = cue_position(cue.start, shift, self.duration);
+                format!(
+                    "{}   {}",
+                    crate::review_notes::stamp(position, true),
+                    cue.text
+                )
             })
             .collect();
         let total = self.tools.cues.len();
@@ -477,13 +517,17 @@ impl Desktop {
             String::new()
         } else if self.tools.matches.len() > SHOWN_RESULTS {
             format!(
-                "{} of {total} lines match. Showing the first {SHOWN_RESULTS}. ",
+                "{} of {total} lines · Showing the first {SHOWN_RESULTS} · ",
                 self.tools.matches.len()
             )
         } else if query.trim().is_empty() {
-            format!("{total} lines. ")
+            if total == 1 {
+                "1 line · ".to_owned()
+            } else {
+                format!("{total} lines · ")
+            }
         } else {
-            format!("{} of {total} lines match. ", self.tools.matches.len())
+            format!("{} of {total} lines · ", self.tools.matches.len())
         };
         self.ui
             .label("cue_status", &format!("{count}{}", self.tools.cue_note));
@@ -498,9 +542,11 @@ impl Desktop {
                 Some(0),
             );
         } else {
-            self.ui.choices("cue_results", &rows, Some(0));
+            self.ui
+                .choices("cue_results", &rows, Some(selected.min(rows.len() - 1)));
         }
         self.ui.enable("cue_results", !rows.is_empty());
+        self.ui.enable("cue_copy", !rows.is_empty());
         self.ui
             .enable("cue_play", !rows.is_empty() && self.can_seek());
     }
@@ -514,22 +560,30 @@ impl Desktop {
         )
     }
 
-    /// Play from the chosen row (or the first match).
-    pub(super) fn cue_play(&mut self, row: Option<usize>) -> Result<(), String> {
+    fn selected_cue(&self, row: Option<usize>) -> Option<&Cue> {
         let row = row
             .or_else(|| self.ui.selection("cue_results"))
             .unwrap_or(0);
-        let Some(cue) = self
-            .tools
+        self.tools
             .matches
             .get(row)
             .filter(|_| row < SHOWN_RESULTS)
             .and_then(|&i| self.tools.cues.get(i))
-        else {
-            return Ok(());
-        };
-        let (delay, speed) = self.cue_shift();
-        self.seek(cue.start * speed + delay)
+    }
+
+    pub(super) fn cue_copy(&mut self) {
+        if let Some(cue) = self.selected_cue(None) {
+            super::clip::copy_text(&cue.text);
+            self.toast("Subtitle line copied.");
+        }
+    }
+
+    /// Play from the chosen row (or the first match).
+    pub(super) fn cue_play(&mut self, row: Option<usize>) -> Result<(), String> {
+        if let Some(cue) = self.selected_cue(row) {
+            self.seek(cue_position(cue.start, self.cue_shift(), self.duration))?;
+        }
+        Ok(())
     }
 
     /// Keep the current line selected while the list shows every line.

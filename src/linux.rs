@@ -2366,6 +2366,7 @@ impl Desktop {
                 "search_subs" => self.cue_open(),
                 "cue_filter" => self.cue_results(),
                 "cue_play" => self.cue_play(None)?,
+                "cue_copy" => self.cue_copy(),
                 "queue_filter" => self.queue_ui(),
                 "queue_shuffle" => self.queue_shuffle(),
                 "queue_up" => self.queue_move(false),
@@ -2484,6 +2485,9 @@ impl Desktop {
                 "look_reset" => self.look_reset(),
                 "autosub" => self.autosub_click()?,
                 "add_note" => self.note_add()?,
+                "edit_note" if self.loaded => self.note_edit(),
+                "note_now" if self.loaded => self.note_now(),
+                "note_cancel" if self.loaded => self.note_cancel(),
                 "loop_a" if self.loaded => self.loop_start()?,
                 "loop_b" if self.loaded => self.loop_end()?,
                 "loop_clear" => {
