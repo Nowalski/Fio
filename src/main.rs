@@ -97,13 +97,13 @@ use std::{path::PathBuf, ptr::null_mut};
 #[cfg(windows)]
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 #[cfg(windows)]
-fn main() {
+fn main() -> std::process::ExitCode {
     startup::mark("main");
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
     let flag = |name: &str| args.iter().take_while(|s| *s != "--").any(|s| s == name);
     if flag("--version") {
         println!("Fio {}", env!("FIO_BUILD_VERSION"));
-        return;
+        return std::process::ExitCode::SUCCESS;
     }
     let owned = flag("--d3d11");
     let software = flag("--software");
@@ -145,7 +145,7 @@ fn main() {
                 std::process::exit(1);
             }
         }
-        return;
+        return std::process::ExitCode::SUCCESS;
     }
     // As in other desktop players, "--" terminates flags. A literal media
     // filename starting with "--" can still be opened from a shortcut.
@@ -175,7 +175,7 @@ fn main() {
     let result = shell::run(launch);
     autosub::settle();
     startup::flush();
-    if let Err(e) = result {
+    result.unwrap_or_else(|e| {
         unsafe {
             MessageBoxW(
                 null_mut(),
@@ -184,6 +184,6 @@ fn main() {
                 MB_ICONERROR | MB_OK,
             );
         }
-        std::process::exit(1);
-    }
+        std::process::ExitCode::FAILURE
+    })
 }

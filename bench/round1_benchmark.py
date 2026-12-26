@@ -21,6 +21,7 @@ import psutil
 import win32con as wc
 import win32gui as wg
 import win32process as wp
+from player_shutdown import close_player
 
 N = 24
 SEED = 1601501
@@ -130,18 +131,18 @@ class Trial:
         self.spawn_ns=QPC()-self.t0
         self.h=0
         self.streaming_capture=False
-        if self.clip is not None:
-            self.o.send(f"watch {self.p.pid}")
-            self.streaming_capture=True
         try:
+            if self.clip is not None:
+                self.o.send(f"watch {self.p.pid}")
+                self.streaming_capture=True
             self.h=wait(lambda:locate(self.p.pid),"visible same-PID player")
             self.window_ns=QPC()-self.t0
             self.process=psutil.Process(self.p.pid)
-        except BaseException:
-            self.close()
+        except BaseException as exc:
+            self.close(exc)
             raise
     def __enter__(self):return self
-    def __exit__(self,*_):self.close()
+    def __exit__(self,kind,exc,tb):self.close(exc)
     def stop_capture(self):
         if self.streaming_capture:
             self.streaming_capture=False
@@ -149,19 +150,25 @@ class Trial:
             self.o.barrier("stopped")
             self.o.send("sync")
             self.o.barrier("synchronized")
-    def close(self):
+    def request_close(self):
+        try:
+            h = self.h or locate(self.p.pid)
+            if not h or wp.GetWindowThreadProcessId(h)[1] != self.p.pid:
+                return False
+            wg.PostMessage(h, wc.WM_CLOSE, 0, 0)
+            return True
+        except wg.error:
+            return False
+    def close(self, original_error=None):
         try:
             self.stop_capture()
         finally:
-            if self.p.poll() is None:
-                try:
-                    if self.h:
-                        wg.PostMessage(self.h,wc.WM_CLOSE,0,0)
-                        self.p.wait(timeout=4)
-                except (subprocess.TimeoutExpired,wg.error):pass
-                if self.p.poll() is None:
-                    self.p.kill()
-                    self.p.wait(timeout=5)
+            try:
+                close_player(self.p, self.request_close)
+            except RuntimeError as exc:
+                if original_error is not None:
+                    raise RuntimeError(f"{original_error}. Cleanup: {exc}") from exc
+                raise
     def shape(self):
         _,_,w,h=wg.GetClientRect(self.h)
         dpi=ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(self.h))
