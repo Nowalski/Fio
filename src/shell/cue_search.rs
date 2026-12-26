@@ -29,26 +29,61 @@ pub(super) struct Cues {
     matches: Vec<usize>,
     query: String,
     active: Option<usize>,
+    row_timing: Option<CueTiming>,
     loader: Option<Loader>,
     note: Option<(&'static str, bool)>,
 }
 
-impl App {
-    fn cue_delay(&self) -> f64 {
-        if self.state.delay.is_finite() {
-            self.state.delay
-        } else {
-            0.
+#[derive(Clone, Copy, PartialEq)]
+struct CueTiming {
+    speed: f64,
+    delay: f64,
+    span: Option<f64>,
+}
+
+impl CueTiming {
+    fn new(speed: f64, delay: f64, span: Option<f64>) -> Self {
+        Self {
+            speed: if speed.is_finite() && speed > 0.1 {
+                speed
+            } else {
+                1.
+            },
+            delay: if delay.is_finite() { delay } else { 0. },
+            span,
         }
     }
+    fn displayed(self, start: f64) -> f64 {
+        // Match seek_to's last valid target for a line shifted past EOF.
+        let at = (start * self.speed + self.delay).max(0.);
+        self.span
+            .map_or(at, |duration| at.min((duration - 0.001).max(0.)))
+    }
+    fn source(self, position: f64) -> f64 {
+        (position - self.delay) / self.speed
+    }
+}
 
-    /// A line written for `t` shows at `t * speed + delay`.
-    fn cue_speed(&self) -> f64 {
-        if self.state.sub_speed > 0.1 {
-            self.state.sub_speed
-        } else {
-            1.
-        }
+#[test]
+fn subtitle_row_times_match_jumps_and_active_cues() {
+    let timing = CueTiming::new(1.25, 0.1, Some(9.));
+    assert_eq!(stamp(timing.displayed(4.), true), "00:05.100");
+    assert!((timing.source(5.1) - 4.).abs() < 1e-9);
+    assert_eq!(stamp(timing.displayed(8.), true), "00:08.999");
+    assert_eq!(CueTiming::new(1., -2., None).displayed(1.), 0.);
+    assert_eq!(
+        CueTiming::new(f64::NAN, f64::INFINITY, None).displayed(1.),
+        1.
+    );
+}
+
+impl App {
+    fn cue_timing(&self) -> CueTiming {
+        CueTiming::new(self.state.sub_speed, self.state.delay, self.seek_span())
+    }
+
+    pub(super) fn cue_stamp(&self, start: f64) -> String {
+        stamp(self.cue_timing().displayed(start), true)
     }
 
     pub(super) fn cues_forget(&mut self) {
@@ -96,6 +131,8 @@ impl App {
             Ok(source) => {
                 if self.cues.source.as_ref() != Some(&source) {
                     self.cue_load(source);
+                } else {
+                    self.cue_follow();
                 }
             }
             Err(why) => {
@@ -174,8 +211,11 @@ impl App {
                 self.cues.note = Some((why, true));
             }
         }
+        self.cues.active = subtitle_cues::active(
+            &self.cues.lines,
+            self.cue_timing().source(self.state.position),
+        );
         self.cue_apply_query();
-        self.cue_follow();
         self.layout_tool();
         // If focus fell back to the panel itself, return it to the field.
         if self.drawer == Drawer::Transcript && unsafe { GetFocus() } == self.tool.hwnd {
@@ -201,8 +241,9 @@ impl App {
                 .active
                 .and_then(|i| self.cues.matches.binary_search(&i).ok())
         } else {
-            (!self.cues.matches.is_empty()).then_some(0)
-        };
+            None
+        }
+        .or_else(|| (!self.cues.matches.is_empty()).then_some(0));
         unsafe {
             SendMessageW(
                 self.ctrl(CUE_ROWS),
@@ -213,11 +254,12 @@ impl App {
         }
     }
 
-    fn cue_refresh_list(&self) {
+    fn cue_refresh_list(&mut self) {
         let list = self.ctrl(CUE_ROWS);
         if list.is_null() {
             return;
         }
+        self.cues.row_timing = Some(self.cue_timing());
         // Real row strings give each line an accessible name; rows are
         // still painted from the cue data.
         unsafe {
@@ -227,7 +269,7 @@ impl App {
             SendMessageW(list, LB_INITSTORAGE, n, (n * 128) as isize);
             for &i in &self.cues.matches {
                 let cue = &self.cues.lines[i];
-                let row = wide(&format!("{}  {}", stamp(cue.start, false), cue.text));
+                let row = wide(&format!("{}  {}", self.cue_stamp(cue.start), cue.text));
                 SendMessageW(list, LB_ADDSTRING, 0, row.as_ptr() as isize);
             }
             SendMessageW(list, WM_SETREDRAW, 1, 0);
@@ -246,7 +288,24 @@ impl App {
         if self.cues.lines.is_empty() {
             return;
         }
-        let at = (self.state.position - self.cue_delay()) / self.cue_speed();
+        let timing = self.cue_timing();
+        if self.cues.row_timing != Some(timing) && !self.cues.matches.is_empty() {
+            // Keep the native, accessible labels in sync with the painted
+            // timestamps without losing the reader's selection or scroll.
+            let list = self.ctrl(CUE_ROWS);
+            let was_seekable = self.cues.row_timing.and_then(|old| old.span).is_some();
+            unsafe {
+                let row = SendMessageW(list, LB_GETCURSEL, 0, 0);
+                let top = SendMessageW(list, LB_GETTOPINDEX, 0, 0);
+                self.cue_refresh_list();
+                SendMessageW(list, LB_SETCURSEL, row as usize, 0);
+                SendMessageW(list, LB_SETTOPINDEX, top.max(0) as usize, 0);
+            }
+            if was_seekable != timing.span.is_some() {
+                self.layout_tool();
+            }
+        }
+        let at = timing.source(self.state.position);
         let at = subtitle_cues::active(&self.cues.lines, at);
         if at == self.cues.active {
             return;
@@ -293,7 +352,20 @@ impl App {
         else {
             return;
         };
-        self.seek(start * self.cue_speed() + self.cue_delay());
+        self.seek(self.cue_timing().displayed(start));
+    }
+
+    pub(super) fn cue_copy_selected(&mut self) {
+        if !self.loaded || self.drawer != Drawer::Transcript {
+            return;
+        }
+        let Some((cue, _)) = self.cue_row(self.selected(CUE_ROWS) as usize) else {
+            return;
+        };
+        self.notify(match unsafe { session::copy_text(self.hwnd, &cue.text) } {
+            Ok(()) => "Subtitle line copied.".into(),
+            Err(message) => message,
+        });
     }
 
     pub(super) fn cue_query_down(&mut self) {
@@ -336,14 +408,17 @@ impl App {
             unsafe { SetFocus(self.ctrl(CUE_QUERY)) };
         }
         let selected = unsafe { SendMessageW(self.ctrl(CUE_ROWS), LB_GETCURSEL, 0, 0) } >= 0;
-        put(CUE_LOAD, x, h - 61, 176, 34, self.loaded);
+        let can_use = ready && !self.cues.matches.is_empty() && selected;
+        let w = (a - 16 - 24) / 3;
+        put(CUE_LOAD, x, h - 61, a - 2 * w - 16, 34, self.loaded);
+        put(CUE_COPY, x + a - 2 * w - 8, h - 61, w, 34, can_use);
         put(
             CUE_GO,
-            x + a - 176,
+            x + a - w,
             h - 61,
-            176,
+            w,
             34,
-            ready && !self.cues.matches.is_empty() && selected,
+            can_use && self.seek_span().is_some(),
         );
     }
 
@@ -382,7 +457,7 @@ impl App {
                 ),
                 None => (
                     "Nothing to search yet".into(),
-                    "Load an SRT, WebVTT or ASS subtitle file.".into(),
+                    "Load an SRT, WebVTT, ASS or SSA file.".into(),
                     false,
                 ),
             };

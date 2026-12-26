@@ -1485,6 +1485,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                     }
                 } else if id == ENTRY && notice == EN_SETFOCUS && a.loaded {
                     a.pause_for_review();
+                } else if id == ENTRY && notice == EN_CHANGE && a.loaded {
+                    a.edit_note();
                 } else if id == CUE_QUERY {
                     if notice == EN_CHANGE {
                         a.cue_filter();

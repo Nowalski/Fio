@@ -341,7 +341,7 @@ impl Drawer {
                 HDR_MEASURE,
             ],
             Self::Decode => &[DECODE_GPU, DECODE_CPU, DECODE_OVERLAY],
-            Self::Transcript => &[CUE_QUERY, CUE_ROWS, CUE_LOAD, CUE_GO],
+            Self::Transcript => &[CUE_QUERY, CUE_ROWS, CUE_LOAD, CUE_COPY, CUE_GO],
             Self::Crop => &[CROP_DETECT, CROP_APPLY, CROP_RESET],
             Self::Advanced => &ADVANCED_ROWS,
             Self::Scenes => &[
@@ -413,12 +413,13 @@ impl Drawer {
 }
 
 pub(super) fn is_control(id: usize) -> bool {
-    matches!(
-        id,
-        CLOSE | ADD..=DETAILS | COPY | PREF_COMPACT..=PREF_CLEAR | PREF_RESUME | PREF_AUTO_INTRO
-        | OPEN_SAVED | SAVE_SAVED | CONNECT_STREAM
-        | UPDATE_CHECK_BUTTON..=QUEUE_PLAY_SELECTED | CAPTIONS_RESET | CAPTION_COLOR_CHOICE..=SCOPE_HIST | SEARCH..=LAST_TOOL_CONTROL
-    )
+    id != SLEEP_BADGE
+        && matches!(
+            id,
+            CLOSE | ADD..=DETAILS | COPY | PREF_COMPACT..=PREF_CLEAR | PREF_RESUME | PREF_AUTO_INTRO
+            | OPEN_SAVED | SAVE_SAVED | CONNECT_STREAM
+            | UPDATE_CHECK_BUTTON..=QUEUE_PLAY_SELECTED | CAPTIONS_RESET | CAPTION_COLOR_CHOICE..=SCOPE_HIST | SEARCH..=LAST_TOOL_CONTROL
+        )
 }
 
 pub(super) unsafe fn create(owner: HWND, module: HINSTANCE) -> Option<Tool> {
@@ -1324,8 +1325,19 @@ impl App {
             self.close_tool(true);
             return true;
         }
-        if ctrl && key == u16::from(b'F') && self.drawer == Drawer::Preferences {
-            let search = self.ctrl(PREF_SEARCH);
+        if ctrl && key == u16::from(b'C') && id == CUE_ROWS {
+            self.cue_copy_selected();
+            return true;
+        }
+        if ctrl
+            && key == u16::from(b'F')
+            && matches!(self.drawer, Drawer::Preferences | Drawer::Transcript)
+        {
+            let search = self.ctrl(if self.drawer == Drawer::Transcript {
+                CUE_QUERY
+            } else {
+                PREF_SEARCH
+            });
             if IsWindowVisible(search) != 0 {
                 SetFocus(search);
                 SendMessageW(search, EM_SETSEL, 0, -1);
@@ -1659,18 +1671,22 @@ impl App {
                         put(LIST, x + 1, 277, a - 2, (y - 289).max(36), true);
                     }
                     put(ADD, x, y, 99, 34, true);
-                    let selected = self.queue.selected(self.selected(LIST));
+                    let row = self.selected(LIST);
+                    let selected = self.queue.selected(row);
+                    let target = self.queue.play_target(row);
                     let retry =
                         self.fail.is_some() && selected.is_some() && selected == self.queue.current;
                     self.name(
                         QUEUE_PLAY_SELECTED,
                         if retry {
                             "Retry selected"
+                        } else if selected.is_none() && target.is_some() {
+                            "Play first"
                         } else {
                             "Play selected"
                         },
                     );
-                    put(QUEUE_PLAY_SELECTED, x + 105, y, 107, 34, selected.is_some());
+                    put(QUEUE_PLAY_SELECTED, x + 105, y, 107, 34, target.is_some());
                     let unfiltered = self.queue.query.trim().is_empty();
                     for (id, delta, enabled) in [
                         (UP, 124, unfiltered && selected.is_some_and(|i| i > 0)),
@@ -2329,8 +2345,8 @@ impl App {
                 Drawer::None => {}
             }
             for id in (OPEN..=LAST_BUTTON)
-                .filter(|&id| is_control(id))
                 .chain(SEARCH..=LAST_TOOL_CONTROL)
+                .filter(|&id| is_control(id))
             {
                 if !seen[id] {
                     ShowWindow(self.ctrl(id), SW_HIDE);
@@ -2530,7 +2546,18 @@ impl App {
                     LEFT,
                 );
                 section(176, "Jump to time   ·   mm:ss.sss");
-                section(238, "Note at this frame");
+                if let Some(draft) = self.journal.draft(self.queue.playing()) {
+                    section(238, "Note started at");
+                    p.mono(
+                        [x + 108, 238, a - 108, 20],
+                        &stamp(draft.at, true),
+                        13,
+                        ACCENT,
+                        LEFT,
+                    );
+                } else {
+                    section(238, "Note at this frame");
+                }
                 p.fill(x, 301, a, (h - 421).max(39), ROW_BASE);
                 if self.journal.get(self.queue.playing()).is_empty() {
                     p.label(
@@ -3013,8 +3040,8 @@ impl App {
                 Drawer::Decode => {
                     "Decode choices apply to this session. The active decoder is shown above."
                 }
-                Drawer::Queue => "Enter plays the selected item   ·   Esc closes this panel",
-                Drawer::Transcript => "Enter plays the selected line   ·   ↓ moves to results",
+                Drawer::Queue => "Enter plays the selection or first match   ·   Esc closes",
+                Drawer::Transcript => "↓ Results   ·   Enter Jump   ·   Ctrl+C Copy selected line",
                 Drawer::Lab if self.compare.is_some() => {
                     "A is the audio source   ·   Space toggles both clips"
                 }
@@ -3117,9 +3144,9 @@ impl App {
                     if active {
                         p.fill(0, y, 3, h, ACCENT);
                     }
-                    p.mono([10, y, 86, h], &stamp(cue.start, false), 12, ACCENT, LEFT);
+                    p.mono([10, y, 94, h], &self.cue_stamp(cue.start), 12, ACCENT, LEFT);
                     p.label(
-                        [96, y, w - 106, h],
+                        [106, y, w - 116, h],
                         &cue.text,
                         14,
                         if active { 650 } else { 400 },
@@ -3665,4 +3692,6 @@ mod tests {
 fn rejoin_live_belongs_to_the_player_not_the_utility_panel() {
     assert!(!is_control(REJOIN_LIVE));
     assert!(is_control(QUEUE_PLAY_SELECTED));
+    assert!(!is_control(SLEEP_BADGE));
+    assert!(is_control(CUE_COPY));
 }
