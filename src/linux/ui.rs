@@ -5,8 +5,8 @@ use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
     ffi::{CStr, CString, OsString},
-    os::unix::ffi::OsStringExt,
-    path::PathBuf,
+    os::unix::ffi::{OsStrExt, OsStringExt},
+    path::{Path, PathBuf},
     ptr::{null, null_mut},
 };
 
@@ -34,6 +34,8 @@ pub enum Action {
 /// Main loop wake-ups in milliseconds.
 const FAST: u32 = 120;
 const SLOW: u32 = 500;
+/// How long the bars stay in fullscreen after the last Tab.
+const KEYBOARD_BARS: std::time::Duration = std::time::Duration::from_secs(10);
 thread_local! {
     static EVENTS:RefCell<VecDeque<Action>>=const{RefCell::new(VecDeque::new())};
     static QUIET:Cell<bool>=const{Cell::new(false)};
@@ -50,7 +52,7 @@ thread_local! {
     /// Set while the picture is zoomed, so a left drag pans it.
     static ZOOMED:Cell<bool>=const{Cell::new(false)};
     /// Tab moved the focus, so Space presses the focused button.
-    static TABBED:Cell<bool>=const{Cell::new(false)};
+    static TABBED:Cell<Option<std::time::Instant>>=const{Cell::new(None)};
     /// H is down; key repeat must not toggle again.
     static H_DOWN:Cell<bool>=const{Cell::new(false)};
     /// Root position where the current pan drag started.
@@ -386,7 +388,10 @@ unsafe extern "C" fn note_activate(_: Ptr, _: Ptr) {
     emit(Action::Click("add_note"));
 }
 unsafe extern "C" fn note_changed(_: Ptr, _: Ptr) {
-    emit(Action::Click("note_changed"));
+    // Fio filling or clearing the field is not typing.
+    if !QUIET.get() {
+        emit(Action::Click("note_changed"));
+    }
 }
 unsafe extern "C" fn query_activate(_: Ptr, _: Ptr) {
     emit(Action::Click("cue_play"));
@@ -428,7 +433,7 @@ unsafe extern "C" fn dismissed(w: Ptr, _: Ptr) {
     }
 }
 unsafe extern "C" fn mouse(_: Ptr, e: Ptr, _: Ptr) -> i32 {
-    TABBED.set(false);
+    TABBED.set(None);
     // GTK passes a press on a menu's empty parts on to the window; it must
     // not reach the picture below.
     if !POP.get().is_null() {
@@ -655,7 +660,7 @@ unsafe fn event_key(e: Ptr) -> u32 {
 unsafe fn button_has_ring(window: Ptr) -> bool {
     unsafe {
         let focus = gtk_window_get_focus(window);
-        TABBED.get()
+        TABBED.get().is_some()
             && !focus.is_null()
             && gtk_window_get_focus_visible(window) != 0
             && g_type_check_instance_is_a(focus, gtk_button_get_type()) != 0
@@ -706,7 +711,7 @@ unsafe extern "C" fn key(window: Ptr, e: Ptr, builder: Ptr) -> i32 {
         // Reveal the main window's bars before GTK chooses the next widget.
         // The scopes window passes no builder and has no player controls.
         if !builder.is_null() {
-            TABBED.set(true);
+            TABBED.set(Some(std::time::Instant::now()));
             for id in [c"top", c"bottom"] {
                 unsafe { gtk_widget_show(gtk_builder_get_object(builder, id.as_ptr())) };
             }
@@ -829,7 +834,7 @@ unsafe extern "C" fn key_up(_: Ptr, e: Ptr, _: Ptr) -> i32 {
     0
 }
 unsafe extern "C" fn focus_out(_: Ptr, _: Ptr, _: Ptr) -> i32 {
-    TABBED.set(false);
+    TABBED.set(None);
     H_DOWN.set(false);
     emit(Action::Click("hold_end"));
     0
@@ -1248,6 +1253,13 @@ impl Ui {
         }
     }
     pub fn enable(&self, id: &str, v: bool) {
+        // GTK closes a panel whose button is switched off, as happens for a
+        // moment between two files. Not while someone types in it.
+        let holds =
+            || self.typing() && unsafe { gtk_popover_get_relative_to(POP.get()) } == self.w(id);
+        if !v && holds() {
+            return;
+        }
         unsafe {
             gtk_widget_set_sensitive(self.w(id), v as i32);
         }
@@ -1375,6 +1387,7 @@ impl Ui {
         let target = self.w(&format!("{id}_popup"));
         self.dismiss();
         POP.set(target);
+        self.toast_aside();
         unsafe {
             if matches!(id, "more" | "marks" | "captions" | "help") {
                 // Menus under the title bar end above the playback bar; those
@@ -1467,6 +1480,17 @@ impl Ui {
         let stack = self.w(&format!("{id}_stack"));
         unsafe { gtk_stack_set_visible_child_name(stack, c(name).as_ptr()) }
     }
+    /// Panels open over the middle and the right of the picture; a message
+    /// moves to the left edge so the panel doesn't cover it.
+    pub fn toast_aside(&self) {
+        let aside = !POP.get().is_null();
+        // GTK_ALIGN_START or GTK_ALIGN_CENTER.
+        unsafe { gtk_widget_set_halign(self.w("toast"), if aside { 1 } else { 3 }) }
+    }
+    /// Keeps the decode readout below Frame Lab's A.
+    pub fn decode_below(&self, tag: bool) {
+        unsafe { gtk_widget_set_margin_top(self.w("decode_badge"), if tag { 52 } else { 14 }) }
+    }
     pub fn dismiss(&self) {
         let p = POP.replace(null_mut());
         if !p.is_null() {
@@ -1545,7 +1569,9 @@ impl Ui {
     pub fn busy(&self) -> bool {
         !POP.get().is_null()
             || !NATIVE.get().is_null()
-            || (TABBED.get()
+            // Reaching a control by keyboard keeps the bars for a while, not
+            // for the rest of the film.
+            || (TABBED.get().is_some_and(|at| at.elapsed() < KEYBOARD_BARS)
                 && unsafe {
                     let w = gtk_widget_get_toplevel(FILMS.get());
                     !gtk_window_get_focus(w).is_null() && gtk_window_get_focus_visible(w) != 0
@@ -1566,13 +1592,22 @@ impl Ui {
         }
     }
     pub fn clear_entry(&self, id: &str) {
-        unsafe {
-            gtk_entry_set_text(self.w(id), c"".as_ptr());
-        }
+        self.set_entry(id, "");
     }
     pub fn set_entry(&self, id: &str, text: &str) {
         let text = c(text);
+        // Only the note field listens to its own changes through QUIET.
+        let quiet = QUIET.replace(true);
         unsafe { gtk_entry_set_text(self.w(id), text.as_ptr()) }
+        QUIET.set(quiet);
+    }
+    /// A panel is open and its text field has the keyboard.
+    pub fn typing(&self) -> bool {
+        !POP.get().is_null()
+            && unsafe {
+                let focus = gtk_window_get_focus(self.w("window"));
+                !focus.is_null() && g_type_check_instance_is_a(focus, gtk_entry_get_type()) != 0
+            }
     }
     pub fn clear_address(&self) {
         unsafe {
@@ -1652,7 +1687,9 @@ impl Ui {
             );
         }
     }
-    pub fn file_dialog(&self, op: &str) {
+    /// Starts beside `file`, the playing one, and offers its name for what is
+    /// saved from it. `at` is the time on screen, for a frame.
+    pub fn file_dialog(&self, op: &str, file: Option<&Path>, at: f64) {
         if !NATIVE.get().is_null() {
             return;
         }
@@ -1687,7 +1724,17 @@ impl Ui {
             if chooser.is_null() {
                 return;
             }
-            if let Some(s) = default {
+            let folder = file
+                .filter(|_| !matches!(op, "whisper_cli" | "whisper_model"))
+                .and_then(Path::parent)
+                .and_then(|p| CString::new(p.as_os_str().as_bytes()).ok());
+            if let Some(folder) = &folder {
+                gtk_file_chooser_set_current_folder(chooser, folder.as_ptr());
+            }
+            let named = file
+                .and_then(|p| super::model::export_name(op, p, at))
+                .and_then(|name| CString::new(name).ok());
+            if let Some(s) = named.as_deref().or(default) {
                 gtk_file_chooser_set_do_overwrite_confirmation(chooser, 1);
                 gtk_file_chooser_set_current_name(chooser, s.as_ptr());
             }

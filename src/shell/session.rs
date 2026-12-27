@@ -79,6 +79,13 @@ impl App {
         if !append && (self.job.is_some() || self.loading || self.loaded) {
             self.initial_b = None;
         }
+        // A video dropped with its subtitles: those belong to it.
+        let (captions, files): (Vec<_>, Vec<_>) = if append || files.iter().all(|f| core::is_sub(f))
+        {
+            (Vec::new(), files)
+        } else {
+            files.into_iter().partition(|f| core::is_sub(f))
+        };
         let (tx, rx) = mpsc::channel();
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.job = Some(Job {
@@ -87,6 +94,7 @@ impl App {
             paused,
             continue_pick,
             after: None,
+            captions,
             cancel: cancel.clone(),
         });
         let handle = self.hwnd as usize;
@@ -112,6 +120,7 @@ impl App {
         crate::startup::mark("shell_scan_ready");
         let (append, paused, continue_pick) = (job.append, job.paused, job.continue_pick);
         let after = job.after.clone();
+        let captions = job.captions.clone();
         self.job = None;
         if let Some(current) = after {
             // Add following always scans just one folder, never a playlist.
@@ -165,6 +174,7 @@ impl App {
             self.queue.add_scanned(scan);
             self.loaded = false;
             self.open_at(0, paused);
+            self.captions_next = captions;
             if continue_pick && self.resume_preloaded.is_none() {
                 self.notify(
                     "Saved media changed or resume was turned off. Starting at the beginning.",
@@ -271,6 +281,7 @@ impl App {
             subtitles: pick(rows(&self.info.subs)),
             audio_delay: self.state.audio_delay,
             sub_delay: self.state.delay,
+            sub_speed: crate::track_memory::kept_speed(self.state.sub_speed),
         }
     }
     /// Put back this file's saved tracks and timing, once per open.
@@ -283,6 +294,7 @@ impl App {
         self.tracks_auto = Some(crate::track_memory::Tracks {
             audio_delay: 0.,
             sub_delay: 0.,
+            sub_speed: 0.,
             ..self.track_snapshot()
         });
         let Some(saved) = saved else {
@@ -316,6 +328,10 @@ impl App {
         if saved.sub_delay != 0. {
             self.set("sub-delay", &saved.sub_delay.to_string());
             self.state.delay = saved.sub_delay;
+        }
+        if saved.sub_speed != 0. {
+            self.set("sub-speed", &format!("{:.6}", saved.sub_speed));
+            self.state.sub_speed = saved.sub_speed;
         }
         self.tracks_saved = saved;
     }
@@ -483,6 +499,8 @@ impl App {
         // wait for the load, so don't carry the last file's here.
         self.state.delay = 0.;
         self.state.audio_delay = 0.;
+        self.state.sub_speed = 1.;
+        self.captions_next.clear();
         self.shape = Default::default();
         self.aspect = Default::default();
         self.sync_aspect();
@@ -929,6 +947,11 @@ impl App {
                         self.info = *info;
                         if std::mem::take(&mut self.tracks_pending) {
                             self.restore_tracks();
+                            // After the file's own saved tracks: these were
+                            // picked now.
+                            for file in std::mem::take(&mut self.captions_next) {
+                                self.open_sidecar(&file, false);
+                            }
                         }
                         self.sync_picture();
                         self.crop_sync();

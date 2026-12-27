@@ -244,6 +244,7 @@ impl Desktop {
             subtitles: pick(&self.tracks.subs),
             audio_delay: self.player.number("audio-delay").unwrap_or_default(),
             sub_delay: self.player.number("sub-delay").unwrap_or_default(),
+            sub_speed: self.player.number("sub-speed").unwrap_or_default(),
         }
         .bounded()
     }
@@ -301,6 +302,7 @@ impl Desktop {
         self.ab.tracks_auto = Some(crate::track_memory::Tracks {
             audio_delay: 0.,
             sub_delay: 0.,
+            sub_speed: 0.,
             ..self.tracks_now()
         });
         let Some(saved) = saved else {
@@ -325,9 +327,10 @@ impl Desktop {
         for (name, value) in [
             ("audio-delay", saved.audio_delay),
             ("sub-delay", saved.sub_delay),
+            ("sub-speed", saved.sub_speed),
         ] {
             if value != 0. {
-                let _ = self.player.set(name, &format!("{value:.3}"));
+                let _ = self.player.set(name, &format!("{value:.6}"));
             }
         }
         self.ab.tracks_saved.replace(saved);

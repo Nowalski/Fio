@@ -21,6 +21,20 @@ pub struct Tracks {
     pub subtitles: Option<Pick>,
     pub audio_delay: f64,
     pub sub_delay: f64,
+    /// A row of `SUBTITLE_SPEEDS`; 0 for normal speed.
+    #[serde(skip_serializing_if = "normal")]
+    pub sub_speed: f64,
+}
+fn normal(speed: &f64) -> bool {
+    *speed == 0.
+}
+/// mpv's `sub-speed` as it is kept: an offered correction, else 0.
+pub fn kept_speed(speed: f64) -> f64 {
+    crate::media::SUBTITLE_SPEEDS
+        .iter()
+        .map(|(_, v)| *v)
+        .find(|v| *v != 1. && (v - speed).abs() < 1e-4)
+        .unwrap_or_default()
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -81,6 +95,7 @@ impl Tracks {
                 .filter(|_| self.subtitles != auto.subtitles),
             audio_delay: self.audio_delay,
             sub_delay: self.sub_delay,
+            sub_speed: self.sub_speed,
         }
     }
     pub fn is_empty(&self) -> bool {
@@ -88,6 +103,7 @@ impl Tracks {
             && self.subtitles.is_none()
             && self.audio_delay == 0.
             && self.sub_delay == 0.
+            && self.sub_speed == 0.
     }
     /// Drop anything a damaged or edited file could make unsafe to apply.
     pub fn bounded(mut self) -> Self {
@@ -101,6 +117,7 @@ impl Tracks {
         };
         self.audio_delay = delay(self.audio_delay);
         self.sub_delay = delay(self.sub_delay);
+        self.sub_speed = kept_speed(self.sub_speed);
         for pick in [&mut self.audio, &mut self.subtitles] {
             if pick.as_ref().is_some_and(|p| {
                 p.label.chars().count() > LABEL || p.nth > 1024 || (p.off && !p.label.is_empty())
@@ -162,6 +179,24 @@ mod tests {
         };
         assert_eq!(picked.changes_from(&auto).subtitles, en);
         assert!(auto.changes_from(&auto).is_empty());
+    }
+    #[test]
+    fn keeps_only_offered_subtitle_speeds() {
+        for (_, v) in crate::media::SUBTITLE_SPEEDS {
+            // mpv is given six decimals.
+            let read: f64 = format!("{v:.6}").parse().unwrap();
+            assert_eq!(kept_speed(read), if v == 1. { 0. } else { v });
+            let t = Tracks {
+                sub_speed: kept_speed(read),
+                ..Default::default()
+            };
+            assert_eq!(t.is_empty(), v == 1.);
+            let json = serde_json::to_string(&t).unwrap();
+            assert_eq!(serde_json::from_str::<Tracks>(&json).unwrap().bounded(), t);
+        }
+        assert_eq!(kept_speed(0.), 0.);
+        assert_eq!(kept_speed(7.), 0.);
+        assert_eq!(kept_speed(f64::NAN), 0.);
     }
     #[test]
     fn damaged_memory_is_made_safe() {

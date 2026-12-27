@@ -72,8 +72,12 @@ impl Reader<'_> {
     fn samples(&mut self, boxes: Boxes, media: Span, scale: f64) -> Option<()> {
         let mut desc = boxes.get(b"stsd")?;
         desc.take(4)?;
-        if self.count(&mut desc)? != 1
-            || self.boxes(desc)?.get(b"tx3g").is_none()
+        if self.count(&mut desc)? != 1 {
+            return None;
+        }
+        // MOV names the same length-prefixed text `text`, MP4 `tx3g`.
+        let entry = self.boxes(desc)?;
+        if (entry.get(b"tx3g").is_none() && entry.get(b"text").is_none())
             || boxes.get(b"ctts").is_some()
         {
             return None;

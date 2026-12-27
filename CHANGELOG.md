@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- Open a video together with its subtitle file and the subtitles are added to it. Before, the subtitle was skipped.
+- **Subtitle speed** is remembered per file, like subtitle and audio timing.
+- Copying or saving a frame right after a seek waits for the new picture.
+- Subtitle search reads long MKV films with TrueHD sound, MOV files, and tracks with a damaged byte or more than 60,000 lines.
+- Playlists open files that VLC wrote with `%20` in the name, and files in a folder above the playlist (`../Music/song.mp3`).
+- Episodes stay in order when a folder mixes `S1E03` and `S01E02`.
+- Preferred languages now include Danish, Norwegian, Finnish, Bulgarian, Greek, Hebrew, Indonesian, Vietnamese and Thai. Subtitle search reads the older Bulgarian, Greek, Hebrew and Thai encodings too.
+- Windows: quick clicks on a button all count, such as **Next frame**, **B +10 ms** or **Mute**. So does a quick second press on the timeline or volume bar, and a quick second **[** or **]**.
+- Windows: the fullscreen bar stays while you use its buttons, and while the pointer rests on it during a pause.
+- Windows: saved bookmarks show on the timeline as soon as a file opens, and jumping to one no longer waits for a sleeping drive.
+- Windows: removing a file from the queue selects the next one, so **Delete** can be pressed again.
+- Windows: **Alt+Enter** toggles fullscreen. Holding **Enter** or **Esc** a little too long acts once.
+- Windows: closing a minimized window with unsaved notes brings it back to ask. **Ctrl** while dropping files adds them to the queue. The dialog for a comparison lists only videos.
+- Linux and the macOS preview: when the queue moves on, the panel you are typing in stays open.
+- Linux and the macOS preview: a video that follows music in a fullscreen or maximized window gets its own window size back.
+- Linux and the macOS preview: **Cinema** and brightness work on videos without color tags.
+- Linux and the macOS preview: replacing scene markers with imported ones keeps your **Warnings** choice for the next files.
+- Linux and the macOS preview: save dialogs start in the video's folder with its name and time filled in, and accept names with dots.
+- Linux and the macOS preview: a note takes the time it is written at when **N** was pressed earlier and left empty, and "Note added" stays readable.
+- Linux and the macOS preview: a damaged bookmark or history file no longer stops resume and **Clear**. Preferences that can't be saved last for the whole session.
+- Linux and the macOS preview: messages move aside for an open menu, the fullscreen bars hide again 10 seconds after **Tab**, and music with cover art shows its title and artist.
+- Linux: files on FAT and exFAT USB drives keep their resume point, bookmarks and track choices after the drive is plugged in again.
+- Linux and the macOS preview: subtitles saved from speech can be read by other users, such as a media server.
+
 ## 0.1.20
 
 - Search results show the time a subtitle appears after speed and delay adjustments. **Copy line** copies the selected dialogue. ASS and SSA searches keep dialogue mixed with drawings and group repeated layers.

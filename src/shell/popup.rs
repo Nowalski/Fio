@@ -13,7 +13,7 @@ impl MenuTree {
             entries
                 .into_iter()
                 .map(|item| {
-                    let child = if depth < 4 && is_branch(item.0) && item.2 {
+                    let child = if depth < 5 && is_branch(item.0) && item.2 {
                         Self::build(app, app.menu(item.0), depth + 1)
                     } else {
                         Self(Vec::new())

@@ -4,7 +4,7 @@ use super::Desktop;
 use crate::review_notes::{Note, export_notes, stamp};
 use std::{
     collections::{HashMap, HashSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 #[derive(Default)]
@@ -30,6 +30,18 @@ impl Notes {
             text: String::new(),
             editing: None,
         });
+    }
+
+    /// Drops a draft nothing was typed into, so the next note takes the time
+    /// it is written at.
+    fn drop_empty(&mut self, file: &Path) {
+        if self
+            .drafts
+            .get(file)
+            .is_some_and(|d| d.text.is_empty() && d.editing.is_none())
+        {
+            self.drafts.remove(file);
+        }
     }
 
     fn edit(&mut self, file: PathBuf, i: usize) -> Option<String> {
@@ -116,6 +128,14 @@ impl Desktop {
         }
         self.notes_ui();
         self.ui.pop_note();
+    }
+
+    /// The panel is opened for something else: an N pressed earlier and left
+    /// without typing must not date the next note.
+    pub(super) fn note_unhold(&mut self) {
+        if let Some(file) = self.file_path().map(PathBuf::from) {
+            self.notes.drop_empty(&file);
+        }
     }
 
     pub(super) fn note_changed(&mut self) {
@@ -375,6 +395,18 @@ mod tests {
         assert_eq!(notes.by_file[&a][0].text, "first");
         assert_eq!(notes.by_file[&b][0].text, "second");
         assert!(notes.drafts.is_empty());
+    }
+    #[test]
+    fn an_empty_draft_does_not_date_a_later_note() {
+        let mut notes = Notes::default();
+        let f = PathBuf::from("/a.mkv");
+        notes.begin(f.clone(), 10.);
+        notes.drop_empty(&f);
+        notes.begin(f.clone(), 60.);
+        notes.drafts.get_mut(&f).unwrap().text = "x".into();
+        notes.drop_empty(&f);
+        assert_eq!(notes.submit(f.clone(), 90., "x"), Ok(0));
+        assert_eq!(notes.by_file[&f][0].at, 60.);
     }
     #[test]
     fn keeps_time_order_and_refuses_blanks_and_repeats() {

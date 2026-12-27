@@ -20,6 +20,12 @@ pub(super) struct Mini {
     saved: Option<(i32, i32)>,
     /// The size to go back to after fullscreen, compact or not.
     windowed: Option<(i32, i32)>,
+    /// The size for a video that started while the window was fullscreen or
+    /// maximized, once it is a plain window again.
+    restore: Option<(i32, i32)>,
+    /// A preference could not be written; keep this session's choices
+    /// instead of reading the old ones back with the next file.
+    pub prefs_unsaved: bool,
 }
 
 impl Desktop {
@@ -35,7 +41,11 @@ impl Desktop {
 
     /// Called just before fullscreen, whose size must not be restored later.
     pub(super) fn mini_before_fullscreen(&mut self) {
-        let size = self.mini.saved.unwrap_or_else(|| self.window_size());
+        let size = self
+            .mini
+            .saved
+            .or(self.mini.restore)
+            .unwrap_or_else(|| self.window_size());
         self.mini.windowed = Some(size);
     }
 
@@ -55,19 +65,35 @@ impl Desktop {
             if want {
                 self.mini.saved = self
                     .mini
-                    .windowed
-                    .filter(|_| self.fullscreen)
+                    .restore
+                    .take()
+                    .or(self.mini.windowed.filter(|_| self.fullscreen))
                     .or_else(|| Some(self.window_size()));
                 gtk_style_context_add_class(style, c"mini".as_ptr());
                 gtk_window_resize(window, MINI.0, MINI.1);
             } else {
                 gtk_style_context_remove_class(style, c"mini".as_ptr());
-                if let Some((w, h)) = self.mini.saved.take() {
-                    gtk_window_resize(window, w, h);
-                }
+                // The desktop puts the compact size back when fullscreen or
+                // maximized ends, so the video's size has to wait for that.
+                self.mini.restore = self.mini.saved.take();
             }
         }
         self.mini.active = want;
+        self.mini_follow();
+    }
+
+    /// Gives a video its window size back as soon as the window can take it.
+    pub(super) fn mini_follow(&mut self) {
+        if self.mini.restore.is_none()
+            || self.fullscreen
+            || self.ui.window_fullscreen()
+            || self.maximized()
+        {
+            return;
+        }
+        if let Some((w, h)) = self.mini.restore.take() {
+            unsafe { gtk_window_resize(self.ui.w("window"), w, h) };
+        }
     }
 
     fn compact_label(&self) {
@@ -149,6 +175,7 @@ impl Desktop {
         if before.history != p.history || before.resume != p.resume {
             self.recent_ui();
         }
+        self.mini.prefs_unsaved = saved.is_err();
         if saved.is_err() {
             self.toast("Changed for this session. Could not save the preference.");
         }

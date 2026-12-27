@@ -56,11 +56,16 @@ pub fn save_srt(source: &Path, dest: &Path) -> Result<(), &'static str> {
         std::process::id(),
         SEQ.fetch_add(1, Ordering::Relaxed)
     ));
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
+    let mut output = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(|_| SAVE_FAILED)?;
+    // Like any saved file: the usual permissions, or those of the replaced one.
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut output = options.open(&temp).map_err(|_| SAVE_FAILED)?;
+    if let Ok(old) = fs::metadata(dest) {
+        let _ = output.set_permissions(old.permissions());
+    }
     let copied =
         std::io::copy(&mut input, &mut output).and_then(|size| output.sync_all().map(|()| size));
     drop(output);

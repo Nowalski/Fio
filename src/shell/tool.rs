@@ -3202,7 +3202,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+Q", "Close Fio"),
     ("", "Playback"),
     ("Space", "Play or pause (both in a comparison)"),
-    ("F  /  F11", "Toggle fullscreen"),
+    ("F  /  F11  /  Alt+Enter", "Toggle fullscreen"),
     ("←  /  →", "Seek 5 seconds (or 10, see Advanced)"),
     ("Shift+←  /  →", "Seek 30 seconds"),
     ("Ctrl+←  /  →", "Previous or next subtitle line"),

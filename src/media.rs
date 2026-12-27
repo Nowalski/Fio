@@ -82,6 +82,9 @@ pub const CAPTIONS: &[&str] = &[
 /// Orders names as people count: "Episode 2" before "Episode 10".
 pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     let (mut a, mut b) = (a.as_bytes(), b.as_bytes());
+    // Zero padding only separates names that are otherwise the same, so
+    // "S1E03" sorts between "S01E02" and "S01E04".
+    let mut padding = std::cmp::Ordering::Equal;
     while !a.is_empty() && !b.is_empty() {
         if a[0].is_ascii_digit() && b[0].is_ascii_digit() {
             let la = a.iter().take_while(|x| x.is_ascii_digit()).count();
@@ -93,14 +96,11 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
             while db.starts_with(b"0") {
                 db = &db[1..];
             }
-            let c = da
-                .len()
-                .cmp(&db.len())
-                .then_with(|| da.cmp(db))
-                .then_with(|| la.cmp(&lb));
+            let c = da.len().cmp(&db.len()).then_with(|| da.cmp(db));
             if c != std::cmp::Ordering::Equal {
                 return c;
             }
+            padding = padding.then(la.cmp(&lb));
             a = &a[la..];
             b = &b[lb..];
         } else {
@@ -112,7 +112,7 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
             b = &b[1..];
         }
     }
-    a.len().cmp(&b.len())
+    a.len().cmp(&b.len()).then(padding)
 }
 
 /// Orders file names by their stem first, so "Toy Story.mkv" comes before
@@ -491,6 +491,45 @@ fn decode_list(data: Vec<u8>) -> io::Result<String> {
     let s = String::from_utf8(data).unwrap_or_else(|e| ansi(e.as_bytes()));
     Ok(s.strip_prefix('\u{feff}').unwrap_or(&s).to_owned())
 }
+/// `entry` with its `%20`-style escapes undone, if that leaves valid text.
+fn percent_decoded(entry: &str) -> Option<String> {
+    let mut out = Vec::with_capacity(entry.len());
+    let mut rest = entry.as_bytes();
+    while let Some((&b, tail)) = rest.split_first() {
+        let hex = |b: u8| char::from(b).to_digit(16);
+        rest = tail;
+        out.push(match tail {
+            [h, l, ..] if b == b'%' => match (hex(*h), hex(*l)) {
+                (Some(h), Some(l)) => {
+                    rest = &tail[2..];
+                    (h * 16 + l) as u8
+                }
+                _ => b,
+            },
+            _ => b,
+        });
+    }
+    String::from_utf8(out).ok().filter(|s| !s.contains('\0'))
+}
+
+/// A relative playlist entry from the list's own folder. `..` is resolved
+/// here, so the queue holds the same path as when the file is opened itself.
+fn beside(folder: &Path, entry: &Path) -> Option<PathBuf> {
+    let mut path = folder.to_owned();
+    for part in entry.components() {
+        match part {
+            Component::Normal(name) => path.push(name),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                path.file_name()?;
+                path.pop();
+            }
+            Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    Some(path)
+}
+
 pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize)> {
     const LIMIT: u64 = 1024 * 1024;
     if !meta.is_file() || meta.len() > LIMIT || !path_in_scope(path) {
@@ -564,6 +603,15 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
                     .filter(|u| u.host_str().is_none_or(str::is_empty))
                     .and_then(|u| u.to_file_path().ok())
             });
+        // VLC percent-encodes names beside the list ("Ep%201.mkv"). A file
+        // really named that way comes first.
+        let decoded = (from_url.is_none()
+            && entry.contains('%')
+            && !entry.contains("://")
+            && !folder.join(entry).is_file())
+        .then(|| percent_decoded(entry))
+        .flatten();
+        let entry = decoded.as_deref().unwrap_or(entry);
         let file = match &from_url {
             Some(Some(p)) => p.as_path(),
             Some(None) => {
@@ -594,14 +642,9 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
             // `C:name` is drive-relative on Windows; elsewhere a colon is
             // just part of a name ("Ep 1: Pilot.mkv").
             && (cfg!(not(windows)) || !entry.contains(':'))
-            && !file.components().any(|x| {
-                matches!(
-                    x,
-                    Component::ParentDir | Component::RootDir | Component::Prefix(_)
-                )
-            })
+            && let Some(p) = beside(folder, file)
         {
-            folder.join(file)
+            p
         } else {
             bad += 1;
             continue;
@@ -620,6 +663,16 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn zero_padding_does_not_split_a_season() {
+        let mut names = ["S1E10", "S01E02", "S1E03", "S01E01", "1x3", "01x2", "1x1"];
+        names.sort_by(|a, b| natural_name_cmp(a, b));
+        assert_eq!(
+            names,
+            ["1x1", "01x2", "1x3", "S01E01", "S01E02", "S1E03", "S1E10"]
+        );
+        assert!(natural_cmp("a1", "a01").is_lt());
+    }
     #[test]
     fn the_first_film_comes_before_its_sequels() {
         let mut names = [
@@ -835,6 +888,32 @@ mod tests {
             playlist(&m3u, &m3u.metadata().unwrap()).unwrap(),
             (vec![b.clone()], 2)
         );
+        // Escaped names, as VLC writes them, unless the file has that name.
+        let spaced = root.join("Ep 1é.mkv");
+        std::fs::write(&spaced, b"fixture").unwrap();
+        std::fs::write(&m3u, "Ep%201%C3%A9.mkv\n100%.mkv\n%2Fetc%2Fx.mkv\n").unwrap();
+        assert_eq!(
+            playlist(&m3u, &m3u.metadata().unwrap()).unwrap(),
+            (vec![spaced.clone()], 2)
+        );
+        let literal = root.join("Ep%201%C3%A9.mkv");
+        std::fs::write(&literal, b"fixture").unwrap();
+        assert_eq!(
+            playlist(&m3u, &m3u.metadata().unwrap()).unwrap().0,
+            [literal.as_path()]
+        );
+        std::fs::remove_file(literal).unwrap();
+        std::fs::remove_file(spaced).unwrap();
+        // A list in its own folder points at files next to that folder.
+        let lists = root.join("lists");
+        std::fs::create_dir_all(&lists).unwrap();
+        let mix = lists.join("mix.m3u");
+        std::fs::write(&mix, "../b.mkv\n./../lists/../a.flac\n").unwrap();
+        assert_eq!(
+            playlist(&mix, &mix.metadata().unwrap()).unwrap(),
+            (vec![b.clone(), a.clone()], 0)
+        );
+        std::fs::remove_dir_all(lists).unwrap();
         // CR-only line ends; a name starting with `;` in M3U.
         std::fs::write(&m3u, b"#EXTM3U\rb.mkv\r;x.mkv\ra.flac\r").unwrap();
         assert_eq!(

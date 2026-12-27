@@ -26,7 +26,26 @@ impl App {
     }
 
     pub(super) fn request_close(&mut self) {
-        if self.closing || !self.scene_can_replace_draft() {
+        if self.closing {
+            return;
+        }
+        // Closed from the taskbar while minimized: bring the window back, or
+        // the question would stay out of sight. Posted, since a restore sends
+        // messages that need the app.
+        let hidden = unsafe { IsIconic(self.hwnd) != 0 };
+        let hwnd = self.hwnd;
+        let restore = || unsafe {
+            PostMessageW(hwnd, WM_SYSCOMMAND, SC_RESTORE as usize, 0);
+        };
+        if !self.scene_can_replace_draft() {
+            if hidden {
+                restore();
+            }
+            return;
+        }
+        if hidden && self.review_counts() != (0, 0) {
+            restore();
+            unsafe { PostMessageW(self.hwnd, WM_CLOSE, 0, 0) };
             return;
         }
         // An explicit close supersedes any still-pending comparison.

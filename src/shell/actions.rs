@@ -1612,7 +1612,8 @@ impl App {
                     }
                 }
                 UP | DOWN | REMOVE => {
-                    if let Some(i) = self.queue.selected(self.selected(LIST)) {
+                    let row = self.selected(LIST);
+                    if let Some(i) = self.queue.selected(row) {
                         if id == REMOVE {
                             let failed = self.can_remove_failed_queue_item(i);
                             let removed = if failed {
@@ -1625,9 +1626,10 @@ impl App {
                                     self.fail = None;
                                     SetWindowTextW(self.hwnd, w!("Fio Player"));
                                 }
-                                self.refresh_queue(self.queue.current.or_else(|| {
-                                    i.checked_sub(1).filter(|&n| n < self.queue.files.len())
-                                }));
+                                // Stay at this place in the list, so the
+                                // next Delete takes the next file.
+                                let last = self.queue.filtered.len() as isize - 1;
+                                self.refresh_queue(self.queue.selected(row.min(last)));
                                 self.layout();
                             } else {
                                 self.notify(

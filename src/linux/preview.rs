@@ -273,7 +273,10 @@ impl Desktop {
                     }
                     Outcome::Never => {
                         self.preview.never = true;
-                        self.preview_hover(None);
+                        // Only the picture goes; the time stays as a tooltip.
+                        self.preview.hover = None;
+                        self.preview.shown = None;
+                        self.ui.preview_hide();
                     }
                     Outcome::Miss => {
                         self.preview.missed = Some(ms);

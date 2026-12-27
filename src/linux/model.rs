@@ -344,8 +344,13 @@ impl History {
         match File::open(dir.join(".history-generation")) {
             Ok(mut file) => {
                 let mut bytes = [0; 8];
-                file.read_exact(&mut bytes)?;
-                Ok(u64::from_le_bytes(bytes))
+                match file.read_exact(&mut bytes) {
+                    Ok(()) => Ok(u64::from_le_bytes(bytes)),
+                    // Cut short by a crash or a full disk. Saving and
+                    // clearing must go on.
+                    Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => Ok(0),
+                    Err(e) => Err(e),
+                }
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(0),
             Err(e) => Err(e),
@@ -368,8 +373,16 @@ impl History {
 
     fn clear_at(dir: &Path) -> io::Result<()> {
         let _lock = history_lock(dir)?;
-        let next = Self::generation(dir)?.wrapping_add(1);
-        write_private(&dir.join(".history-generation"), &next.to_le_bytes())?;
+        let file = dir.join(".history-generation");
+        let next = match Self::generation(dir)? {
+            // Damaged: the count is lost, so take a number no open window
+            // can hold.
+            0 if file.exists() => std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(u64::MAX / 2, |t| t.as_nanos() as u64),
+            last => last.wrapping_add(1),
+        };
+        write_private(&file, &next.to_le_bytes())?;
         write_private(&dir.join("recent.json"), b"[]")?;
         for kind in ["resume-v1", "tracks-v1"] {
             match fs::remove_dir_all(dir.join(kind)) {
@@ -694,18 +707,54 @@ pub fn save_stereo(private: bool, on: bool) -> io::Result<()> {
 pub fn marks_path(p: &Path, private: bool) -> Option<PathBuf> {
     let dir = state_root(private)?;
     let m = p.metadata().ok()?;
-    let name = identity_name(m.ino(), m.size(), m.mtime(), m.mtime_nsec());
+    let own = identity_name(m.ino(), m.size(), m.mtime(), m.mtime_nsec());
+    // FAT and exFAT have no inode numbers: Linux makes them up each time a
+    // stick is plugged in. The file's name stands in for them.
+    let name = if numbers_change(p) {
+        name_identity(p, m.size(), m.mtime(), m.mtime_nsec())?
+    } else {
+        own.clone()
+    };
     // Older keys also held the device number, which changes when a network
     // share is mounted again or USB drives come up in another order. Carry
     // a file's bookmarks, scene markers and resume point over once.
-    let old = format!("{:x}-{name}", m.dev());
+    let old = format!("{:x}-{own}", m.dev());
     for kind in ["bookmarks", "scene-markers-v2", "resume-v1", "tracks-v1"] {
-        let (from, to) = (dir.join(kind).join(&old), dir.join(kind).join(&name));
-        if !to.exists() && from.exists() {
-            let _ = fs::rename(from, to);
+        let to = dir.join(kind).join(&name);
+        for from in [&own, &old] {
+            let from = dir.join(kind).join(from);
+            if from != to && !to.exists() && from.exists() {
+                let _ = fs::rename(from, &to);
+            }
         }
     }
     Some(dir.join("bookmarks").join(name))
+}
+fn numbers_change(p: &Path) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        File::open("/proc/self/mountinfo")
+            .ok()
+            .and_then(|f| crate::episode_folder::mount_type_in(io::BufReader::new(f), p))
+            .is_some_and(|kind| matches!(kind.as_str(), "vfat" | "msdos" | "exfat"))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = p;
+        false
+    }
+}
+/// FNV-1a of the file name, which must stay the same between versions.
+fn name_identity(p: &Path, size: u64, mtime: i64, nsec: i64) -> Option<String> {
+    use std::os::unix::ffi::OsStrExt;
+    let hash = p
+        .file_name()?
+        .as_bytes()
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+        });
+    Some(format!("n{}", identity_name(hash, size, mtime, nsec)))
 }
 fn identity_name(ino: u64, size: u64, mtime: i64, nsec: i64) -> String {
     format!("{ino:x}-{size:x}-{mtime:x}-{nsec:x}.json")
@@ -821,7 +870,20 @@ pub fn edit_marks(path: &Path, at: u64, add: bool) -> io::Result<Vec<u64>> {
         .open(dir.join(".writer"))?;
     lock.try_lock()
         .map_err(|_| io::Error::other("Bookmarks are busy."))?;
-    let mut v = read_marks(path)?;
+    let mut v = match read_marks(path) {
+        // Nothing here can be read back. Keep the file for whoever wants to
+        // look, and start a new one.
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof
+            ) =>
+        {
+            fs::rename(path, path.with_extension("unreadable"))?;
+            Vec::new()
+        }
+        marks => marks?,
+    };
     if add {
         if v.len() >= 1024 {
             return Err(io::Error::other("Too many bookmarks."));
@@ -852,16 +914,43 @@ pub fn edit_marks(path: &Path, at: u64, add: bool) -> io::Result<Vec<u64>> {
     result?;
     Ok(v)
 }
+/// The name offered for what is saved from `file`; `None` keeps the plain one.
+pub fn export_name(op: &str, file: &Path, at: f64) -> Option<String> {
+    let stem: String = file.file_stem()?.to_str()?.chars().take(120).collect();
+    Some(match op {
+        "screenshot" => format!("{stem} {}.png", media::exact_time(at).replace(':', "-")),
+        "scene_export" => format!("{stem} scene markers.json"),
+        "export_notes" => format!("{stem} notes.md"),
+        "export_srt" => format!("{stem}.srt"),
+        _ => return None,
+    })
+}
 /// A save dialog's answer with `ext` added when it has none. The dialog asked
 /// about replacing the name as typed, so a longer one must not exist yet.
 pub fn save_name(path: &Path, ext: &str) -> Result<PathBuf, String> {
     if crate::media::extension(path, &[ext]) {
         return Ok(path.to_path_buf());
     }
-    if path.extension().is_some() {
+    use crate::media;
+    // ".1080p" in "Show.S01E01.1080p" is part of the name, not a type.
+    const OTHER: &[&str] = &["json", "md", "txt", "srt", "png", "jpg", "jpeg"];
+    if [
+        OTHER,
+        media::VIDEO,
+        media::AUDIO,
+        media::PICTURES,
+        media::LISTS,
+        media::QUEUES,
+        media::CAPTIONS,
+    ]
+    .iter()
+    .any(|kind| media::extension(path, kind))
+    {
         return Err(format!("Save with the .{ext} extension."));
     }
-    let full = path.with_extension(ext);
+    let mut full = path.as_os_str().to_owned();
+    full.push(format!(".{ext}"));
+    let full = PathBuf::from(full);
     if full.exists() {
         return Err(format!(
             "{} already exists. Choose it, or type another name.",
@@ -1031,11 +1120,54 @@ mod tests {
         );
         assert_eq!(save_name(&dir.join("a.PNG"), "png"), Ok(dir.join("a.PNG")));
         assert!(save_name(&dir.join("a.jpg"), "png").is_err());
+        // A dot in a title is not a file type.
+        assert_eq!(
+            save_name(&dir.join("Show.S01E01.1080p"), "md"),
+            Ok(dir.join("Show.S01E01.1080p.md"))
+        );
+        assert_eq!(
+            export_name("screenshot", Path::new("/v/Dr. Who.mkv"), 754.5).as_deref(),
+            Some("Dr. Who 0-12-34.500.png")
+        );
+        assert_eq!(export_name("save", Path::new("/v/a.mkv"), 0.), None);
         fs::write(dir.join("Frame.png"), b"x").unwrap();
         assert!(save_name(&dir.join("Frame"), "png").is_err());
         fs::remove_dir_all(dir).unwrap();
     }
 
+    #[test]
+    fn a_damaged_history_count_still_saves_and_clears() {
+        let dir = env::temp_dir().join(format!("fio-history-cut-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(".history-generation"), b"abc").unwrap();
+        fs::write(dir.join("recent.json"), b"[1]").unwrap();
+        let open = |dir: &Path| History {
+            dir: dir.to_owned(),
+            generation: History::generation(dir).unwrap(),
+        };
+        let before = open(&dir);
+        let mut wrote = false;
+        before
+            .update(|| {
+                wrote = true;
+                Ok(())
+            })
+            .unwrap();
+        assert!(wrote);
+        History::clear_at(&dir).unwrap();
+        assert_eq!(fs::read(dir.join("recent.json")).unwrap(), b"[]");
+        // The window from before the clear must not write again.
+        before.update(|| panic!("stale")).unwrap();
+        assert!(open(&dir).generation > 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn names_stand_in_for_changing_file_numbers() {
+        let id = |p: &str| name_identity(Path::new(p), 5, 6, 7).unwrap();
+        assert_eq!(id("/media/a/film.mkv"), id("/media/b/film.mkv"));
+        assert_ne!(id("/media/a/film.mkv"), id("/media/a/film2.mkv"));
+        assert!(id("/film.mkv").ends_with("-5-6-7.json"));
+    }
     #[test]
     fn removing_a_row_keeps_the_playing_file() {
         assert_eq!(queue_without(Some(3), 1), Some(2));
@@ -1086,8 +1218,14 @@ mod tests {
         edit_marks(&p, 800, false).unwrap();
         assert_eq!(read_marks(&p).unwrap(), [9900]);
         fs::write(&p, "rubbish").unwrap();
-        assert!(edit_marks(&p, 123, true).is_err());
-        assert_eq!(fs::read_to_string(&p).unwrap(), "rubbish");
+        assert!(read_marks(&p).is_err());
+        // A new bookmark can be saved; the damaged file is set aside.
+        assert_eq!(edit_marks(&p, 123, true).unwrap(), [123]);
+        assert_eq!(read_marks(&p).unwrap(), [123]);
+        assert_eq!(
+            fs::read_to_string(p.with_extension("unreadable")).unwrap(),
+            "rubbish"
+        );
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]

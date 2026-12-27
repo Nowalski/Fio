@@ -398,7 +398,8 @@ impl Desktop {
             self.scenes_ui();
             return Err(why);
         }
-        self.scenes.mode = preview.mode;
+        // Warnings were off for the preview only. The viewer's own choice
+        // goes for this file and the next ones, as it did before.
         self.scenes.start = None;
         self.ui.clear_entry("scene_name");
         self.scenes_ui();

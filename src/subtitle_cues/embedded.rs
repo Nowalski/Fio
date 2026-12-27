@@ -129,12 +129,13 @@ impl Reader<'_> {
         let mut data = vec![0; span.len() as usize];
         self.bytes(&mut span, &mut data)?;
         let text = match self.track.codec {
-            Codec::Utf8 => clean(std::str::from_utf8(&data).ok()?),
+            // One damaged byte must not lose the rest of the track.
+            Codec::Utf8 => clean(&String::from_utf8_lossy(&data)),
             Codec::MovText => clean(&super::decode(&data, crate::languages::Lang::default())),
             Codec::Ass => {
                 // Matroska replaces the start/end fields with packet timing.
-                let raw = std::str::from_utf8(&data).ok()?.splitn(9, ',').nth(8)?;
-                ass_text(raw)
+                let line = String::from_utf8_lossy(&data);
+                line.splitn(9, ',').nth(8).map(ass_text).unwrap_or_default()
             }
         };
         let start = time - self.track.origin_us as f64 / 1e6;
@@ -164,8 +165,11 @@ pub(super) fn read(
         file: BufReader::with_capacity(1024, file),
         pos: 0,
         cancel,
-        // Bound even a file made entirely of tiny or empty elements.
-        elements: 3_000_000,
+        // Bound even a file made entirely of tiny or empty elements. Long
+        // films need more: TrueHD alone stores 1,200 blocks a second.
+        elements: usize::try_from(meta.len() / 32)
+            .unwrap_or(usize::MAX)
+            .max(3_000_000),
         remaining: MAX_BYTES,
         track,
         cues: Vec::new(),
@@ -174,11 +178,17 @@ pub(super) fn read(
         start: 0,
         end: meta.len(),
     };
-    match track.codec {
+    let done = match track.codec {
         Codec::MovText => mp4::read(&mut input, full),
         _ => matroska::read(&mut input, full),
+    };
+    if cancel.load(Ordering::Acquire) {
+        return Err("Cancelled.");
     }
-    .ok_or(FAILED)?;
+    // As many lines as a subtitle file may hold are kept, not refused.
+    if done.is_none() && input.cues.len() < MAX_CUES {
+        return Err(FAILED);
+    }
     if input.cues.is_empty() {
         return Err("No text lines found in this embedded track.");
     }

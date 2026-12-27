@@ -31,13 +31,13 @@ impl Desktop {
         let Some(cli) = self.whisper.cli() else {
             self.toast("Choose your whisper-cli program from whisper.cpp.");
             self.dialog_for = self.opened;
-            self.ui.file_dialog("whisper_cli");
+            self.file_dialog("whisper_cli");
             return Ok(());
         };
         let Some(model) = self.whisper.model() else {
             self.toast("Choose a whisper.cpp model file, like ggml-base.bin.");
             self.dialog_for = self.opened;
-            self.ui.file_dialog("whisper_model");
+            self.file_dialog("whisper_model");
             return Ok(());
         };
         let api = crate::mpv::Api::load()?;

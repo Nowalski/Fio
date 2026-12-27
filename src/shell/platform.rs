@@ -297,6 +297,7 @@ unsafe fn launch(args: Launch) -> Result<ExitCode, String> {
         pending_update_install: false,
         journal: Journal::default(),
         initial_b: args.compare,
+        captions_next: Vec::new(),
         lab_drop: Default::default(),
         demo: std::env::current_exe().ok().and_then(|exe| {
             let pair = [
@@ -543,6 +544,8 @@ impl App {
         let v = crate::hold::step(self.state.speed, faster).unwrap_or(self.state.speed);
         self.hold_speed = None;
         self.set("speed", &v.to_string());
+        // A second quick press steps on from here, before the engine replies.
+        self.state.speed = v;
         self.notify(format!("Speed {}", crate::hold::speed_label(v)));
     }
     /// Ctrl+V opens a copied file, path or web address, as on Linux.
@@ -584,6 +587,12 @@ impl App {
             return true;
         }
         if alt {
+            if k == VK_RETURN {
+                if key_data & (1 << 30) == 0 {
+                    self.fullscreen();
+                }
+                return true;
+            }
             if k == b'M' as u16 {
                 self.action(MORE);
                 return true;
@@ -621,6 +630,11 @@ impl App {
             if !next.is_null() {
                 SetFocus(next);
             }
+            return true;
+        }
+        // Held a little too long, one press must not leave fullscreen, close
+        // the panel and end the comparison, or flip fullscreen back.
+        if matches!(k, VK_ESCAPE | VK_RETURN) && key_data & (1 << 30) != 0 {
             return true;
         }
         if k == VK_ESCAPE {
@@ -841,7 +855,7 @@ impl App {
             }
         } else if matches!(
             msg,
-            WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_LBUTTONDOWN | WM_LBUTTONUP
+            WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_LBUTTONUP
         ) {
             self.hud_reveal(false);
         }
@@ -900,7 +914,8 @@ impl App {
                 }
                 self.fullscreen();
             }
-            WM_LBUTTONDOWN => {
+            // Off the picture, a quick second press is an ordinary one.
+            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
                 self.preview_cancel(false);
                 SetFocus(self.hwnd);
                 if time {
@@ -1525,6 +1540,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                         a.layout_tool();
                     }
                 } else if notice == BN_CLICKED {
+                    // Clicks on the fullscreen bar keep it open.
+                    if a.hud_open() {
+                        a.hud_reveal(false);
+                    }
                     a.action(id);
                 }
             });
@@ -1561,7 +1580,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
             return 0;
         }
         WM_DROPFILES => {
-            lab_drop::handle(w as HDROP, false, down(VK_CONTROL));
+            // The key state now: Explorer had the keyboard during the drag.
+            let append = GetAsyncKeyState(VK_CONTROL as i32) < 0;
+            lab_drop::handle(w as HDROP, false, append);
             return 0;
         }
         lab_drop::READY => {
