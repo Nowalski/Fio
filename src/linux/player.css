@@ -80,6 +80,7 @@ button.cross { padding: 4px; min-width: 16px; min-height: 16px; background: tran
 list row:hover button.cross, button.cross:focus { opacity: 1; }
 button.cross:hover { background: #4a3037; }
 .group button.row { padding: 5px 10px; border-radius: 7px; background-color: transparent; }
+.group.tight button.row { padding-top: 3px; padding-bottom: 3px; }
 .group button.row:hover { background-color: #2b3d4c; }
 .group button.row:active { background-color: #1c6b62; }
 button.soft.on { background: #1b4643; color: #8dfcdd; }

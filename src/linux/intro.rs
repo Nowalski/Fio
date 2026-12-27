@@ -85,6 +85,25 @@ impl Desktop {
             .map(|_| ("Next episode".to_string(), None))
     }
 
+    /// Preferences: playback just ran into the closing credits and may go
+    /// past them by itself, once per file.
+    pub(super) fn credits_reached(&self) -> bool {
+        self.prefs.skip_credits
+            && !self.credits_skipped
+            && !self.paused
+            && !self.repeat
+            && !self.tools.sleep_at_end
+            && self.lab.is_none()
+            && self.lab_pending.is_none()
+            && (self.pending.is_none() || self.pending_append)
+            && crate::chapter_meta::closing(
+                &self.tracks.chapters,
+                self.duration,
+                self.tracks.chapter_boundaries_reliable,
+            )
+            .is_some_and(|(start, _, _)| (start..start + 2.).contains(&self.position))
+    }
+
     /// A new file starts with no intro, no draft and no running scan.
     pub(super) fn intro_forget(&mut self) {
         if let Some((_, cancel)) = self.introscan.job.take() {
@@ -93,6 +112,7 @@ impl Desktop {
         self.introscan.draft = None;
         self.introscan.accepted = None;
         self.intro_auto_skipped = None;
+        self.credits_skipped = false;
         self.introscan.note.clear();
         self.intro_ui();
         self.scenes_forget();

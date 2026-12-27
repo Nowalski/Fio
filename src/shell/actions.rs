@@ -1521,7 +1521,7 @@ impl App {
                 | PREF_CLEAR
                 | PREF_AUTO_INTRO
                 | PREF_RESUME
-                | PREF_SKIP_INTROS..=PREF_SEEK_STEP => self.preference(id),
+                | PREF_SKIP_INTROS..=PREF_SKIP_CREDITS => self.preference(id),
                 VOL => self.cmd(&["cycle", "mute"]),
                 PREV | NEXT => self.move_queue(if id == PREV { -1 } else { 1 }),
                 QUEUE_SHUFFLE if self.queue.files.len() > 1 => {

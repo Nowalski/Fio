@@ -98,6 +98,15 @@ impl Tracks {
             sub_speed: self.sub_speed,
         }
     }
+    /// The track picks alone, for the next episode of the season: timing
+    /// belongs to one file.
+    pub fn picks(&self) -> Option<Self> {
+        (self.audio.is_some() || self.subtitles.is_some()).then(|| Self {
+            audio: self.audio.clone(),
+            subtitles: self.subtitles.clone(),
+            ..Default::default()
+        })
+    }
     pub fn is_empty(&self) -> bool {
         self.audio.is_none()
             && self.subtitles.is_none()
@@ -179,6 +188,20 @@ mod tests {
         };
         assert_eq!(picked.changes_from(&auto).subtitles, en);
         assert!(auto.changes_from(&auto).is_empty());
+    }
+    #[test]
+    fn the_next_episode_gets_the_picks_without_the_timing() {
+        let timed = Tracks {
+            sub_delay: 0.5,
+            ..Default::default()
+        };
+        assert_eq!(timed.picks(), None);
+        let off = Tracks {
+            subtitles: Pick::of(&[(1, "en")], None),
+            ..timed
+        };
+        let next = off.picks().unwrap();
+        assert_eq!((next.subtitles, next.sub_delay), (off.subtitles, 0.));
     }
     #[test]
     fn keeps_only_offered_subtitle_speeds() {

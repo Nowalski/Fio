@@ -331,6 +331,10 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn g_error_free(e: *mut Error);
     pub fn g_free(p: Ptr);
+    pub fn g_date_time_new_now_local() -> Ptr;
+    pub fn g_date_time_add_seconds(t: Ptr, seconds: f64) -> Ptr;
+    pub fn g_date_time_format(t: Ptr, format: Str) -> *mut c_char;
+    pub fn g_date_time_unref(t: Ptr);
     pub fn g_filename_to_uri(name: Str, host: Str, error: *mut *mut Error) -> *mut c_char;
     pub fn g_slist_free(l: *mut List);
     pub fn g_list_free(l: *mut GList);

@@ -7,9 +7,16 @@
 - Copying or saving a frame right after a seek waits for the new picture.
 - Subtitle search reads long MKV films with TrueHD sound, MOV files, and tracks with a damaged byte or more than 60,000 lines.
 - Playlists open files that VLC wrote with `%20` in the name, and files in a folder above the playlist (`../Music/song.mp3`).
+- **Skip end credits automatically** (off by default) goes on to the next file when a chapter named as end credits starts, or to the scene after the credits. Windows: **Preferences › Advanced**. Linux and the macOS preview: the menu's **Settings** tab.
+- The next episode of a season in the same folder starts with the audio and subtitle tracks you picked in the last one.
+- When the queue moves on to a file that can't be played, Fio skips it and says so. After three in a row it stops.
+- A file left with **Next episode** during its end credits starts from the beginning next time.
+- Point at the clock to see when the file ends, such as "Ends at 22:41".
 - Episodes stay in order when a folder mixes `S1E03` and `S01E02`.
 - Preferred languages now include Danish, Norwegian, Finnish, Bulgarian, Greek, Hebrew, Indonesian, Vietnamese and Thai. Subtitle search reads the older Bulgarian, Greek, Hebrew and Thai encodings too.
 - Windows: quick clicks on a button all count, such as **Next frame**, **B +10 ms** or **Mute**. So does a quick second press on the timeline or volume bar, and a quick second **[** or **]**.
+- Windows: the download includes two short demo clips, so the welcome screen offers **Try the Frame Lab demo**.
+- Windows: a file that fails while Fio is minimized from fullscreen no longer brings the window back up.
 - Windows: the fullscreen bar stays while you use its buttons, and while the pointer rests on it during a pause.
 - Windows: saved bookmarks show on the timeline as soon as a file opens, and jumping to one no longer waits for a sleeping drive.
 - Windows: removing a file from the queue selects the next one, so **Delete** can be pressed again.
@@ -24,6 +31,7 @@
 - Linux and the macOS preview: a damaged bookmark or history file no longer stops resume and **Clear**. Preferences that can't be saved last for the whole session.
 - Linux and the macOS preview: messages move aside for an open menu, the fullscreen bars hide again 10 seconds after **Tab**, and music with cover art shows its title and artist.
 - Linux: files on FAT and exFAT USB drives keep their resume point, bookmarks and track choices after the drive is plugged in again.
+- Every nightly now includes the corresponding source.
 - Linux and the macOS preview: subtitles saved from speech can be read by other users, such as a media server.
 
 ## 0.1.20

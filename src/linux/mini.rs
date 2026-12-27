@@ -132,6 +132,10 @@ impl Desktop {
             &format!("Skip intros automatically: {}", on(p.skip_intros)),
         );
         self.ui.button_label(
+            "pref_skip_credits",
+            &format!("Skip end credits automatically: {}", on(p.skip_credits)),
+        );
+        self.ui.button_label(
             "pref_long_seek",
             &format!("Longer arrow-key seeks: {}", on(p.long_seek)),
         );
@@ -154,6 +158,7 @@ impl Desktop {
         match which {
             "pref_next" => p.auto_next = !p.auto_next,
             "pref_skip_intros" => p.skip_intros = !p.skip_intros,
+            "pref_skip_credits" => p.skip_credits = !p.skip_credits,
             "pref_long_seek" => p.long_seek = !p.long_seek,
             "pref_history" if !self.private => p.history = !p.history,
             "pref_resume" if !self.private && p.history => p.resume = !p.resume,

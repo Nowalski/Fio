@@ -27,7 +27,7 @@ impl Button<'_> {
             | PREF_COMPACT..=PREF_CLEAR
             | PREF_RESUME
             | PREF_AUTO_INTRO
-            | PREF_SKIP_INTROS..=PREF_SEEK_STEP
+            | PREF_SKIP_INTROS..=PREF_SKIP_CREDITS
             | SOUND_DIALOGUE
             | OPEN_SAVED
             | SAVE_SAVED
@@ -143,7 +143,7 @@ impl Button<'_> {
                 | WIPE
                 | PREF_COMPACT
                 ..=PREF_CLEAR
-                    | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE | PREF_SKIP_INTROS..=PREF_SEEK_STEP
+                    | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE | PREF_SKIP_INTROS..=PREF_SKIP_CREDITS
                     | CONTINUE
                     | RECENT_HOME
                     | SKIP_FILE
@@ -188,7 +188,7 @@ impl Button<'_> {
         } else if self.active
             && !matches!(
                 id,
-                PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE | PREF_SKIP_INTROS..=PREF_SEEK_STEP
+                PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE | PREF_SKIP_INTROS..=PREF_SKIP_CREDITS
             )
         {
             (if self.hover { 0x215049 } else { 0x173a38 }, ACCENT)
@@ -304,7 +304,7 @@ impl Button<'_> {
         }
         if matches!(
             id,
-            PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE | PREF_SKIP_INTROS..=PREF_SEEK_STEP
+            PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE | PREF_SKIP_INTROS..=PREF_SKIP_CREDITS
         ) {
             let x = w - 47. * s;
             let y = (h - 18. * s) / 2.;
@@ -725,7 +725,7 @@ impl Button<'_> {
         }
         if matches!(
             self.id,
-            PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE | PREF_SKIP_INTROS..=PREF_SEEK_STEP
+            PREF_COMPACT..=PREF_HISTORY | PREF_RESUME | PREF_AUTO_INTRO | SOUND_DIALOGUE | PREF_SKIP_INTROS..=PREF_SKIP_CREDITS
         ) && let Some((title, status)) = caption.rsplit_once("    ")
         {
             let detail = switch_detail(self.id);
@@ -805,6 +805,7 @@ fn switch_detail(id: usize) -> &'static str {
         PREF_AUTO_INTRO => "Compare nearby episodes on this PC.",
         SOUND_DIALOGUE => "Lift voices and even out loud scenes.",
         PREF_SKIP_INTROS => "Jump past a found or marked intro as it starts.",
+        PREF_SKIP_CREDITS => "Play the next file when a credits chapter starts.",
         PREF_PREVIEWS => "Show a frame while hovering the timeline.",
         PREF_PAUSE_MIN => "Video waits while Fio is minimized; audio plays on.",
         PREF_SEEK_STEP => "← and → move 10 seconds instead of 5.",
@@ -824,6 +825,7 @@ fn setting_icon(id: usize) -> Option<&'static str> {
         PREF_CLEAR => menu_art::BIN,
         SOUND_DIALOGUE => menu_art::SPEECH,
         PREF_SKIP_INTROS => menu_art::SKIP,
+        PREF_SKIP_CREDITS => menu_art::FORWARD,
         PREF_PREVIEWS => menu_art::PICTURE,
         PREF_PAUSE_MIN => menu_art::PAUSE,
         PREF_SEEK_STEP => menu_art::RIGHT,

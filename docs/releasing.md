@@ -14,14 +14,16 @@ From the latest Main commit, for the version in `Cargo.toml`:
 
 | Output | Where it goes |
 | --- | --- |
-| Nightly `Fio-<v>-nightly.<N>-Setup-x64.msi` and portable ZIP | Signed by **Approve Windows release** (called by this workflow) and published as the rolling pre-release `nightly`, replacing the previous one. The Nightly update track offers it at once. N counts up per version. |
+| Nightly `Fio-<v>-nightly.<N>-Setup-x64.msi`, portable ZIP and corresponding source | Signed by **Approve Windows release** (called by this workflow) and published as the rolling pre-release `nightly`, replacing the previous one. The Nightly update track offers it at once. N counts up per version. |
 | Stable `Fio-<v>-Setup-x64.msi`, portable ZIP, `fio-player_<v>_amd64.deb`, corresponding source | A private **draft** release `v<version>` with checksums, replacing an older draft of the same version. |
 | Apple Silicon preview and matching runtime source | When the **macos** job succeeds, both Nightly and Stable include `Fio-<version>-macOS-arm64.zip` and `Fio-<version>-macOS-arm64-Runtime-Source.zip` for their respective versions. |
 
 The Windows runtime is built from the pinned recipe in `runtime/win64` (see
 [runtime-build.md](runtime-build.md)) and cached by its source lock, so only
-the first run after a lock change is slow. Untick **linux** to skip the
-Debian 13 package. Both **linux** and **macos** default to enabled. A failed
+the first run after a lock change is slow. The two Frame Lab demo clips are
+drawn by `bench/last_light.py` in the same run and packaged beside the Windows
+app. Untick **linux** to skip the Debian 13 package; the .deb links in step 4
+then stay on the last release that has one. Both **linux** and **macos** default to enabled. A failed
 optional Mac job can leave a release without its preview. Check the actual
 asset lists before approval, including both Mac archives when offered.
 

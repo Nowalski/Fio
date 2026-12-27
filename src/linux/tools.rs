@@ -38,7 +38,7 @@ type Loaded = Result<(Vec<Cue>, String), &'static str>;
 #[derive(Default)]
 pub(super) struct Tools {
     sleep_until: Option<Instant>,
-    sleep_at_end: bool,
+    pub(super) sleep_at_end: bool,
     sleep_warned: bool,
     crop: Option<(Crop, Geometry)>,
     crop_applied: bool,

@@ -116,9 +116,37 @@ jobs:
           include-hidden-files: true
           retention-days: 3
 
+  demo:
+    name: Frame Lab demo clips (drawn by bench/last_light.py)
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Draw both clips and read every frame number back
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ffmpeg
+          python3 -m venv "$RUNNER_TEMP/demo"
+          "$RUNNER_TEMP/demo/bin/pip" install --quiet --disable-pip-version-check pillow==12.3.0
+          "$RUNNER_TEMP/demo/bin/python" -B bench/last_light.py
+          ls -l artifacts/demo
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo
+          path: artifacts/demo
+          if-no-files-found: error
+          retention-days: 3
+
   windows:
     name: Windows Stable and Nightly MSI, portable ZIP and corresponding source
-    needs: [prepare, runtime]
+    needs: [prepare, runtime, demo]
     runs-on: windows-2025
     timeout-minutes: 75
     permissions:
@@ -137,6 +165,10 @@ jobs:
         with:
           name: runtime-win64
           path: ${{ runner.temp }}/runtime-win64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: demo
+          path: ${{ runner.temp }}/demo
       - name: Install pinned build tools
         shell: pwsh
         run: |
@@ -164,7 +196,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Checkout is not the dispatched commit.' }
           $runtime = Join-Path $env:RUNNER_TEMP 'runtime-win64'
-          .\tools\build-windows-release.ps1 -RuntimeRoot $runtime -OutputRoot dist
+          .\tools\build-windows-release.ps1 -RuntimeRoot $runtime -DemoRoot (Join-Path $env:RUNNER_TEMP 'demo') -OutputRoot dist
           .\tools\assemble-corresponding-source.ps1 -RuntimeRoot $runtime -Version $env:FIO_VERSION -OutputRoot dist
       - id: nightly
         name: Build the Nightly ZIP and MSI
@@ -176,7 +208,10 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $runtime = Join-Path $env:RUNNER_TEMP 'runtime-win64'
           $n = $env:FIO_NIGHTLY
-          .\tools\build-windows-release.ps1 -RuntimeRoot $runtime -OutputRoot dist-nightly -Nightly ([int]$n)
+          .\tools\build-windows-release.ps1 -RuntimeRoot $runtime -DemoRoot (Join-Path $env:RUNNER_TEMP 'demo') -OutputRoot dist-nightly -Nightly ([int]$n)
+          # Same commit and runtime as Stable, so the same source archive.
+          Copy-Item -LiteralPath "dist\Fio-$($env:FIO_VERSION)-Corresponding-Source.zip" `
+            -Destination "dist-nightly\Fio-$($env:FIO_VERSION)-nightly.$n-Corresponding-Source.zip"
           $msi = Get-Item -LiteralPath "dist-nightly\Fio-$($env:FIO_VERSION)-nightly.$n-Setup-x64.msi"
           "sha256=$((Get-FileHash -LiteralPath $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           "bytes=$($msi.Length)" >> $env:GITHUB_OUTPUT
@@ -195,6 +230,7 @@ jobs:
           path: |
             dist-nightly/Fio-*-Setup-x64.msi
             dist-nightly/Fio-*-win64-Portable.zip
+            dist-nightly/Fio-*-Corresponding-Source.zip
           if-no-files-found: error
           retention-days: 3
 
@@ -306,7 +342,7 @@ jobs:
             --predicate-type https://github.com/Nowalski/Fio/attestations/windows-release/v1 \
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/approve-windows-release.yml" \
             --source-ref refs/heads/main --source-digest "$GITHUB_SHA"
-          files=("$msi" "$msi.sigstore.json" "Fio-$FULL-win64-Portable.zip")
+          files=("$msi" "$msi.sigstore.json" "Fio-$FULL-win64-Portable.zip" "Fio-$FULL-Corresponding-Source.zip")
           mac="Fio-$FULL-macOS-arm64.zip"
           mac_src="Fio-$FULL-macOS-arm64-Runtime-Source.zip"
           if [[ -f "../macos/$mac" && -f "../macos/$mac_src" ]]; then
@@ -320,7 +356,7 @@ jobs:
           fi
           printf '%s\n\n%s\n\n%s\n' "# Fio $FULL" \
             "Nightly test build from \`$GITHUB_SHA\`. It installs beside Fio Stable as **Fio Player Nightly**; choose **Nightly** under More → Updates to get it as an in-app update." \
-            "$where Check downloads against the attached checksums." > ../notes.md
+            "$where Check downloads against the attached checksums. The corresponding source is attached." > ../notes.md
           # One rolling release: the updater reads only tags/nightly. Upload
           # to a draft first, so a failed upload never leaves no Nightly.
           gh release create "nightly-$FULL" "${files[@]}" "Fio-$FULL-SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" \

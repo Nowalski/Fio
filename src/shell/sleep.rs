@@ -14,7 +14,7 @@ const MAX: Duration = Duration::from_secs(12 * 60 * 60);
 pub(super) struct Sleep {
     deadline: Option<Instant>,
     preset: Option<u64>,
-    at_end: bool,
+    pub(super) at_end: bool,
     warned: bool,
 }
 

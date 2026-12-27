@@ -406,6 +406,11 @@ struct App {
     last_scrub: Option<Instant>,
     mark: (Option<f64>, Option<f64>),
     last_fps_width: i32,
+    /// Set while a file the queue moved on to is opening: how many
+    /// unplayable ones it passed over to get there.
+    advanced: Option<usize>,
+    /// Hour and minute this file ends, as the clock's tooltip says.
+    clock_ends: std::cell::Cell<Option<(u16, u16)>>,
     painted_transport: [i64; 4],
     resume_preloaded: Option<f64>,
     /// The identity `resume_preloaded` was saved for; confirmed on load.
@@ -424,6 +429,31 @@ struct App {
     seek_target: Option<(f64, std::time::Instant)>,
     review_exit_error: Option<&'static str>,
     legal_tab: legal::Tab,
+}
+/// A time of day the way this PC writes it, such as 22:41 or 10:41 PM.
+fn short_time((hour, minute): (u16, u16)) -> String {
+    use windows_sys::Win32::{Foundation::SYSTEMTIME, Globalization};
+    let time = SYSTEMTIME {
+        wHour: hour,
+        wMinute: minute,
+        ..unsafe { std::mem::zeroed() }
+    };
+    let mut text = [0u16; 32];
+    let n = unsafe {
+        Globalization::GetTimeFormatEx(
+            null(),
+            Globalization::TIME_NOSECONDS,
+            &time,
+            null(),
+            text.as_mut_ptr(),
+            text.len() as i32,
+        )
+    };
+    if n > 1 {
+        String::from_utf16_lossy(&text[..n as usize - 1])
+    } else {
+        format!("{hour:02}:{minute:02}")
+    }
 }
 impl App {
     fn show_demo(&self) -> bool {
@@ -556,11 +586,7 @@ impl App {
                     return;
                 }
                 let mut caption = if id == CLOCK {
-                    wide(if self.live_timeline() {
-                        "Elapsed playback time. This live stream cannot be scrubbed."
-                    } else {
-                        "Go to a time (G). In fullscreen, switch between time played and time left."
-                    })
+                    self.clock_tip()
                 } else {
                     wide(label.trim_end_matches('›').trim_end())
                 };
@@ -571,6 +597,43 @@ impl App {
                 self.set_tip(id, &mut caption);
                 InvalidateRect(h, null(), 0);
             }
+        }
+    }
+    fn clock_tip(&self) -> Vec<u16> {
+        if self.live_timeline() {
+            return wide("Elapsed playback time. This live stream cannot be scrubbed.");
+        }
+        let hint = "Go to a time (G). In fullscreen, switch between time played and time left.";
+        match self.clock_ends.get() {
+            Some(at) => wide(&format!("Ends at {}. {hint}", short_time(at))),
+            None => wide(hint),
+        }
+    }
+    /// Keeps "Ends at 22:41" on the clock's tooltip right.
+    fn sync_clock_tip(&self) {
+        let ends = (self.loaded && !self.info.still && !self.live_timeline())
+            .then(|| {
+                crate::media::time_to_end(
+                    self.state.position,
+                    self.state.duration,
+                    self.state.speed,
+                )
+            })
+            .flatten()
+            .map(|left| {
+                let now = unsafe {
+                    let mut t = std::mem::zeroed();
+                    windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t);
+                    t
+                };
+                let now = u32::from(now.wHour) * 3600
+                    + u32::from(now.wMinute) * 60
+                    + u32::from(now.wSecond);
+                let minute = (now + left as u32) / 60 % (24 * 60);
+                ((minute / 60) as u16, (minute % 60) as u16)
+            });
+        if self.clock_ends.replace(ends) != ends {
+            unsafe { self.set_tip(CLOCK, &mut self.clock_tip()) };
         }
     }
     unsafe fn set_tip(&self, id: usize, caption: &mut [u16]) {

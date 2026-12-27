@@ -291,6 +291,13 @@ impl App {
             .playing()
             .filter(|_| !self.skip_current_history)
             .and_then(|path| self.settings.tracks_for(path, self.source_identity));
+        let own = saved.is_some();
+        let saved = saved.or_else(|| {
+            self.queue
+                .playing()
+                .filter(|_| !self.skip_current_history)
+                .and_then(|path| self.settings.season_tracks(path))
+        });
         self.tracks_auto = Some(crate::track_memory::Tracks {
             audio_delay: 0.,
             sub_delay: 0.,
@@ -333,7 +340,10 @@ impl App {
             self.set("sub-speed", &format!("{:.6}", saved.sub_speed));
             self.state.sub_speed = saved.sub_speed;
         }
-        self.tracks_saved = saved;
+        // Another episode's picks count as this file's own when it closes.
+        if own {
+            self.tracks_saved = saved;
+        }
     }
     pub(super) fn apply_languages(&self) {
         self.set("alang", self.settings.audio_lang.mpv());
@@ -417,6 +427,44 @@ impl App {
             self.open_with_resume(step.index, false, !step.wrapped, Some(step));
         }
     }
+    /// Go on to the next file by itself, after passing over `passed`
+    /// unplayable ones.
+    pub(super) fn advance_queue(&mut self, passed: usize) {
+        let before = self.source_generation;
+        self.move_queue(1);
+        // An unsaved scene edit can keep the current file open.
+        if self.source_generation == before {
+            return;
+        }
+        self.advanced = Some(passed);
+        match passed {
+            0 => {}
+            1 => self.notify("Skipped a file that couldn't be played."),
+            n => self.notify(format!("Skipped {n} files that couldn't be played.")),
+        }
+    }
+    /// After the queue moved on to a file that can't be played, try the one
+    /// after it. Only a few in a row: a whole queue on a drive that was
+    /// unplugged should stop and say so.
+    fn pass_over(&mut self) -> bool {
+        const PASS_OVER: usize = 3;
+        let Some(passed) = self.advanced.take() else {
+            return false;
+        };
+        if self.loaded || passed >= PASS_OVER || self.queue_neighbor(1).is_none() {
+            return false;
+        }
+        let before = self.source_generation;
+        self.advance_queue(passed + 1);
+        self.source_generation != before
+    }
+    /// A file that failed leaves fullscreen, but a minimized window stays
+    /// down: it leaves fullscreen once it is opened again.
+    pub(super) fn failed_leaves_fullscreen(&mut self) {
+        if self.fail.is_some() && self.full.is_some() && unsafe { IsIconic(self.hwnd) } == 0 {
+            self.fullscreen();
+        }
+    }
     pub(super) fn open_lab_primary(&mut self, path: PathBuf) {
         self.initial_b = None;
         let i = self.queue.ensure_file(path);
@@ -493,6 +541,7 @@ impl App {
         self.source_identity = None;
         self.set_captions_hidden(false);
         self.fail = None;
+        self.advanced = None;
         self.loading = true;
         self.loaded = false;
         // The engine resets both offsets for every file; State notices
@@ -838,7 +887,10 @@ impl App {
             && self.compare.is_none()
             && self.queue_neighbor(1).is_some()
         {
-            self.move_queue(1);
+            self.advance_queue(0);
+            return;
+        }
+        if self.skip_credits() {
             return;
         }
         if self.loaded
@@ -918,6 +970,7 @@ impl App {
                     self.source_identity = identity;
                     self.tracks_pending = self.stream.is_none();
                     self.minimize_check = true;
+                    self.advanced = None;
                     self.tracks_auto = None;
                     self.tracks_saved = Default::default();
                     // The worker skipped a saved time recorded for other bytes.
@@ -1096,6 +1149,9 @@ impl App {
                         Notice::Problem(e) | Notice::OpenFailed(_, e) => e,
                         _ => unreachable!(),
                     };
+                    if open_failed && self.pass_over() {
+                        continue;
+                    }
                     // While a file opens, a plain problem comes from an
                     // earlier command; the open reports its own failure.
                     if open_failed || !self.ready {
@@ -1114,9 +1170,7 @@ impl App {
                         });
                         self.loaded = false;
                         self.loading = false;
-                        if self.full.is_some() {
-                            self.fullscreen();
-                        }
+                        self.failed_leaves_fullscreen();
                         if matches!(self.drawer, Drawer::Lab | Drawer::Doctor) {
                             self.close_tool(false);
                         }

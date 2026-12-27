@@ -447,7 +447,9 @@ impl Context {
     /// chromatic marker fixture. Text or a black surface must not pass.
     fn sample_strip(&mut self, strip: &[u8]) {
         let count = strip
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|px| {
                 let (r, g, b) = (px[0], px[1], px[2]);
                 r.max(g).max(b) - r.min(g).min(b) > 100
@@ -455,12 +457,15 @@ impl Context {
             .count();
         self.color_pixels = count;
         if count > 12 {
-            let signature = strip
-                .chunks_exact(4)
-                .fold(0xcbf29ce484222325u64, |hash, px| {
-                    let rgb = u64::from(px[0]) << 16 | u64::from(px[1]) << 8 | u64::from(px[2]);
-                    (hash ^ rgb).wrapping_mul(0x100000001b3)
-                });
+            let signature =
+                strip
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .fold(0xcbf29ce484222325u64, |hash, px| {
+                        let rgb = u64::from(px[0]) << 16 | u64::from(px[1]) << 8 | u64::from(px[2]);
+                        (hash ^ rgb).wrapping_mul(0x100000001b3)
+                    });
             if self
                 .last_color
                 .is_some_and(|previous| previous != signature)

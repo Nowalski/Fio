@@ -646,6 +646,7 @@ pub struct Prefs {
     pub resume: bool,
     /// Off unless turned on, as on Windows.
     pub skip_intros: bool,
+    pub skip_credits: bool,
     pub long_seek: bool,
 }
 impl Prefs {
@@ -665,6 +666,7 @@ pub fn prefs(private: bool) -> Prefs {
         history: !private && !state_flag(private, "history-off"),
         resume: !private && !state_flag(private, "resume-off"),
         skip_intros: state_flag(private, "skip-intros"),
+        skip_credits: state_flag(private, "skip-credits"),
         long_seek: state_flag(private, "long-seek"),
     }
 }
@@ -673,6 +675,7 @@ pub fn save_prefs(private: bool, before: Prefs, p: Prefs) -> io::Result<()> {
     for (name, old, new) in [
         ("auto-next-off", !before.auto_next, !p.auto_next),
         ("skip-intros", before.skip_intros, p.skip_intros),
+        ("skip-credits", before.skip_credits, p.skip_credits),
         ("long-seek", before.long_seek, p.long_seek),
         ("history-off", !before.history, !p.history),
         ("resume-off", !before.resume, !p.resume),

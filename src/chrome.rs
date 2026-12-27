@@ -166,12 +166,13 @@ pub const PREF_SKIP_INTROS: usize = 246;
 pub const PREF_PREVIEWS: usize = 247;
 pub const PREF_PAUSE_MIN: usize = 248;
 pub const PREF_SEEK_STEP: usize = 249;
-pub const PREF_ALANG: usize = 250;
-pub const PREF_SLANG: usize = 251;
+pub const PREF_SKIP_CREDITS: usize = 250;
+pub const PREF_ALANG: usize = 251;
+pub const PREF_SLANG: usize = 252;
 /// A player-window control between tool IDs. Shown only while a sleep
 /// timer is armed; activating it cancels the timer.
-pub const SLEEP_BADGE: usize = 252;
-pub const CUE_COPY: usize = 253;
+pub const SLEEP_BADGE: usize = 253;
+pub const CUE_COPY: usize = 254;
 pub const LAST_TOOL_CONTROL: usize = CUE_COPY;
 pub const LAST_CONTROL: usize = LAST_TOOL_CONTROL;
 pub const BUTTONS: &[(usize, &str)] = &[
@@ -263,6 +264,7 @@ pub const BUTTONS: &[(usize, &str)] = &[
     (PREF_PREVIEWS, "Timeline previews    On"),
     (PREF_PAUSE_MIN, "Pause video when minimized    Off"),
     (PREF_SEEK_STEP, "Longer arrow-key seeks    Off"),
+    (PREF_SKIP_CREDITS, "Skip end credits automatically    Off"),
     (PREF_ALANG, "Audio language"),
     (PREF_SLANG, "Subtitle language"),
     (LEGAL_BACK, "Back  (Alt+Left)"),
