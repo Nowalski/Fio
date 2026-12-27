@@ -127,6 +127,7 @@ struct Job {
     continue_pick: bool,
     /// Keep only the files after this one ("Add next files from folder").
     after: Option<PathBuf>,
+    captions: Vec<PathBuf>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 impl Drop for Job {
@@ -384,6 +385,8 @@ struct App {
     pending_update_install: bool,
     journal: Journal,
     initial_b: Option<PathBuf>,
+    /// Subtitle files opened together with a video, for when it has loaded.
+    captions_next: Vec<PathBuf>,
     lab_drop: lab_drop::State,
     demo: Option<[PathBuf; 2]>,
     job: Option<Job>,

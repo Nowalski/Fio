@@ -87,8 +87,17 @@ impl Desktop {
         }
         // The decoder's values: Fio's own tone mapping makes the filtered
         // picture of an HDR file look like SDR to mpv.
-        let primaries = self.player.get("video-dec-params/primaries");
-        let gamma = self.player.get("video-dec-params/gamma");
+        // Untagged files say `auto` there; mpv's own guess is what it draws.
+        let value = |name: &str| {
+            let own = self.player.get(&format!("video-dec-params/{name}"));
+            if matches!(own.as_str(), "auto" | "unknown") {
+                self.player.get(&format!("video-params/{name}"))
+            } else {
+                own
+            }
+        };
+        let primaries = value("primaries");
+        let gamma = value("gamma");
         if primaries.is_empty() {
             return Some("Waiting for the picture…");
         }

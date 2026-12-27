@@ -204,6 +204,10 @@ unsafe extern "C" {
     pub fn gtk_file_chooser_get_filenames(w: Ptr) -> *mut List;
     pub fn gtk_file_chooser_set_do_overwrite_confirmation(w: Ptr, value: i32);
     pub fn gtk_file_chooser_set_current_name(w: Ptr, text: Str);
+    pub fn gtk_file_chooser_set_current_folder(w: Ptr, path: Str) -> i32;
+    pub fn gtk_popover_get_relative_to(w: Ptr) -> Ptr;
+    pub fn gtk_widget_set_halign(w: Ptr, align: i32);
+    pub fn gtk_widget_set_margin_top(w: Ptr, margin: i32);
     pub fn gtk_native_dialog_show(w: Ptr);
     pub fn gtk_native_dialog_destroy(w: Ptr);
     pub fn gtk_native_dialog_set_modal(w: Ptr, modal: i32);

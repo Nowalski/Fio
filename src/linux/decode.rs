@@ -106,6 +106,7 @@ impl Desktop {
             self.ui
                 .label("decode_badge", &describe(self.decode.stats.latest()));
         }
+        self.ui.decode_below(self.lab.is_some());
         self.ui.show("decode_badge", true);
     }
 }

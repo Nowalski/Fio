@@ -4,13 +4,13 @@ Install the Windows MSI, or extract every file in the [portable ZIP](https://git
 
 ### 15-second demo
 
-Click **Try the Frame Lab demo** on the welcome screen. Press the period key twice to reach 80 ms. A shows picture 2, B shows picture 1. Click **B +10 ms** four times. Both now read 2. Try **W** and drag the divider. The same sailboat appears in two grades, Amber and Lunar. The upper-right number is the decoded frame. In the wide split view the B timing buttons are above the video. These two synthetic movies are optional in source builds.
+The downloads don't include the two demo clips. If you built them from source and `Fio-Demo-A.mp4` and `Fio-Demo-B.mp4` sit beside **FioPlayer.exe**, the welcome screen shows **Try the Frame Lab demo**. Click it, then press the period key twice to reach 80 ms. A shows picture 2, B shows picture 1. Click **B +10 ms** four times. Both now read 2. Try **W** and drag the divider. The same sailboat appears in two grades, Amber and Lunar. The upper-right number is the decoded frame. In the wide split view the B timing buttons are above the video.
 
 ### Cinema
 
 Open a file or folder, or drag local media onto the window. Use Ctrl+O to replace the queue, Ctrl+Shift+O to open a folder and Ctrl+L to append. Q shows the searchable queue. Double-click an item to play it. Page Up / Page Down change files. If a queued file cannot be played, **Play next file** lets you continue without opening the queue again.
 
-- Space pauses. F, F11 or double-click toggles video fullscreen. **Move the mouse** or **press Tab** to reveal fullscreen playback controls. The bar hides when idle, but stays while you scrub, use a menu or navigate with Tab. Click the clock to toggle elapsed or remaining time. **Esc** or the exit icon comes back.
+- Space pauses. F, F11, Alt+Enter or double-click toggles video fullscreen. **Move the mouse** or **press Tab** to reveal fullscreen playback controls. The bar hides when idle, but stays while you scrub, use a menu or navigate with Tab. Click the clock to toggle elapsed or remaining time. **Esc** or the exit icon comes back.
 - Left / Right seek five seconds; with Shift, thirty. Home starts over.
 - Hold **D** to play at 2× while the key is down; letting go returns to your speed. It does nothing while paused, in A/B review, or when you already play at 2× or faster.
 - **Dialogue boost** makes speech easier to follow in loud films. Turn it on in Sound and volume (**V**) on Windows, or in the playback menu on Linux.
@@ -101,7 +101,7 @@ Press **N** to start a note. Check **Note started at** above the field. Once you
 
 Frame and note exports go to `%USERPROFILE%\Fio Exports`. When closing Fio with unsaved notes, **Save all** writes a **Session notes** JSON file there, including drafts. Outside Private Mode, Fio also tries to save this recovery file when Windows ends your session.
 
-When saving a generated SRT, choose its destination in the file dialog. Saved queues contain absolute paths, so check before sharing. Preferences and the most recent 50 file paths live in `%LOCALAPPDATA%\FioPlayer\settings.json`. History can be turned off and cleared in Preferences. Run `FioPlayer.exe --private` to skip reading and saving preferences/history for that session. Explicit exports still write files.
+When saving a generated SRT, choose its destination in the file dialog. Saved queues contain absolute paths, so check before sharing. Preferences and the 50 most recent file paths, plus up to 150 older ones with a resume point, live in `%LOCALAPPDATA%\FioPlayer\settings.json`. History can be turned off and cleared in Preferences. Run `FioPlayer.exe --private` to skip reading and saving preferences/history for that session. Explicit exports still write files.
 
 ### Try the included test pair from a source checkout
 
@@ -111,7 +111,7 @@ From the repository root, once the fixtures have been generated:
 .\dist\Fio-Preview\FioPlayer.exe --private --compare .\artifacts\fixtures\cfr-b.mp4 .\artifacts\fixtures\vfr-b.mp4
 ```
 
-Step twice. At 80 ms the two pictures should be 2 and 1. Give B +40 ms and both should show 2. The Windows release bundles the original procedural animated demo as Fio-Demo-A.mp4 and Fio-Demo-B.mp4. A standard source checkout does not contain the generated video files.
+Step twice. At 80 ms the two pictures should be 2 and 1. Give B +40 ms and both should show 2. Neither the Windows release nor a standard source checkout contains the generated video files.
 
 `--software` forces CPU decode for diagnosis. `--d3d11` selects a separate, experimental SDR surface. Leave both off for normal playback. See the repository for validation details and limits.
 ### Catching up with a live network stream

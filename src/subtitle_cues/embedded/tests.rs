@@ -44,7 +44,7 @@ fn matroska_track_number_signed_time_and_ass_escapes() {
         &[
             element(
                 &[0xa1],
-                b"\x87\xff\x9c\x000,0,Default,,0,0,0,,{\\i1}Hola,{\\p1}m 0 0{\\p0}\\Nmundo",
+                b"\x87\xff\x9c\x000,0,Default,,0,0,0,,{\\i1}Hola,{\\p1}m 0 0{\\p0}\\Nmundo\xff",
             ),
             element(&[0x9b], &[0x03, 0xe8]),
         ],
@@ -68,7 +68,7 @@ fn matroska_track_number_signed_time_and_ass_escapes() {
     ass.origin_us = 100_000;
     let lines = load(&data, ass).unwrap();
     assert_eq!(lines.len(), 1);
-    assert_eq!(lines[0].text, "Hola, mundo");
+    assert_eq!(lines[0].text, "Hola, mundo\u{fffd}");
     assert!((lines[0].start - 1.8).abs() < 1e-9);
     assert!((lines[0].end - 2.8).abs() < 1e-9);
     assert!(load(&data, track(8, Codec::Ass)).is_err());
@@ -91,11 +91,11 @@ fn table(name: &[u8; 4], values: &[u32]) -> Vec<u8> {
 
 #[test]
 fn mp4_clear_events_chunk_tables_and_sample_bounds() {
-    let make = |offset| {
+    let make = |offset, kind: &[u8; 4]| {
         let stbl = atom(
             b"stbl",
             &[
-                table(b"stsd", &[0, 1, 8, u32::from_be_bytes(*b"tx3g")]),
+                table(b"stsd", &[0, 1, 8, u32::from_be_bytes(*kind)]),
                 table(b"stts", &[0, 2, 1, 500, 1, 1500]),
                 table(b"stsz", &[0, 0, 2, 2, 7]),
                 table(b"stsc", &[0, 1, 1, 2, 1]),
@@ -115,11 +115,13 @@ fn mp4_clear_events_chunk_tables_and_sample_bounds() {
         .concat()
     };
     let tx = track(3, Codec::MovText);
-    let lines = load(&make(8), tx).unwrap();
+    let lines = load(&make(8, b"tx3g"), tx).unwrap();
     assert_eq!(search(&lines, "cafe"), [0]);
     assert_eq!((lines[0].start, lines[0].end), (0.5, 2.));
-    assert!(load(&make(0), tx).is_err());
-    assert!(load(&make(9), tx).is_err());
+    assert_eq!(load(&make(8, b"text"), tx).unwrap().len(), lines.len());
+    assert!(load(&make(8, b"c608"), tx).is_err());
+    assert!(load(&make(0, b"tx3g"), tx).is_err());
+    assert!(load(&make(9, b"tx3g"), tx).is_err());
 }
 
 #[test]

@@ -640,8 +640,14 @@ fn command_seek(p: &Player, to: f64) -> Result<(), String> {
 struct FrameExports {
     tag: u64,
     encoding: Vec<(u64, PathBuf)>,
-    after_seek: Vec<(PathBuf, bool)>,
+    /// Saves (with a path) and copies waiting for the picture of a seek.
+    after_seek: Vec<(Option<PathBuf>, bool)>,
+    /// When the last seek started, until its picture is there.
+    moving: Option<Instant>,
 }
+/// Longest wait once mpv is done seeking. A seek that shows nothing new (no
+/// restart event) must not hold a copy or save back for good.
+const SEEK_PICTURE: Duration = Duration::from_secs(3);
 
 impl FrameExports {
     // mpv encodes the PNG asynchronously. Keep the destination until its reply.
@@ -651,6 +657,26 @@ impl FrameExports {
         p.command_async(self.tag, &["screenshot-to-file", path, capture(subtitles)])?;
         self.encoding.push((self.tag, dest));
         Ok(())
+    }
+    /// The clock can already show the target while the old picture is still
+    /// visible.
+    fn waiting(&self, p: &Player) -> bool {
+        self.moving
+            .is_some_and(|at| at.elapsed() < SEEK_PICTURE || p.flag("seeking"))
+    }
+    /// The picture has settled: take what waited for it.
+    fn settled(&mut self, p: &Player, ui: &impl Fn(Notice)) {
+        self.moving = None;
+        for (dest, subtitles) in std::mem::take(&mut self.after_seek) {
+            match dest {
+                Some(dest) => {
+                    if let Err(e) = self.submit(p, dest, subtitles) {
+                        ui(Notice::Problem(e));
+                    }
+                }
+                None => ui(Notice::Frame(p.frame_bgr0(capture(subtitles)))),
+            }
+        }
     }
 }
 
@@ -705,6 +731,13 @@ fn drive(
         let timeout = reconnect.as_ref().map_or(timeout, |retry| {
             timeout.min(retry.until.saturating_duration_since(Instant::now()))
         });
+        let timeout = match shots.moving {
+            Some(at) if !shots.after_seek.is_empty() => {
+                let left = SEEK_PICTURE.saturating_sub(at.elapsed());
+                timeout.min(left.max(Duration::from_millis(100)))
+            }
+            _ => timeout,
+        };
         let op = match commands.recv_timeout(timeout) {
             Ok(c) => c,
             Err(RecvTimeoutError::Timeout) => Command::Wake,
@@ -729,8 +762,9 @@ fn drive(
                 )
             {
                 shots.after_seek.clear();
+                shots.moving = None;
                 ui(Notice::Problem(
-                    "Frame save cancelled because the target changed.".into(),
+                    "Frame not saved or copied, because the target changed.".into(),
                 ));
             }
             let nudge = matches!(op, Command::Nudge(_));
@@ -747,6 +781,7 @@ fn drive(
                     cached_state = None;
                     loaded = false;
                     priming = false;
+                    shots.moving = None;
                     primed_at = None;
                     playing = false;
                     review_target = None;
@@ -790,6 +825,7 @@ fn drive(
                     }
                     loaded = false;
                     priming = true;
+                    shots.moving = None;
                     primed_at = None;
                     review_target = None;
                     playing = false;
@@ -855,6 +891,7 @@ fn drive(
                         pending.user_moved();
                     }
                     samples.mark_discontinuity();
+                    shots.moving = None;
                     let requested = t.max(0.);
                     let chosen = index
                         .as_ref()
@@ -880,6 +917,9 @@ fn drive(
                     // the frame showing at that time, which costs a 2nd seek.
                     if nudge && matches!(review_target, Some(SeekPending::General(_))) {
                         review_target = None;
+                    }
+                    if result.is_ok() && loaded {
+                        shots.moving = Some(Instant::now());
                     }
                     result
                 }
@@ -1013,18 +1053,21 @@ fn drive(
                     if let Some(r) = presenter.filter(|_| gpu) {
                         r.grab(dest);
                         Ok(())
-                    } else if review_target.is_some() {
-                        // The clock can already show the target while the old
-                        // picture is still visible. Wait for the final restart,
-                        // including any index retry or backward correction.
-                        shots.after_seek.push((dest, subtitles));
+                    } else if shots.waiting(p) {
+                        // Wait for the final restart, including any index
+                        // retry or backward correction.
+                        shots.after_seek.push((Some(dest), subtitles));
                         Ok(())
                     } else {
                         shots.submit(p, dest, subtitles)
                     }
                 }
                 Command::CopyFrame(subtitles) => {
-                    ui(Notice::Frame(p.frame_bgr0(capture(subtitles))));
+                    if shots.waiting(p) {
+                        shots.after_seek.push((None, subtitles));
+                    } else {
+                        ui(Notice::Frame(p.frame_bgr0(capture(subtitles))));
+                    }
                     Ok(())
                 }
                 Command::CopySubtitle => {
@@ -1166,6 +1209,9 @@ fn drive(
                 }
                 _ => {}
             }
+        }
+        if !shots.after_seek.is_empty() && !shots.waiting(p) {
+            shots.settled(p, ui);
         }
         // Avoid twenty-plus synchronous property requests while mpv is
         // still priming its first picture (or audio sample). The initial
@@ -1310,12 +1356,8 @@ fn drive(
                         _ => {}
                     }
                 }
-                if !state.seeking && !shots.after_seek.is_empty() {
-                    for (dest, subtitles) in std::mem::take(&mut shots.after_seek) {
-                        if let Err(e) = shots.submit(p, dest, subtitles) {
-                            ui(Notice::Problem(e));
-                        }
-                    }
+                if !state.seeking {
+                    shots.settled(p, ui);
                 }
                 ui(Notice::Restart(state));
             } else {

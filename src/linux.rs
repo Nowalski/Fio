@@ -66,8 +66,16 @@ struct Scan {
     skipped: usize,
     /// Asked for with "Add next files from this folder".
     following: bool,
+    /// Subtitle files picked together with the media.
+    captions: Vec<PathBuf>,
 }
 struct Desktop {
+    /// Added to the file being opened once it has loaded.
+    captions_next: Vec<PathBuf>,
+    /// The queue is moving on by itself, not at the viewer's request.
+    advancing: bool,
+    /// A frame to copy once a seek shows its picture.
+    copy_after: Option<Instant>,
     // Declaration order matters: unhook the render callbacks and release the
     // context before the player and GTK widgets that provide its GL context.
     surface: Surface,
@@ -302,6 +310,9 @@ pub fn run() -> Result<(), String> {
         duration: 0.,
         live: false,
         ended: false,
+        captions_next: Vec::new(),
+        advancing: false,
+        copy_after: None,
         mark_file: None,
         marks: vec![],
         intro: None,
@@ -579,6 +590,7 @@ impl Desktop {
             || matches!(self.source, Some(Source::Stream(_)))
             || self.pending.is_some()
             || self.aim.is_some()
+            || self.copy_after.is_some()
             || self.lab.is_some()
             || self.toast_until.is_some()
             || self.scopes_visible()
@@ -710,6 +722,7 @@ impl Desktop {
     }
 
     fn toast(&mut self, message: &str) {
+        self.ui.toast_aside();
         self.ui.label("toast", message);
         self.ui.show("toast", true);
         self.ui.announce("toast", message);
@@ -739,6 +752,14 @@ impl Desktop {
             .replace(rx)
             .filter(|_| append && self.pending_append);
         self.pending_append = append;
+        // A video dropped with its subtitles: those belong to it.
+        let (captions, paths) = if append {
+            (Vec::new(), paths)
+        } else {
+            paths
+                .into_iter()
+                .partition::<Vec<_>, _>(|p| media::is_local_caption(p))
+        };
         std::thread::spawn(move || {
             let (mut files, mut skipped) = model::files(paths);
             let following = after.is_some();
@@ -755,6 +776,7 @@ impl Desktop {
                 files,
                 skipped,
                 following,
+                captions,
             });
             unsafe { ffi::g_main_context_wakeup(null_mut()) }
         });
@@ -800,6 +822,7 @@ impl Desktop {
         } else {
             self.queue = scan.files;
             self.open_index(0, pause)?;
+            self.captions_next = scan.captions;
         }
         if scan.skipped > 0 {
             self.toast(&format!(
@@ -816,7 +839,13 @@ impl Desktop {
         self.open(Source::File(path), Some(i), pause)
     }
     fn open(&mut self, source: Source, index: Option<usize>, pause: bool) -> Result<(), String> {
-        self.ui.dismiss();
+        // The next file must not take a field away in the middle of a word;
+        // the rest of it would act as shortcuts.
+        if !(self.advancing && self.ui.typing()) {
+            self.ui.dismiss();
+        }
+        self.captions_next.clear();
+        self.copy_after = None;
         self.resume_save();
         self.lab_close();
         // Clear the last file's message first: the sleep timer may say
@@ -964,7 +993,7 @@ impl Desktop {
                     // Recent, so a concurrent clear wins over later saves.
                     self.resume_arm();
                     // Another window may have changed the preferences.
-                    if !self.private {
+                    if !self.private && !self.mini.prefs_unsaved {
                         self.prefs = model::prefs(false);
                         self.prefs_ui();
                     }
@@ -978,16 +1007,11 @@ impl Desktop {
                         self.recent_try = None;
                         self.recent_ui();
                     }
-                    self.marks = self
-                        .mark_file
-                        .as_deref()
-                        .map(model::read_marks)
-                        .transpose()
-                        .unwrap_or_else(|_| {
-                            self.mark_file = None;
-                            None
-                        })
-                        .unwrap_or_default();
+                    // Resume and saved tracks use the same key, so they go
+                    // on when only the bookmarks can't be read.
+                    let marks = self.mark_file.as_deref().map(model::read_marks);
+                    let marks_lost = matches!(marks, Some(Err(_)));
+                    self.marks = marks.and_then(Result::ok).unwrap_or_default();
                     self.ui.choose("aspect", 0);
                     // Speed carries over to the next file, as on Windows.
                     let speed = self.player.number("speed").unwrap_or(1.);
@@ -1008,6 +1032,11 @@ impl Desktop {
                             .set("loop-file", if self.repeat { "inf" } else { "no" })
                     }) {
                         self.toast(&e);
+                    } else if marks_lost {
+                        // After "Resumed at", which comes with the position.
+                        self.startup_note.get_or_insert_with(|| {
+                            "Saved bookmarks for this file could not be read.".into()
+                        });
                     }
                     self.ui.show("splash", false);
                     // Paused (or played) from a media key while it opened.
@@ -1032,8 +1061,34 @@ impl Desktop {
         }
         if refresh && self.loaded {
             self.metadata();
+            // After the file's own saved tracks: these were picked now.
+            for path in std::mem::take(&mut self.captions_next) {
+                self.dialog_for = self.opened;
+                if let Err(e) = self.files("add_sub", vec![path]) {
+                    self.toast(&e);
+                }
+            }
         }
         Ok(false)
+    }
+    fn music_title(&self) -> String {
+        model::label(&self.player.get("metadata/by-key/title"))
+    }
+    /// A file dialog that starts beside the playing file.
+    fn file_dialog(&self, op: &str) {
+        self.ui.file_dialog(op, self.local(), self.position);
+    }
+    fn copy_frame(&mut self) {
+        let copied = self
+            .player
+            .frame_bgr0("subtitles")
+            .and_then(|(w, h, px)| clip::copy_frame(w, h, &px));
+        match copied {
+            // Frame Lab's B is a separate player.
+            Ok(()) if self.lab.is_some() => self.toast("Video A's frame copied."),
+            Ok(()) => self.toast("Frame copied."),
+            Err(e) => self.toast(&e),
+        }
     }
     fn metadata(&mut self) {
         self.tracks = model::info(&self.player);
@@ -1052,7 +1107,7 @@ impl Desktop {
                 Some(Source::File(p)) => file_title(p),
                 _ => "Network stream".into(),
             };
-            let tagged = model::label(&self.player.get("metadata/by-key/title"));
+            let tagged = self.music_title();
             self.ui
                 .label("headline", if tagged.is_empty() { &title } else { &tagged });
             let byline = ["artist", "album"]
@@ -1065,6 +1120,18 @@ impl Desktop {
                 .label("byline", if byline.is_empty() { "Audio" } else { &byline });
         } else {
             self.ui.show("splash", false);
+            // Cover art covers the card with the title; name the song above.
+            if t.cover {
+                let tagged = self.music_title();
+                let artist = model::label(&self.player.get("metadata/by-key/artist"));
+                if !tagged.is_empty() {
+                    self.ui.title(&if artist.is_empty() {
+                        tagged
+                    } else {
+                        format!("{tagged}  ·  {artist}")
+                    });
+                }
+            }
         }
         let audio = t.audio.iter().map(|n| n.label.clone()).collect::<Vec<_>>();
         self.ui.choices(
@@ -1376,6 +1443,7 @@ impl Desktop {
             self.ui.show("toast", false);
         }
         self.fullscreen_follow();
+        self.mini_follow();
         if self.fullscreen
             && self.loaded
             && !self.paused
@@ -1393,6 +1461,13 @@ impl Desktop {
         }
         if !self.loaded {
             return;
+        }
+        if self
+            .copy_after
+            .is_some_and(|at| !self.player.flag("seeking") || at.elapsed().as_secs() >= 5)
+        {
+            self.copy_after = None;
+            self.copy_frame();
         }
         let was_ready = self.can_seek();
         let newlive = matches!(self.source, Some(Source::Stream(_)))
@@ -1544,9 +1619,13 @@ impl Desktop {
             && self.prefs.auto_next
             && self.current.is_some()
             && let Some(next) = self.neighbor(true)
-            && let Err(e) = self.open_index(next, false)
         {
-            self.toast(&e);
+            self.advancing = true;
+            let opened = self.open_index(next, false);
+            self.advancing = false;
+            if let Err(e) = opened {
+                self.toast(&e);
+            }
         }
         self.ended = eof && (self.ended || slept || !opening);
         // Last, and only once nothing else is being said, such as where a
@@ -2101,7 +2180,7 @@ impl Desktop {
                 "raise" => self.ui.present(),
                 "escape" if self.fullscreen => self.fullscreen(),
                 "full" => self.fullscreen(),
-                "start_open" => self.ui.file_dialog("open"),
+                "start_open" => self.file_dialog("open"),
                 "start_continue" => self.recent_continue()?,
                 "clear_recent" => {
                     if !self.history_clear() {
@@ -2113,18 +2192,11 @@ impl Desktop {
                 }
                 // Ctrl+S and Ctrl+C reach here even while the button is disabled.
                 "screenshot" | "copy_frame" if !(self.loaded && self.tracks.video) => {}
-                "copy_frame" => {
-                    let copied = self
-                        .player
-                        .frame_bgr0("subtitles")
-                        .and_then(|(w, h, px)| clip::copy_frame(w, h, &px));
-                    match copied {
-                        // Frame Lab's B is a separate player.
-                        Ok(()) if self.lab.is_some() => self.toast("Video A's frame copied."),
-                        Ok(()) => self.toast("Frame copied."),
-                        Err(e) => self.toast(&e),
-                    }
+                // The clock is ahead of the picture during a seek.
+                "copy_frame" if self.player.flag("seeking") => {
+                    self.copy_after = Some(Instant::now());
                 }
+                "copy_frame" => self.copy_frame(),
                 // L reaches here even while the button is disabled.
                 "compare" if !self.lab_ready() => {
                     self.toast("Open a video first, then compare it with another.");
@@ -2132,7 +2204,7 @@ impl Desktop {
                 "open" | "folder" | "append" | "save" | "screenshot" | "add_sub" | "compare"
                 | "scene_import" | "scene_export" | "export_notes" | "export_srt" | "add_audio" => {
                     self.dialog_for = self.opened;
-                    self.ui.file_dialog(op)
+                    self.file_dialog(op)
                 }
                 "time_mode" => {
                     self.remaining = !self.remaining;
@@ -2227,6 +2299,7 @@ impl Desktop {
                     None => self.toast("Nothing to open on the clipboard."),
                 },
                 "marks" | "chapters_menu" if self.can_seek() => {
+                    self.note_unhold();
                     self.notes_ui();
                     if op == "chapters_menu" {
                         self.ui.page("marks", "chapters");
@@ -2319,7 +2392,7 @@ impl Desktop {
                 }
                 // Still opening: a file dialog here would replace it.
                 "play" if self.source.is_some() => {}
-                "play" => self.ui.file_dialog("open"),
+                "play" => self.file_dialog("open"),
                 // Desktop media controls say which state they want, so two
                 // of them asking at once can't cancel each other out.
                 "media_play" | "media_pause" if self.loaded => {

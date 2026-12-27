@@ -66,6 +66,7 @@ pub fn pick(parent: usize, mode: Pick) -> windows::core::Result<Vec<PathBuf>> {
             all.join(";").encode_utf16().chain([0]).collect()
         };
         let audio = filter(&[crate::media::AUDIO]);
+        let video = filter(&[crate::media::VIDEO]);
         let mut media = filter(&[
             crate::media::VIDEO,
             crate::media::AUDIO,
@@ -116,8 +117,8 @@ pub fn pick(parent: usize, mode: Pick) -> windows::core::Result<Vec<PathBuf>> {
             ),
             Pick::Comparison => (
                 w!("Compare against this file"),
-                w!("Video and audio"),
-                PCWSTR(media.as_ptr()),
+                w!("Video"),
+                PCWSTR(video.as_ptr()),
             ),
         };
         dialog.SetOptions(options)?;

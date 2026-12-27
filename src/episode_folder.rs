@@ -23,6 +23,8 @@ mod unix;
 pub(crate) use unix::EpisodeFile;
 #[cfg(unix)]
 pub(crate) use unix::O_NOFOLLOW;
+#[cfg(target_os = "linux")]
+pub(crate) use unix::mount_type_in;
 #[cfg(unix)]
 pub(crate) use unix::on_remote_mount;
 #[cfg(unix)]

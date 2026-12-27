@@ -197,14 +197,16 @@ impl App {
             return;
         };
         let Some(b) = list.get(item) else { return };
+        if !remove {
+            // These were read for the file that is playing. Asking a sleeping
+            // drive about it again could freeze the window.
+            let at = b.at();
+            self.seek(at);
+            return;
+        }
         if self.playing_bookfile().as_ref() != Some(key) {
             self.viewing.reading = None;
             self.notify("This file changed. Reopen it before using bookmarks.");
-            return;
-        }
-        let at = b.at();
-        if !remove {
-            self.seek(at);
             return;
         }
         let millis = b.millis;
@@ -263,6 +265,12 @@ impl App {
         self.viewing.tried_scenes = true;
         if self.private {
             return;
+        }
+        // Saved bookmarks belong on the timeline from the start, not only
+        // once a menu has read them.
+        self.refresh_bookmarks();
+        if !self.bookmarks().is_empty() {
+            self.footer();
         }
         if let Some(key) = self.playing_scenefile() {
             match key.read(self.state.duration) {

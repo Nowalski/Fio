@@ -187,6 +187,22 @@ impl App {
             self.hud.until = Some(Instant::now() + HOLD);
             return;
         }
+        // The buttons take the mouse messages over the bar, so look here:
+        // moving on it keeps it open, and so does resting on it while
+        // paused (stepping frames). Playing, a resting mouse lets it hide.
+        let over = unsafe {
+            let mut point = POINT::default();
+            (GetForegroundWindow() == self.hwnd
+                && GetCursorPos(&mut point) != 0
+                && ScreenToClient(self.hwnd, &mut point) != 0)
+                .then(|| (dp(point.x, self.dpi), dp(point.y, self.dpi)))
+                .filter(|&(x, y)| self.hud_contains(x, y))
+        };
+        if over.is_some() && (self.state.paused || self.hud.pointer != over) {
+            self.hud.pointer = over;
+            self.hud.until = Some(Instant::now() + HOLD);
+            return;
+        }
         if self.hud.until.is_some_and(|at| at <= Instant::now()) {
             self.hud_hide();
             unsafe {

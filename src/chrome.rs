@@ -807,6 +807,12 @@ unsafe extern "system" fn hover(
             // around a button that was only clicked. Tab still gets an outline.
             SetPropW(h, w!("FioPointer"), 1 as _);
             InvalidateRect(h, null(), 0);
+            // Windows reports the second of two quick presses of an
+            // owner-drawn button as a double-click, which no command listens
+            // to. It is a press like any other (frame steps, mute, queue).
+            if msg == WM_LBUTTONDBLCLK && !matches!(id, OPEN | FULL) {
+                return DefSubclassProc(h, WM_LBUTTONDOWN, w, l);
+            }
         }
         // Shift, volume and other keys that do nothing here leave Space as
         // play/pause: the focus ring returns only when a key uses the button.
