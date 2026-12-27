@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.21
+
 - Open a video together with its subtitle file and the subtitles are added to it. Before, the subtitle was skipped.
 - **Subtitle speed** is remembered per file, like subtitle and audio timing.
 - Copying or saving a frame right after a seek waits for the new picture.
