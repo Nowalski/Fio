@@ -1797,6 +1797,7 @@
                     <property name="orientation">vertical</property>
                     <style>
                       <class name="group"/>
+                      <class name="tight"/>
                     </style>
                     <child>
                       <object class="GtkButton" id="pref_next">
@@ -1837,6 +1838,17 @@
                         <property name="xalign">0</property>
                         <property name="label">Skip intros automatically: off</property>
                         <property name="tooltip-text">Jump past an intro once per file when it starts</property>
+                        <style>
+                          <class name="row"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="pref_skip_credits">
+                        <property name="visible">True</property>
+                        <property name="xalign">0</property>
+                        <property name="label">Skip end credits automatically: off</property>
+                        <property name="tooltip-text">For files with a chapter named as end credits: play the next file in the queue, or the scene after the credits</property>
                         <style>
                           <class name="row"/>
                         </style>

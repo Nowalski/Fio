@@ -43,7 +43,12 @@ jobs:
           [[ "$FIO_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must look like 1.2.3"; exit 1; }
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$FIO_VERSION" --jq '.draft or .prerelease')" = false \
             || { echo "::error::v$FIO_VERSION is not a published stable release"; exit 1; }
-          python3 tools/after-release.py "$FIO_VERSION"
+          # A release built without the Debian package keeps the .deb links
+          # on the last version that has one.
+          assets="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$FIO_VERSION" --jq '.assets[].name')"
+          args=("$FIO_VERSION")
+          grep -qxF "fio-player_${FIO_VERSION}_amd64.deb" <<<"$assets" || args+=(--no-deb)
+          python3 tools/after-release.py "${args[@]}"
           git diff --stat
       - name: Check every download link works without signing in
         shell: bash

@@ -41,6 +41,10 @@ use crate::{
     media::{self, Source},
     mpv::{Api, EndFile, Player, StartFile},
 };
+use ffi::{
+    g_date_time_add_seconds, g_date_time_format, g_date_time_new_now_local, g_date_time_unref,
+    g_free,
+};
 use model::{Info, clock, file_title};
 use render::{REDRAW, Surface};
 use std::{
@@ -69,11 +73,36 @@ struct Scan {
     /// Subtitle files picked together with the media.
     captions: Vec<PathBuf>,
 }
+/// Unplayable files in a row the queue passes over by itself.
+const PASS_OVER: usize = 3;
+/// The local clock time that many seconds from now.
+fn time_from_now(seconds: f64) -> Option<String> {
+    unsafe {
+        let now = g_date_time_new_now_local();
+        if now.is_null() {
+            return None;
+        }
+        let then = g_date_time_add_seconds(now, seconds);
+        g_date_time_unref(now);
+        if then.is_null() {
+            return None;
+        }
+        let raw = g_date_time_format(then, c"%H:%M".as_ptr());
+        g_date_time_unref(then);
+        let text =
+            (!raw.is_null()).then(|| std::ffi::CStr::from_ptr(raw).to_string_lossy().into_owned());
+        g_free(raw.cast());
+        text
+    }
+}
 struct Desktop {
     /// Added to the file being opened once it has loaded.
     captions_next: Vec<PathBuf>,
     /// The queue is moving on by itself, not at the viewer's request.
     advancing: bool,
+    /// Set while a file the queue moved on to is opening: how many
+    /// unplayable ones it passed over to get there.
+    skipped: Option<usize>,
     /// A frame to copy once a seek shows its picture.
     copy_after: Option<Instant>,
     // Declaration order matters: unhook the render callbacks and release the
@@ -109,6 +138,8 @@ struct Desktop {
     intro: Option<f64>,
     /// The skip button opens the next file: end credits are playing.
     next_up: bool,
+    /// This file's credits were skipped once; going back plays them.
+    credits_skipped: bool,
     render_error: bool,
     repeat: bool,
     fullscreen: bool,
@@ -312,11 +343,13 @@ pub fn run() -> Result<(), String> {
         ended: false,
         captions_next: Vec::new(),
         advancing: false,
+        skipped: None,
         copy_after: None,
         mark_file: None,
         marks: vec![],
         intro: None,
         next_up: false,
+        credits_skipped: false,
         render_error: false,
         boost_warned: false,
         queue_repeat: false,
@@ -638,6 +671,17 @@ impl Desktop {
             clock(self.position)
         };
         self.ui.label("position", &text);
+        const CLICK: &str = "Click to switch between time played and time left";
+        let speed = self.player.number("speed").unwrap_or(1.);
+        let left = (self.loaded && !self.live)
+            .then(|| media::time_to_end(self.position, self.duration, speed))
+            .flatten();
+        match left.and_then(time_from_now) {
+            Some(end) => self
+                .ui
+                .name("position_box", &format!("Ends at {end}  ·  {CLICK}")),
+            None => self.ui.name("position_box", CLICK),
+        }
     }
     /// Ctrl+wheel zoom around the pointer, as on Windows. Frame Lab and
     /// audio-only files keep the fitted picture.
@@ -838,7 +882,47 @@ impl Desktop {
         };
         self.open(Source::File(path), Some(i), pause)
     }
+    /// Go on to queue row `next` by itself. A file that can't be played is
+    /// passed over, but only a few in a row: a whole queue on a drive that
+    /// was unplugged should stop and say so.
+    fn advance(&mut self, mut next: usize, mut passed: usize) {
+        loop {
+            self.advancing = true;
+            let opened = self.open_index(next, false);
+            self.advancing = false;
+            self.skipped = Some(passed);
+            let Err(why) = opened else { break };
+            match self.pass_over() {
+                Some((n, count)) => (next, passed) = (n, count),
+                None => {
+                    self.toast(&why);
+                    return;
+                }
+            }
+        }
+        match passed {
+            0 => {}
+            1 => self.toast("Skipped a file that couldn't be played."),
+            n => self.toast(&format!("Skipped {n} files that couldn't be played.")),
+        }
+    }
+    /// After the queue moved on to a file that failed to open: the row to
+    /// try instead and how many were passed over by then.
+    fn pass_over(&mut self) -> Option<(usize, usize)> {
+        let passed = self.skipped.take()? + 1;
+        (passed <= PASS_OVER)
+            .then(|| self.neighbor(true))
+            .flatten()
+            .map(|next| (next, passed))
+    }
+    /// Leave during the closing credits: this file is finished, so it does
+    /// not come back at its credits next time.
+    fn finish_at_credits(&mut self, next: usize) {
+        self.position = self.duration;
+        self.advance(next, 0);
+    }
     fn open(&mut self, source: Source, index: Option<usize>, pause: bool) -> Result<(), String> {
+        self.skipped = None;
         // The next file must not take a field away in the middle of a word;
         // the rest of it would act as shortcuts.
         if !(self.advancing && self.ui.typing()) {
@@ -969,6 +1053,9 @@ impl Desktop {
                         // its last position, and B stops with it.
                         if self.loaded {
                             self.resume_save();
+                        } else if let Some((next, passed)) = self.pass_over() {
+                            self.advance(next, passed);
+                            continue;
                         }
                         self.lab_close();
                         self.target = None;
@@ -982,6 +1069,7 @@ impl Desktop {
                 }
                 8 if self.target.is_some() && self.target == self.playback => {
                     self.loaded = true;
+                    self.skipped = None;
                     self.note_restore();
                     refresh = true;
                     self.ended = false;
@@ -1586,6 +1674,25 @@ impl Desktop {
                 }
                 self.intro = None;
             }
+            if self.intro.is_none() && self.credits_reached() {
+                match self.credits_cue() {
+                    Some((_, Some(to))) => {
+                        self.credits_skipped = true;
+                        match self.seek(to) {
+                            Ok(()) => self.toast("Skipped the credits."),
+                            Err(e) => self.toast(&e),
+                        }
+                    }
+                    Some((_, None)) if self.prefs.auto_next => {
+                        if let Some(next) = self.neighbor(true) {
+                            self.credits_skipped = true;
+                            self.finish_at_credits(next);
+                            return;
+                        }
+                    }
+                    _ => {}
+                }
+            }
             if self.intro.is_none()
                 && let Some((label, to)) = self.credits_cue()
             {
@@ -1620,12 +1727,7 @@ impl Desktop {
             && self.current.is_some()
             && let Some(next) = self.neighbor(true)
         {
-            self.advancing = true;
-            let opened = self.open_index(next, false);
-            self.advancing = false;
-            if let Err(e) = opened {
-                self.toast(&e);
-            }
+            self.advance(next, 0);
         }
         self.ended = eof && (self.ended || slept || !opening);
         // Last, and only once nothing else is being said, such as where a
@@ -2514,7 +2616,7 @@ impl Desktop {
                     self.next_up = false;
                     self.ui.show("skip", false);
                     if let Some(next) = self.current.and(self.neighbor(true)) {
-                        self.open_index(next, false)?;
+                        self.finish_at_credits(next);
                     }
                 }
                 "skip" => {
@@ -2552,7 +2654,7 @@ impl Desktop {
                 "decode" => self.decode_toggle(),
                 "compact" => self.compact_toggle(),
                 "pref_next" | "pref_history" | "pref_resume" | "pref_skip_intros"
-                | "pref_long_seek" => self.prefs_toggle(op),
+                | "pref_skip_credits" | "pref_long_seek" => self.prefs_toggle(op),
                 "update" => self.update_click(),
                 "look_cinema" => self.look_cinema(),
                 "look_reset" => self.look_reset(),

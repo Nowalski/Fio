@@ -299,6 +299,8 @@ impl Desktop {
             .and_then(|b| serde_json::from_slice::<crate::track_memory::Tracks>(&b).ok())
             .map(crate::track_memory::Tracks::bounded)
             .filter(|t| !t.is_empty());
+        let own = saved.is_some();
+        let saved = saved.or_else(|| self.season_tracks());
         self.ab.tracks_auto = Some(crate::track_memory::Tracks {
             audio_delay: 0.,
             sub_delay: 0.,
@@ -333,8 +335,31 @@ impl Desktop {
                 let _ = self.player.set(name, &format!("{value:.6}"));
             }
         }
-        self.ab.tracks_saved.replace(saved);
+        // Another episode's picks count as this file's own when it closes.
+        if own {
+            self.ab.tracks_saved.replace(saved);
+        }
         self.offsets_ui();
+    }
+
+    /// Audio and subtitles picked in the episode of this season that was
+    /// played last.
+    fn season_tracks(&self) -> Option<crate::track_memory::Tracks> {
+        let path = self.file_path().filter(|_| self.prefs.history)?;
+        let last = self
+            .recent
+            .borrow()
+            .iter()
+            .map(|r| &r.path)
+            .find(|p| *p != path && crate::episode_folder::same_season(p, path))
+            .cloned()?;
+        let marks = model::marks_path(&last, self.private)?;
+        std::fs::read(model::tracks_for(&marks)?)
+            .ok()
+            .filter(|b| b.len() < 4096)
+            .and_then(|b| serde_json::from_slice::<crate::track_memory::Tracks>(&b).ok())?
+            .bounded()
+            .picks()
     }
 
     /// Continue from the saved time when it still fits this exact file.

@@ -25,8 +25,8 @@ const ADVANCED_TOP: i32 = 78;
 /// Advanced in a panel `height` high: the row height and where the second
 /// group starts. Rows are lower on a short screen, so the last one stays on.
 fn advanced_geometry(height: i32) -> (i32, i32) {
-    let row = ((height - 158) / 8).clamp(34, 44);
-    let card = 4 * row + 2 * CARD_PAD;
+    let row = ((height - 158) / ADVANCED_ROWS.len() as i32).clamp(34, 44);
+    let card = ADVANCED_PLAYBACK as i32 * row + 2 * CARD_PAD;
     (row, ADVANCED_TOP + CARD_HEAD + card + 12)
 }
 /// The heading above a settings card, and the space inside its edge.
@@ -34,8 +34,11 @@ const CARD_HEAD: i32 = 24;
 const CARD_PAD: i32 = 3;
 /// A link row of Help and About.
 const LINK_ROW: i32 = 58;
-const ADVANCED_ROWS: [usize; 8] = [
+/// Rows of the first group, Playback.
+const ADVANCED_PLAYBACK: usize = 5;
+const ADVANCED_ROWS: [usize; 9] = [
     PREF_SKIP_INTROS,
+    PREF_SKIP_CREDITS,
     PREF_PREVIEWS,
     PREF_PAUSE_MIN,
     PREF_SEEK_STEP,
@@ -224,7 +227,7 @@ impl Drawer {
             Self::Decode => (PANEL_W, 488),
             Self::Transcript => (PANEL_W, 600),
             Self::Crop => (PANEL_W, 392),
-            Self::Advanced => (PANEL_W, 540),
+            Self::Advanced => (PANEL_W, 584),
             Self::None => (PANEL_W, 420),
         }
     }
@@ -251,7 +254,7 @@ impl Drawer {
             Self::Decode => (455, 472),
             Self::Transcript => (420, 430),
             Self::Crop => (380, 380),
-            Self::Advanced => (380, 530),
+            Self::Advanced => (380, 556),
             _ => (343, 363),
         }
     }
@@ -287,6 +290,7 @@ impl Drawer {
                 PREF_RESUME,
                 // Shown here only as search results.
                 PREF_SKIP_INTROS,
+                PREF_SKIP_CREDITS,
                 PREF_PREVIEWS,
                 PREF_PAUSE_MIN,
                 PREF_SEEK_STEP,
@@ -1459,7 +1463,7 @@ impl App {
     fn name_advanced(&self, id: usize) -> bool {
         let title = button_title(id);
         let text = match id {
-            PREF_SKIP_INTROS..=PREF_SEEK_STEP => {
+            PREF_SKIP_INTROS..=PREF_SKIP_CREDITS => {
                 format!(
                     "{title}    {}",
                     if self.pref_value(id) { "On" } else { "Off" }
@@ -2331,11 +2335,14 @@ impl App {
                     let (row, second) = advanced_geometry(h);
                     for (i, &id) in ADVANCED_ROWS.iter().enumerate() {
                         let active = self.name_advanced(id);
-                        let top = if i < 4 { ADVANCED_TOP } else { second };
+                        let (top, at) = match i.checked_sub(ADVANCED_PLAYBACK) {
+                            None => (ADVANCED_TOP, i),
+                            Some(at) => (second, at),
+                        };
                         put(
                             id,
                             x + CARD_PAD + 1,
-                            top + CARD_HEAD + CARD_PAD + (i as i32 % 4) * row,
+                            top + CARD_HEAD + CARD_PAD + at as i32 * row,
                             a - 2 * CARD_PAD - 2,
                             row - 1,
                             active,
@@ -2889,11 +2896,12 @@ impl App {
             Drawer::Crop => self.paint_crop_tool(p, x, a),
             Drawer::Advanced => {
                 let (row, second) = advanced_geometry(h);
-                for (head, label) in [
-                    (ADVANCED_TOP, "Playback"),
-                    (second, "Languages, sound and updates"),
+                let rest = ADVANCED_ROWS.len() - ADVANCED_PLAYBACK;
+                for (head, label, rows) in [
+                    (ADVANCED_TOP, "Playback", ADVANCED_PLAYBACK),
+                    (second, "Languages, sound and updates", rest),
                 ] {
-                    group(head, head + CARD_HEAD, label, 4, row);
+                    group(head, head + CARD_HEAD, label, rows as i32, row);
                 }
             }
             Drawer::Scenes => {
@@ -3549,6 +3557,7 @@ fn pref_matches(id: usize, label: &str, query: &str) -> bool {
         PREF_RESUME => "resume continue position history",
         PREF_CLEAR => "history privacy delete erase forget",
         PREF_SKIP_INTROS => "opening episodes automatic",
+        PREF_SKIP_CREDITS => "ending outro next episode",
         PREF_PREVIEWS => "thumbnail hover seek bar",
         PREF_PAUSE_MIN => "minimize background",
         PREF_SEEK_STEP => "arrows 10 seconds skip step",
@@ -3632,7 +3641,8 @@ mod tests {
         }
         for h in 464..=720 {
             let (row, second) = advanced_geometry(h);
-            let end = second + CARD_HEAD + 4 * row + 2 * CARD_PAD;
+            let rest = (ADVANCED_ROWS.len() - ADVANCED_PLAYBACK) as i32;
+            let end = second + CARD_HEAD + rest * row + 2 * CARD_PAD;
             assert!(end <= h - 2, "Advanced ends at {end} of {h}");
         }
         assert_eq!(advanced_geometry(Drawer::Advanced.min_size().1).0, 44);

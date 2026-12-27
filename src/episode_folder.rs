@@ -196,6 +196,14 @@ pub(crate) fn has_episode_name(path: &Path) -> bool {
     episode_name(path).is_some()
 }
 
+/// Two episodes of one season in one folder, by name alone.
+pub(crate) fn same_season(a: &Path, b: &Path) -> bool {
+    a.parent() == b.parent()
+        && episode_name(a)
+            .zip(episode_name(b))
+            .is_some_and(|(a, b)| a.show == b.show && a.season == b.season)
+}
+
 pub(crate) fn discover(
     path: &Path,
     allow_mapped: bool,
@@ -284,6 +292,15 @@ pub(crate) fn discover(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_season_shares_its_folder_show_and_number() {
+        let is = |a: &str, b: &str| same_season(Path::new(a), Path::new(b));
+        assert!(is("tv/Show.S01E01.mkv", "tv/show s01e02 Title.mkv"));
+        assert!(!is("tv/Show.S01E01.mkv", "tv/Show.S02E01.mkv"));
+        assert!(!is("tv/Show.S01E01.mkv", "tv/Other.S01E02.mkv"));
+        assert!(!is("tv/Show.S01E01.mkv", "old/Show.S01E02.mkv"));
+        assert!(!is("tv/film.mkv", "tv/film 2.mkv"));
+    }
     #[cfg(windows)]
     #[test]
     fn same_target_allows_the_windows_unc_prefix_but_not_a_share_change() {

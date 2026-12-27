@@ -329,6 +329,8 @@ unsafe fn launch(args: Launch) -> Result<ExitCode, String> {
         last_scrub: None,
         mark: (None, None),
         last_fps_width: 0,
+        advanced: None,
+        clock_ends: Default::default(),
         painted_transport: [i64::MIN; 4],
         resume_preloaded: None,
         resume_identity: None,
@@ -1244,6 +1246,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
         }
         MODE_SYNC => {
             mutate(|a| {
+                a.failed_leaves_fullscreen();
                 a.sync_fullscreen_monitor();
                 a.sync_mode();
             });

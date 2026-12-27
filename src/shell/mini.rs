@@ -130,6 +130,7 @@ impl App {
             }
             PREF_AUTO_INTRO if !self.private => self.toggle_automatic_intro(),
             PREF_SKIP_INTROS => self.settings.skip_intros = !self.settings.skip_intros,
+            PREF_SKIP_CREDITS => self.settings.skip_credits = !self.settings.skip_credits,
             PREF_PREVIEWS => {
                 self.settings.timeline_previews = !self.settings.timeline_previews;
                 self.preview_cancel(true);
@@ -211,6 +212,7 @@ impl App {
             PREF_COMPACT => self.settings.compact_audio,
             TAB_PICTURE => self.drawer == Drawer::Picture,
             PREF_SKIP_INTROS => self.settings.skip_intros,
+            PREF_SKIP_CREDITS => self.settings.skip_credits,
             PREF_PREVIEWS => self.settings.timeline_previews,
             PREF_PAUSE_MIN => self.settings.pause_minimized,
             PREF_SEEK_STEP => self.settings.long_seek,

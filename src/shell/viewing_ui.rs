@@ -87,6 +87,7 @@ pub(super) struct Viewing {
     skipping: Option<(Range, Instant)>,
     /// An intro was already skipped automatically in this file.
     auto_skipped: bool,
+    credits_skipped: bool,
 }
 impl App {
     pub(super) fn local_viewing(&self) -> bool {
@@ -896,6 +897,50 @@ impl App {
         }
     }
 
+    /// Preferences › Advanced: go past closing credits playback just
+    /// reached, once per file. True once another file is opening.
+    pub(super) fn skip_credits(&mut self) -> bool {
+        if !self.settings.skip_credits
+            || self.viewing.credits_skipped
+            || self.state.paused
+            || self.repeat
+            || self.sleep.at_end
+            || !self.local_viewing()
+        {
+            return false;
+        }
+        let at = self.state.position;
+        let Some(credits) = self
+            .embedded_credits()
+            .filter(|r| (r.start..r.start + 2.).contains(&at))
+        else {
+            return false;
+        };
+        if credits.end < self.state.duration - 1. {
+            self.viewing.credits_skipped = true;
+            self.seek(credits.end);
+            self.notify("Skipped the credits.");
+            false
+        } else if self.settings.auto_next && self.queue_neighbor(1).is_some() {
+            self.viewing.credits_skipped = true;
+            self.finish_at_credits()
+        } else {
+            false
+        }
+    }
+    /// Next file from the closing credits. This one is finished, so it does
+    /// not come back at its credits next time.
+    fn finish_at_credits(&mut self) -> bool {
+        let before = self.source_generation;
+        let at = std::mem::replace(&mut self.state.position, self.state.duration);
+        self.advance_queue(0);
+        if self.source_generation == before {
+            self.state.position = at;
+            return false;
+        }
+        true
+    }
+
     pub(super) fn select_scene_cue(&mut self, skip: bool) {
         if !self.local_viewing() {
             return;
@@ -912,7 +957,7 @@ impl App {
                     self.seek(cue.range.end);
                     self.notify("Skipped the credits.");
                 } else {
-                    self.move_queue(1);
+                    self.finish_at_credits();
                 }
                 return;
             }

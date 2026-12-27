@@ -270,6 +270,12 @@ pub fn safe_resume(at: f64, duration: f64) -> Option<f64> {
         .then_some(at)
 }
 
+/// Seconds of real time until the file ends at this playback speed.
+pub fn time_to_end(position: f64, duration: f64, speed: f64) -> Option<f64> {
+    let left = (duration - position) / speed;
+    (duration > 0. && speed > 0. && left.is_finite() && left < 86_400.).then(|| left.max(0.))
+}
+
 /// "h:mm:ss", "m:ss" or seconds, with an optional fraction at the end.
 pub fn parse_time(text: &str) -> Option<f64> {
     let p: Vec<_> = text.trim().split(':').collect();
@@ -663,6 +669,15 @@ pub fn playlist(path: &Path, meta: &Metadata) -> io::Result<(Vec<PathBuf>, usize
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn time_to_end_follows_the_speed() {
+        assert_eq!(time_to_end(60., 360., 1.), Some(300.));
+        assert_eq!(time_to_end(60., 360., 2.), Some(150.));
+        assert_eq!(time_to_end(400., 360., 1.), Some(0.));
+        assert_eq!(time_to_end(0., 0., 1.), None);
+        assert_eq!(time_to_end(0., 360., 0.), None);
+        assert_eq!(time_to_end(0., f64::INFINITY, 1.), None);
+    }
     #[test]
     fn zero_padding_does_not_split_a_season() {
         let mut names = ["S1E10", "S01E02", "S1E03", "S01E01", "1x3", "01x2", "1x1"];

@@ -87,6 +87,11 @@ const ROWS: &[(&str, &str, &str)] = &[
         "Once per file, when an intro starts",
     ),
     (
+        "pref_skip_credits",
+        glyphs::FORWARD,
+        "Plays the next file when a credits chapter starts",
+    ),
+    (
         "pref_long_seek",
         glyphs::RIGHT,
         "Left and Right move 10 s, not 5",

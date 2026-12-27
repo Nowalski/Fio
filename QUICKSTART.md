@@ -4,7 +4,7 @@ Install the Windows MSI, or extract every file in the [portable ZIP](https://git
 
 ### 15-second demo
 
-The downloads don't include the two demo clips. If you built them from source and `Fio-Demo-A.mp4` and `Fio-Demo-B.mp4` sit beside **FioPlayer.exe**, the welcome screen shows **Try the Frame Lab demo**. Click it, then press the period key twice to reach 80 ms. A shows picture 2, B shows picture 1. Click **B +10 ms** four times. Both now read 2. Try **W** and drag the divider. The same sailboat appears in two grades, Amber and Lunar. The upper-right number is the decoded frame. In the wide split view the B timing buttons are above the video.
+On Windows, the welcome screen shows **Try the Frame Lab demo**. It opens the two short clips `Fio-Demo-A.mp4` and `Fio-Demo-B.mp4` that sit beside **FioPlayer.exe**. Click it, then press the period key twice to reach 80 ms. A shows picture 2, B shows picture 1. Click **B +10 ms** four times. Both now read 2. Try **W** and drag the divider. The same sailboat appears in two grades, Amber and Lunar. The upper-right number is the decoded frame. In the wide split view the B timing buttons are above the video.
 
 ### Cinema
 
@@ -73,6 +73,7 @@ The Linux build also includes subtitle search, a sleep timer, black-bar crop, au
 ## Intros, bookmarks and scene markers
 
 - With a clearly labeled, bounded intro chapter, Fio offers **Skip intro** while that part plays.
+- When a chapter late in the file is named as end credits, Fio offers **Next episode** (or **Skip credits** if a scene follows). To do that without a click, turn on **Skip end credits automatically** under **Preferences → Advanced**. It is off by default.
 - On Windows, **Preferences → Playback → Find intros automatically** is on by default. When you open a local episode named like `Show S01E09.mkv`, Fio can compare a short audio prefix with other episodes from the same season in that folder. It does not play or queue sibling files, modify them, upload audio, save fingerprints, or run in Private Mode. A suggestion appears under **Chapters (Ctrl+J) → Review suggested intro…**; Fio will not save a marker or jump without your action. You can turn automatic discovery off and still use the one-time **Find intro using episodes in this folder…** command or **Mark intro manually…**.
 - **Ctrl+B** bookmarks the current time. Use **Ctrl+K** to jump or remove. On the timeline, **Bookmark this time** saves the selected timestamp, not just the playhead. Bookmarks are local and tied to the file; moving or replacing it can make earlier marks unavailable. Private mode does not read or save them.
 - Right-click a local video and choose **Scene markers → Edit scene markers**. Set the start and end, name the scene, and choose **Warning**, **Intro**, or **Manual jump**. The **Start now** and **End now** buttons copy the current playback time.

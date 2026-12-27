@@ -243,6 +243,7 @@ pub struct Settings {
     pub stereo_mix: bool,
     /// Preferences › Advanced.
     pub skip_intros: bool,
+    pub skip_credits: bool,
     pub pause_minimized: bool,
     pub long_seek: bool,
     pub audio_lang: crate::languages::Lang,
@@ -282,6 +283,7 @@ struct Preferences {
     replay_gain: bool,
     stereo_mix: bool,
     skip_intros: bool,
+    skip_credits: bool,
     pause_minimized: bool,
     long_seek: bool,
     audio_lang: crate::languages::Lang,
@@ -307,6 +309,7 @@ impl Default for Settings {
             replay_gain: false,
             stereo_mix: false,
             skip_intros: false,
+            skip_credits: false,
             pause_minimized: false,
             long_seek: false,
             audio_lang: Default::default(),
@@ -357,6 +360,7 @@ impl Settings {
             replay_gain: self.replay_gain,
             stereo_mix: self.stereo_mix,
             skip_intros: self.skip_intros,
+            skip_credits: self.skip_credits,
             pause_minimized: self.pause_minimized,
             long_seek: self.long_seek,
             audio_lang: self.audio_lang,
@@ -485,6 +489,7 @@ impl Settings {
             replay_gain,
             stereo_mix,
             skip_intros,
+            skip_credits,
             pause_minimized,
             long_seek,
             audio_lang,
@@ -682,6 +687,16 @@ impl Settings {
             .filter(|r| r.identity.is_some_and(|saved| now.resumes(&saved)))
             .map(|r| r.tracks.clone())
             .filter(|t| !t.is_empty())
+    }
+    /// Audio and subtitles picked in the episode of this season that was
+    /// played last, for an episode without choices of its own.
+    pub fn season_tracks(&self, path: &Path) -> Option<crate::track_memory::Tracks> {
+        self.recent
+            .iter()
+            .filter(|r| !same_path(&r.path, path))
+            .find(|r| crate::episode_folder::same_season(&r.path, path))?
+            .tracks
+            .picks()
     }
     /// Keep track choices on the Recent row `remember_loaded` just wrote.
     pub fn remember_tracks(&mut self, path: &Path, tracks: crate::track_memory::Tracks) {
@@ -891,11 +906,41 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let mut s = Settings::load_from(Some(&path));
         assert!(!s.skip_intros && !s.pause_minimized && !s.long_seek);
+        assert!(!s.skip_credits);
         s.skip_intros = true;
+        s.skip_credits = true;
         s.long_seek = true;
         s.write_to(&path).unwrap();
         let again = Settings::load_from(Some(&path));
-        assert!(again.skip_intros && again.long_seek && !again.pause_minimized);
+        assert!(
+            again.skip_credits && again.skip_intros && again.long_seek && !again.pause_minimized
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn the_last_episode_played_decides_the_next_ones_tracks() {
+        let root = std::env::temp_dir().join(format!("fio-season-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let episode = |n: u8| root.join(format!("Show.S01E0{n}.mkv"));
+        let mut s = Settings::default();
+        for n in 1..=3 {
+            std::fs::write(episode(n), [n]).unwrap();
+        }
+        s.remember(&episode(1), 0., 60.);
+        assert_eq!(s.season_tracks(&episode(2)), None);
+        let off = crate::track_memory::Tracks {
+            subtitles: crate::track_memory::Pick::of(&[(1, "en")], None),
+            sub_delay: 0.5,
+            ..Default::default()
+        };
+        s.remember_tracks(&episode(1), off.clone());
+        let next = s.season_tracks(&episode(2)).unwrap();
+        assert_eq!((next.subtitles, next.sub_delay), (off.subtitles, 0.));
+        // Its own choices are never "another episode's".
+        assert_eq!(s.season_tracks(&episode(1)), None);
+        // Episode 2 went back to the file's own tracks: so does 3.
+        s.remember(&episode(2), 0., 60.);
+        assert_eq!(s.season_tracks(&episode(3)), None);
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]

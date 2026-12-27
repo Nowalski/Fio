@@ -306,10 +306,15 @@ impl Drop for Job {
 }
 
 fn private_dir() -> std::io::Result<PathBuf> {
+    // The Windows clock moves in steps, so two folders made at once can read
+    // the same time: the count tells them apart.
+    static SEQ: AtomicUsize = AtomicUsize::new(0);
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
-        .as_nanos();
+        .as_nanos()
+        << 16
+        | (SEQ.fetch_add(1, Ordering::Relaxed) & 0xffff) as u128;
     let dir = std::env::temp_dir().join(format!("fio-whisper-{}-{nonce:x}", std::process::id()));
     #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = fs::DirBuilder::new();

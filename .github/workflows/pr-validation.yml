@@ -53,6 +53,8 @@ jobs:
           python -B -m unittest discover -s bench -p test_performance_gate.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B -m unittest discover -s runtime/win64 -p test_jpegxl_record.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s tools -p test_after_release.py
           exit $LASTEXITCODE
 
   linux:

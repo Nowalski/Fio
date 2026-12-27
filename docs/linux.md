@@ -97,7 +97,9 @@ versions or CPUs is implied.
 - **C** (or **Ctrl+J**) shows chapters and bookmarks. **R** repeats the playing file. **Ctrl+B** stores a bookmark for the exact
   local cut. **Skip intro** appears for explicitly named opening chapters with
   a bounded end. When a chapter late in the file is named as end credits,
-  **Next episode** (or **Skip credits**) appears; nothing skips by itself.
+  **Next episode** (or **Skip credits**) appears; nothing skips
+  by itself unless you turn on **Skip end credits automatically** in the menu's
+  **Settings** tab.
 - **C → Find intro using episodes in this folder…** compares the start of up
   to five episodes of the same season (names like `S01E09` or `1x09`) and proposes a
   repeated section. **Use current chapter as intro…** drafts the playing
@@ -108,7 +110,7 @@ versions or CPUs is implied.
   off by default. See [Local intro suggestions](local-intro-scan.md).
 - The menu (≡) has six tabs: Playback, Picture, Sound, Tools, Settings and Help.
   **[** and **]** step the speed; **Page Up** and **Page Down** change file.
-  **G** jumps to a typed time and a click on the clock shows the time left; **Ctrl+Shift+O** opens a folder, **Ctrl+L**
+  **G** jumps to a typed time and a click on the clock shows the time left, and its tooltip when the file ends; **Ctrl+Shift+O** opens a folder, **Ctrl+L**
   adds files to the queue and **Ctrl+S** saves the current frame (**Ctrl+C** copies it).
   **F1** or **/** shows shortcut help; **Alt+M** or **Shift+F10** opens the menu and **Ctrl+,** its **Settings** tab; **I** shows the live decode readout; **Ctrl+Q** closes Fio.
 - **Ctrl+F** (or **Search lines…** under **S**) searches the lines of a

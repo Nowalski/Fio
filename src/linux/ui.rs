@@ -197,6 +197,7 @@ const CLICKS: &[&str] = &[
     "pref_history",
     "pref_resume",
     "pref_skip_intros",
+    "pref_skip_credits",
     "pref_long_seek",
     "update",
     "look_reset",

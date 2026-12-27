@@ -6,7 +6,8 @@ Run from the repository root by the "Update downloads and homepage" workflow:
   python3 tools/after-release.py 0.1.9
 
 - README.md and site/index.html: download, checksum, source and release-note
-  links (and the "Get Fio" / "Version" labels) point at VERSION.
+  links (and the "Get Fio" / "Version" labels) point at VERSION. With
+  --no-deb the Debian package links stay on the last release that has one.
 - CHANGELOG.md: a "## Unreleased" section becomes "## VERSION" if the release
   has no heading of its own yet, and a fresh "## Unreleased" is started.
 - Cargo.toml / Cargo.lock: if Main is still at VERSION, the patch number goes
@@ -22,16 +23,20 @@ from pathlib import Path
 SEMVER = r"[0-9]+\.[0-9]+\.[0-9]+"
 
 
-def links(text: str, v: str) -> str:
+def links(text: str, v: str, deb: bool = True) -> str:
     rules = [
-        (rf"releases/download/v{SEMVER}/", f"releases/download/v{v}/"),
+        (rf"releases/download/v{SEMVER}/(?!fio-player_)", f"releases/download/v{v}/"),
         (rf"releases/tag/v{SEMVER}(?=[\")\s])", f"releases/tag/v{v}"),
         (rf"Fio-{SEMVER}-(Setup-x64\.msi|win64-Portable\.zip|SHA256SUMS\.txt|Corresponding-Source\.zip)",
          rf"Fio-{v}-\1"),
-        (rf"fio-player_{SEMVER}_amd64\.deb", f"fio-player_{v}_amd64.deb"),
         (rf"\| Get Fio {SEMVER} \|", f"| Get Fio {v} |"),
         (rf'<p class="eyebrow">Version {SEMVER}</p>', f'<p class="eyebrow">Version {v}</p>'),
     ]
+    if deb:
+        rules += [
+            (rf"releases/download/v{SEMVER}/(?=fio-player_)", f"releases/download/v{v}/"),
+            (rf"fio-player_{SEMVER}_amd64\.deb", f"fio-player_{v}_amd64.deb"),
+        ]
     for pattern, repl in rules:
         text = re.sub(pattern, repl, text)
     return text
@@ -54,10 +59,13 @@ def bump(text: str, v: str, lock: bool) -> str:
 
 
 def main() -> int:
-    if len(sys.argv) != 2 or not re.fullmatch(SEMVER, sys.argv[1]):
-        print("usage: after-release.py MAJOR.MINOR.PATCH", file=sys.stderr)
+    args = sys.argv[1:]
+    deb = "--no-deb" not in args
+    args = [a for a in args if a != "--no-deb"]
+    if len(args) != 1 or not re.fullmatch(SEMVER, args[0]):
+        print("usage: after-release.py MAJOR.MINOR.PATCH [--no-deb]", file=sys.stderr)
         return 2
-    v = sys.argv[1]
+    v = args[0]
     # Never move the download links back to an older release.
     linked = re.findall(rf"releases/download/v({SEMVER})/", Path("README.md").read_text(encoding="utf-8"))
     as_tuple = lambda x: tuple(map(int, x.split(".")))
@@ -66,8 +74,8 @@ def main() -> int:
         print(f"README already links {newest}, newer than {v}; nothing changed.", file=sys.stderr)
         return 1
     edits = {
-        "README.md": lambda t: links(t, v),
-        "site/index.html": lambda t: links(t, v),
+        "README.md": lambda t: links(t, v, deb),
+        "site/index.html": lambda t: links(t, v, deb),
         "CHANGELOG.md": lambda t: changelog(t, v),
         "Cargo.toml": lambda t: bump(t, v, lock=False),
         "Cargo.lock": lambda t: bump(t, v, lock=True),

@@ -555,6 +555,7 @@ impl App {
                 &label
             },
         );
+        self.sync_clock_tip();
     }
     pub(super) fn paint(&self, p: &Canvas, clip: RECT) {
         let (w, h) = (self.w, self.h);
